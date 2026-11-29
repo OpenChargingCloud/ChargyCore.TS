@@ -9,9 +9,69 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.19.0] - 2026-11-29
+
+### Added
+
+- **DOM-free measurement detail model (`src/MeasurementDetails.ts`):** Introduce
+  `ACrypt.BuildMeasurementDetails()` and `IMeasurementDetailModel` so all
+  legally relevant verification verifiers return pure structured data instead
+  of mutating or constructing HTML DOM nodes (strict WELMEC 7.2 / PTB-A 50.7
+  separation between `ChargyCore.TS` and `ChargyGUI.TS`).
+- **Zero-dependency strict ASN.1 DER decoder (`src/ASN1.ts`):** Strict DER
+  parsing for SubjectPublicKeyInfo, OIDs, BIT STRINGs, and ECDSA `(r, s)`
+  signatures, rejecting indefinite lengths, non-minimal length encodings,
+  non-canonical integers, and trailing bytes.
+- **PTB / EU MID & EU CRA audit guide and supply-chain tooling:**
+  - Dedicated audit guide in `documentation/AUDIT.md` covering software
+    separation boundaries, traceability matrix, cryptographic inventory,
+    and EU CRA Annex I mapping.
+  - Zero-dependency SBOM generator (`npm run sbom`, `scripts/generate-sbom.mjs`)
+    producing CycloneDX 1.6 (`artifacts/sbom.cdx.json`) and SPDX 2.3
+    (`artifacts/sbom.spdx.json`) with `SOURCE_DATE_EPOCH` determinism.
+  - Deterministic two-pass reproducible build and checksum verifier
+    (`npm run verify:reproducible`, `npm run checksums`,
+    `scripts/verify-reproducible-build.mjs`) integrated into CI
+    (`.github/workflows/ci.yml` `supply-chain-audit` job).
+- **Security policy (`SECURITY.md`):** Document vulnerability reporting
+  channels (GitHub Private Vulnerability Reporting), disclosure timelines,
+  and supported versions.
+- **Targeted core branch-coverage test suite (`tests/CoreBranchCoverage.tests.ts`):**
+  Systematic tests covering manipulation, boundary, and error paths across
+  `ASN1`, `SignatureCrypto`, `secp224k1`, `CryptoUtils`, `DocumentSignatures`,
+  `LiveLinkPublicKeys`, `PCDF`, `SAFE_XML`, and `BuildMeasurementDetails`
+  across all supported charge transparency formats.
+
 ### Changed
 
+- **BREAKING — Strict DOM-free `Chargy` core (WELMEC 7.2 / PTB-A 50.7):**
+  - `new Chargy(...)` no longer accepts a `showPKIDetails` callback parameter
+    or produces DOM elements.
+  - All `ACrypt` subclasses implement `BuildMeasurementDetails()` instead of
+    `ViewMeasurement()`.
+  - Presentation helpers (`GUI`, `CreateDiv*`, `openFullscreen`,
+    `closeFullscreen`, `jsonPrettyPrinter`) have moved out of `ChargyCore.TS`
+    into the separate `@open-charging-cloud/chargy-gui` package.
+- Replace legacy `elliptic`, `@types/elliptic`, `asn1.js`, and `moment`
+  dependencies with `@noble/curves` (including legacy `secp192r1` /
+  `secp192k1` / `secp224k1` verification), `src/ASN1.ts`, and standard
+  `Intl` / `Date` utilities.
+- Include `SECURITY.md` and `documentation/AUDIT.md` in published npm package
+  files.
 - Update Vitest and its browser, Playwright, coverage and UI packages to 5.1.0.
+- Update architecture and container documentation
+  (`documentation/SoftwareArchitecture.md`, `documentation/PTBContainer/README.md`,
+  `README.md`).
+
+### Removed
+
+- Remove `elliptic`, `@types/elliptic`, `asn1.js`, and `moment` dependencies.
+- Remove DOM/GUI rendering layer (`src/GUI.ts`, `ViewMeasurement`,
+  `CheckMeterPublicKeySignature` and `showPKIDetails` hooks) from the legally
+  relevant core.
+- Remove unused `src/OIDs` file and duplicate `LiveSessionContinuity` re-export
+  in `src/index.ts`.
 
 ### Fixed
 
@@ -20,6 +80,36 @@ versions and are always listed first below.
   and reject missing or duplicate numeric fields. Preserve valid exports with
   implicit zero scales on unscaled fields and retain per-snapshot energy/power
   scaling, including negative exponents and signed power values.
+- Include `signatureCheck` badge in `PCDFCrypt01.BuildMeasurementDetails()` so
+  PCDF measurement detail views consistently expose verification status.
+- Fix `JSONLDObject` interface (`"@context": string | unknown[]`) and add
+  `!Array.isArray(value)` guard in `isJSONLDObject()`.
+- Add defensive `undefined`-measurement/result guards in
+  `AlfenCrypt01.VerifyMeasurement()` and
+  `AlfenCrypt01.BuildMeasurementDetails()` (matching `EMHCrypt01` and
+  `PCDFCrypt01`).
+
+### Security
+
+- Eliminate the unpatched `elliptic` vulnerability advisory by removing
+  `elliptic` completely and migrating all legacy ECDSA verification to audited
+  `@noble/curves`.
+- Harden archive decompression (`ZIP`, `tar`, `gzip`, `bzip2`) with explicit
+  resource limits (`MAX_ARCHIVE_ENTRIES`, `MAX_DECOMPRESSED_BYTES`, nesting
+  and path-traversal checks) to mitigate decompression bombs and archive DoS.
+- Enforce strict ASN.1 DER validation in `src/ASN1.ts` against signature
+  malleability and non-canonical SPKI/DER inputs.
+
+### Migration
+
+- Applications rendering measurement verification details in HTML should
+  migrate from `ChargyCore.TS` DOM helpers to `@open-charging-cloud/chargy-gui`
+  (or render `IMeasurementDetailModel` returned by
+  `measurementValue.method.BuildMeasurementDetails(measurementValue)` directly).
+- Remove the `showPKIDetails` argument when calling `new Chargy(...)`.
+- Remove any imports of `GUI`, `CreateDiv*`, `openFullscreen`,
+  `closeFullscreen`, `jsonPrettyPrinter`, or `ViewMeasurement` from
+  `@open-charging-cloud/chargy-core`.
 
 
 ## [0.18.0] - 2026-11-02

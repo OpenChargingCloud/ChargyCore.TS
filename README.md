@@ -11,10 +11,12 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.18.0 was published to npm on 2 November 2026.** It includes the shared meter-key,
-historical-reading, start-price and CPO-authorized live-session APIs previously
-supplied as the unpublished 0.17.1-dev.0 candidate. See the
-[changelog](CHANGELOG.md#0180---2026-11-02) for the complete changes
+**0.19.0 is prepared for release.** It introduces the strict DOM-free WELMEC 7.2 /
+PTB-A 50.7 core separation (`BuildMeasurementDetails()` / `ChargyGUI.TS`), removes
+`elliptic`, `asn1.js` and `moment`, adds a strict ASN.1 DER decoder (`src/ASN1.ts`),
+archive resource limits, PTB/EU CRA audit documentation (`documentation/AUDIT.md`),
+deterministic CycloneDX/SPDX SBOM generation, and reproducible build verification.
+See the [changelog](CHANGELOG.md#0190---2026-11-29) for the complete changes
 and [migration guidance](CHANGELOG.md#migration).
 
 
@@ -76,9 +78,13 @@ This allows applications to pass transparency data to ChargyCore.TS in the form 
 
 ## Applications based on this library
 
+Following the strict software separation requirements of WELMEC 7.2 and PTB-A 50.7, `ChargyCore.TS` is a 100% DOM-free verification core. Shared HTML presentation and WWCP POI panels live in the separate `ChargyGUI.TS` package, which is consumed by the applications:
+
 - [Chargy Web App](https://github.com/OpenChargingCloud/ChargyWebApp/) (node.js), live demo at [https://chargy.charging.cloud](https://chargy.charging.cloud)
 - [Chargy Desktop App](https://github.com/OpenChargingCloud/ChargyDesktopApp/) (Electron)
 - [Chargy Mobile Apps](https://github.com/OpenChargingCloud/ChargyMobileApp/) (Android/iOS)
+
+For PTB / EU MID and EU CRA audit guidance (software separation, traceability matrix, cryptographic inventory, SBOM and reproducible builds), see [`documentation/AUDIT.md`](documentation/AUDIT.md) and [`SECURITY.md`](SECURITY.md).
 
 
 ## Usage
@@ -104,7 +110,7 @@ The package ships as a modern ESM package and includes generated TypeScript decl
 
 ### Signature providers
 
-ChargyCore uses audited Noble implementations for modern signature algorithms. The common `SignatureSuite` API supports ECDSA over secp256k1, P-256, P-384 and P-521; Ed25519, Ed25519ctx, Ed25519ph, Ed448 and Ed448ph; and the FIPS 204 ML-DSA-44, ML-DSA-65 and ML-DSA-87 parameter sets. The older `elliptic` implementation is restricted to verification of legacy P-192 charging data.
+ChargyCore uses audited Noble implementations (`@noble/curves`, `@noble/hashes`, and `@noble/post-quantum`) for all cryptographic primitives, paired with a zero-dependency strict ASN.1 DER decoder (`src/ASN1.ts`). The common `SignatureSuite` API supports ECDSA over secp256k1, P-256, P-384 and P-521; Ed25519, Ed25519ctx, Ed25519ph, Ed448 and Ed448ph; and the FIPS 204 ML-DSA-44, ML-DSA-65 and ML-DSA-87 parameter sets. Legacy meter curves (`secp192r1`, `secp192k1`, `secp224k1`, `secp256r1`, `secp384r1`, `brainpoolP256r1`, `brainpoolP384r1`) are also verified exclusively on `@noble/curves` without `elliptic`, `asn1.js`, or `moment`.
 
 Keys and signatures use `Uint8Array`, and every serialized JSON signature records its algorithm and encoding. For example:
 
@@ -162,9 +168,11 @@ npm run test:bundle
 npm run test:browser
 npm test
 npm run verify
+npm run sbom
+npm run verify:reproducible
 ```
 
-The build emits the package into `dist/`.
+The build emits the package into `dist/`. `npm run sbom` writes CycloneDX 1.6 (`artifacts/sbom.cdx.json`) and SPDX 2.3 (`artifacts/sbom.spdx.json`) SBOMs; `npm run verify:reproducible` performs a two-pass clean-build byte-for-byte reproducibility check and generates `artifacts/SHA256SUMS.txt`, `artifacts/SHA512SUMS.txt`, and `artifacts/build-manifest.json`.
 
 
 ### Expected Test Flow
@@ -194,7 +202,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.18.0 is available on npm. The commands below record its release
+Version 0.19.0 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -204,6 +212,8 @@ and inspect the package before approving a release:
 npm ci
 npx playwright install chromium
 npm run verify
+npm run sbom
+npm run verify:reproducible
 npm pack --dry-run
 npm pack
 ```
@@ -214,10 +224,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.18.0 -m "v0.18.0"
-git push origin master v0.18.0
-git push git1 master v0.18.0
-git push git2 master v0.18.0
+git tag -s v0.19.0 -m "v0.19.0"
+git push origin master v0.19.0
+git push git1 master v0.19.0
+git push git2 master v0.19.0
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -225,13 +235,14 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.18.0.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.19.0.tgz --access public
 ```
 
-Applications can replace their local Core development archive with
-`@open-charging-cloud/chargy-core@^0.18.0`, refresh their lockfile and verify a
-clean install. WWCP POI 0.2.0 is also published. Applications using POI must
-update that separate package as well; Core intentionally does not depend on it.
+Applications can update to `@open-charging-cloud/chargy-core@^0.19.0` (or consume
+`@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
+refresh their lockfile and verify a clean install. WWCP POI 0.2.0 is also published.
+Applications using POI must update that separate package as well; Core intentionally
+does not depend on it.
 
 
 ## Funding
