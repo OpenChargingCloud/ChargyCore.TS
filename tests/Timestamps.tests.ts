@@ -2,7 +2,14 @@ import { afterEach, describe, expect, test } from 'vitest';
 import {
     SetTimestamp,
     SetTimestamp32,
+    UTC2human,
+    formatLocalDate,
+    formatLocalDateTimeNumeric,
+    formatLocalTimeHMS,
+    formatLocalWeekday,
+    formatUnixTimestamp,
     meterTimeZone,
+    setUILocale,
     timeZoneOffsetMinutes
 } from '@open-charging-cloud/chargy-core';
 
@@ -116,6 +123,40 @@ describe("Signed timestamps", () => {
 
         expect(timeZoneOffsetMinutes(new Date("2019-02-19T07:47:50Z"), "UTC")).toBe(0);
         expect(timeZoneOffsetMinutes(new Date("2019-02-19T07:47:50Z"), "Asia/Kolkata")).toBe(330);
+
+    });
+
+    test("formats unix timestamps to ISO-8601 in UTC and with explicit offsets", () => {
+
+        expect(formatUnixTimestamp(1550562470)).toBe("2019-02-19T07:47:50Z");
+        expect(formatUnixTimestamp(1550562470, 0)).toBe("2019-02-19T07:47:50Z");
+        expect(formatUnixTimestamp(1550562470, 60)).toBe("2019-02-19T08:47:50+01:00");
+        expect(formatUnixTimestamp(1550562470, 120)).toBe("2019-02-19T09:47:50+02:00");
+        expect(formatUnixTimestamp(1550562470, -300)).toBe("2019-02-19T02:47:50-05:00");
+        expect(formatUnixTimestamp(Number.NaN)).toBe("Invalid date");
+
+    });
+
+    test("formats human-readable UTC timestamps without moment", () => {
+
+        setUILocale("de");
+        expect(UTC2human("2019-02-19T07:47:50Z")).toBe("Dienstag, 19. Feb 2019 07:47:50 Uhr");
+
+        setUILocale("en");
+        expect(UTC2human("2019-02-19T07:47:50Z")).toBe("Tuesday, 19. Feb 2019 07:47:50");
+
+    });
+
+    test("formats local date, weekday, HMS and numeric date-time helpers", () => {
+
+        const sample = new Date(2019, 1, 19, 8, 7, 5);
+        expect(formatLocalDate(sample, "de")).toBe("Dienstag, 19. Februar 2019");
+        expect(formatLocalDate(sample, "en")).toBe("Tuesday, 19. February 2019");
+        expect(formatLocalWeekday(sample, "de")).toBe("Dienstag");
+        expect(formatLocalWeekday(sample, "en")).toBe("Tuesday");
+        expect(formatLocalTimeHMS(sample)).toBe("08:07:05");
+        expect(formatLocalDateTimeNumeric(sample)).toBe("19.02.2019 08:07:05");
+        expect(formatLocalTimeHMS("not-a-date")).toBe("Invalid date");
 
     });
 

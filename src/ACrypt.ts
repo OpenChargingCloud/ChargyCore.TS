@@ -15,13 +15,14 @@
  * limitations under the License.
  */
 
-import      * as chargyLib                 from './interfaces/chargyLib'
 import      * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
+import type { IMeasurementDetailField,
+              IMeasurementDetailModel,
+              IMeasurementVerificationBadge } from './MeasurementDetails'
 import type { Chargy }                     from './chargy'
 import      { secp224k1 }                  from './interfaces/secp224k1'
-import      { createCompatibleCurve,
-              createLegacyP192Curve }      from './SignatureCrypto'
+import      { createCompatibleCurve }      from './SignatureCrypto'
 import type { CompatibleCurve }            from './SignatureCrypto'
 
 
@@ -48,7 +49,7 @@ export abstract class ACrypt {
 
         // NIST/ANSI X9.62 named 192-bit elliptic curve: secp192r1
         // https://www.secg.org/sec2-v2.pdf
-        this.curve192r1   = createLegacyP192Curve(this.chargy.elliptic);
+        this.curve192r1   = createCompatibleCurve('p192');
 
         // Koblitz 224-bit curve: secp224k1
         // https://www.secg.org/sec2-v2.pdf
@@ -70,62 +71,93 @@ export abstract class ACrypt {
 
     //#region Protected methods
 
-    protected CreateLocalizedLine(id:         string,
-                                  value:      string|number,
-                                  valueHEX:   string,
-                                  infoDiv:    HTMLDivElement,
-                                  bufferDiv:  HTMLDivElement): void
+    protected BuildIntro(methodName:      string,
+                         cryptoAlgorithm: string): IMeasurementDetailModel["intro"]
     {
 
-        const lineDiv = chargyLib.CreateDiv(infoDiv, "row");
-                        chargyLib.CreateDiv(lineDiv, "id",    this.chargy.GetLocalizedMessage(id));
-                        chargyLib.CreateDiv(lineDiv, "value", (typeof value === "string" ? value : value.toString()));
-
-        this.AddToVisualBuffer(valueHEX, bufferDiv, lineDiv);
+        return {
+            methodName,
+            cryptoAlgorithm,
+            template: this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature")
+        };
 
     }
 
-    protected CreateLine(id:         string,
-                         value:      string|number,
-                         valueHEX:   string,
-                         infoDiv:    HTMLDivElement,
-                         bufferDiv:  HTMLDivElement): void
+    protected CreateLocalizedField(id:       string,
+                                   value:    string | number,
+                                   hexSlice: string): IMeasurementDetailField
     {
 
-        const lineDiv = chargyLib.CreateDiv(infoDiv, "row");
-                        chargyLib.CreateDiv(lineDiv, "id",    id);
-                        chargyLib.CreateDiv(lineDiv, "value", (typeof value === "string" ? value : value.toString()));
-
-        this.AddToVisualBuffer(valueHEX, bufferDiv, lineDiv);
+        return {
+            label:    this.chargy.GetLocalizedMessage(id),
+            value:    typeof value === "string" ? value : value.toString(),
+            hexSlice
+        };
 
     }
 
-    protected AddToVisualBuffer(valueHEX:   string,
-                                bufferDiv:  HTMLDivElement,
-                                lineDiv:    HTMLDivElement): void
+    protected CreateField(id:       string,
+                          value:    string | number,
+                          hexSlice: string): IMeasurementDetailField
     {
 
-        const newText = chargyLib.CreateDiv(bufferDiv, "entry", valueHEX);
-        const lineId  = chargyLib.getArrayLikeElement(lineDiv.children, 0, "Missing visual buffer line id");
-        const lineHex = chargyLib.getArrayLikeElement(lineDiv.children, 1, "Missing visual buffer line hex");
+        return {
+            label:    id,
+            value:    typeof value === "string" ? value : value.toString(),
+            hexSlice
+        };
 
-        newText.onmouseenter = function(this: GlobalEventHandlers): void {
-            lineId. classList.add("overEntry");
-            lineHex.classList.add("overEntry");
+    }
+
+    protected CreateStatusField(id:          string,
+                                localized:   boolean,
+                                headline:    string,
+                                statusItems: readonly string[],
+                                hexSlice:    string): IMeasurementDetailField
+    {
+
+        return {
+            label:    localized ? this.chargy.GetLocalizedMessage(id) : id,
+            value:    headline,
+            statusItems,
+            hexSlice
+        };
+
+    }
+
+    protected CreateLinesField(id:        string,
+                               localized: boolean,
+                               items:     readonly string[],
+                               hexSlice:  string): IMeasurementDetailField
+    {
+
+        return {
+            label:    localized ? this.chargy.GetLocalizedMessage(id) : id,
+            lines:    items,
+            hexSlice
+        };
+
+    }
+
+    protected BuildVerificationBadge(valid: boolean,
+                                     text:  string): IMeasurementVerificationBadge
+    {
+
+        return { valid, text };
+
+    }
+
+    protected static CombineSessionStatus(current: chargyInterfaces.SessionVerificationResult | undefined,
+                                          next:    chargyInterfaces.SessionVerificationResult): chargyInterfaces.SessionVerificationResult
+    {
+
+        if (current === undefined ||
+            current === chargyInterfaces.SessionVerificationResult.ValidSignature)
+        {
+            return next;
         }
 
-        newText.onmouseleave = function(this: GlobalEventHandlers): void {
-            lineId. classList.remove("overEntry");
-            lineHex.classList.remove("overEntry");
-        }
-
-        lineDiv.onmouseenter = function(this: GlobalEventHandlers): void {
-            newText.classList.add("overEntry");
-        }
-
-        lineDiv.onmouseleave = function(this: GlobalEventHandlers): void {
-            newText.classList.remove("overEntry");
-        }
+        return current;
 
     }
 
@@ -157,21 +189,12 @@ export abstract class ACrypt {
     //#endregion
 
 
-    abstract VerifyChargingSession(chargingSession:         chargeTransparencyRecord.IChargingSession):  Promise<chargyInterfaces.ISessionCryptoResult>;
+    abstract VerifyChargingSession(chargingSession:  chargeTransparencyRecord.IChargingSession):  Promise<chargyInterfaces.ISessionCryptoResult>;
 
-    abstract VerifyMeasurement    (measurementValue:        chargeTransparencyRecord.IMeasurementValue): Promise<chargyInterfaces.ICryptoResult>;
+    abstract VerifyMeasurement    (measurementValue: chargeTransparencyRecord.IMeasurementValue): Promise<chargyInterfaces.ICryptoResult>;
 
-    // The caller (chargyApp) guarantees that the given DOM elements exist.
-    // Returns an Error when the measurement itself could not be rendered,
-    // so that the caller can display it; otherwise nothing.
-    abstract ViewMeasurement      (measurementValue:        chargeTransparencyRecord.IMeasurementValue,
-                                   errorDiv:                HTMLDivElement,
-                                   introDiv:                HTMLDivElement,
-                                   infoDiv:                 HTMLDivElement,
-                                   bufferValue:             HTMLDivElement,
-                                   hashedBufferValue:       HTMLDivElement,
-                                   publicKeyValue:          HTMLDivElement,
-                                   signatureExpectedValue:  HTMLDivElement,
-                                   signatureCheckValue:     HTMLDivElement) : Promise<Error | undefined>;
+    // Builds a pure, DOM-free representation of the metrological verification
+    // details for a single measurement value. Rendering is handled by ChargyGUI.
+    abstract BuildMeasurementDetails(measurementValue: chargeTransparencyRecord.IMeasurementValue): Promise<IMeasurementDetailModel | Error>;
 
 }

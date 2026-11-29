@@ -16,20 +16,21 @@
  */
 
 import type { Chargy }                from './chargy'
+import { decodeDERECDSASignature,
+         decodeDERSubjectPublicKeyInfo } from './ASN1'
 import type { CompatibleCurve,
               CompatiblePublicKey }   from './SignatureCrypto'
 import { ACrypt }                     from './ACrypt'
+import type { IMeasurementDetailModel,
+              IMeasurementExpectedSignatureModel,
+              IMeasurementPublicKeyModel,
+              IMeasurementPublicKeySignature,
+              IMeasurementVerificationBadge } from './MeasurementDetails'
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
 import Decimal                        from 'decimal.js'
 
-
-interface IASN1Signature
-{
-    r: { toString(base: number): string };
-    s: { toString(base: number): string };
-}
 
 // Units are defined by the BSM snapshot model (smdx_64901), not chosen by the
 // JSON container. Only RCR/TotWhImp and W have associated scale-factor points.
@@ -830,13 +831,6 @@ export class BSMCrypt01 extends ACrypt {
 
             CTR.chargingSessions ??= [];
 
-            const ASN1_SignatureSchema = this.chargy.asn1.define('Signature', function() {
-                this.seq().obj(
-                    this.key('r').int(),
-                    this.key('s').int()
-                );
-            });
-
             const session = {
 
                 "@id":                          common.meterInfo_meterId + "-" + String(firstDataSet.Epoch),
@@ -898,12 +892,12 @@ export class BSMCrypt01 extends ACrypt {
             for (const dataSet of common.dataSets)
             {
 
-                let ASN1Signature: IASN1Signature | undefined;
+                let decodedSignature: { rHex: string; sHex: string } | undefined;
 
                 try
                 {
 
-                    ASN1Signature = ASN1_SignatureSchema.decode(Buffer.from(dataSet.signature, 'hex'), 'der') as IASN1Signature;
+                    decodedSignature = decodeDERECDSASignature(Buffer.from(dataSet.signature, 'hex'));
 
                 }
                 catch (exception)
@@ -963,8 +957,8 @@ export class BSMCrypt01 extends ACrypt {
                     warnings:                                  dataSet.warnings,
 
                     signatures: [{
-                        r:  ASN1Signature?.r.toString(16) ?? "-",
-                        s:  ASN1Signature?.s.toString(16) ?? "-"
+                        r:  decodedSignature?.rHex ?? "-",
+                        s:  decodedSignature?.sHex ?? "-"
                     }]
 
                 };
@@ -1064,7 +1058,7 @@ export class BSMCrypt01 extends ACrypt {
     async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
-        let sessionResult = chargyInterfaces.SessionVerificationResult.UnknownSessionFormat;
+        let sessionResult: chargyInterfaces.SessionVerificationResult | undefined = undefined;
 
         {
             for (const measurement of chargingSession.measurements ?? [])
@@ -1083,28 +1077,33 @@ export class BSMCrypt01 extends ACrypt {
                         await this.VerifyMeasurement(measurementValue as IBSMMeasurementValue);
                     }
 
-                    // Find an overall result...
-                    sessionResult = chargyInterfaces.SessionVerificationResult.ValidSignature;
+                    // Find an overall result for this measurement...
+                    let measurementStatus = chargyInterfaces.SessionVerificationResult.ValidSignature;
 
                     for (const measurementValue of measurement.values)
                     {
-                        if (sessionResult                   == chargyInterfaces.SessionVerificationResult.ValidSignature &&
+                        if (measurementStatus               == chargyInterfaces.SessionVerificationResult.ValidSignature &&
                             measurementValue.result?.status != chargyInterfaces.VerificationResult.ValidSignature)
                         {
-                            sessionResult = chargyInterfaces.SessionVerificationResult.InvalidSignature;
+                            measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidSignature;
                         }
                     }
+
+                    sessionResult = ACrypt.CombineSessionStatus(sessionResult, measurementStatus);
 
                 }
 
                 else
-                    sessionResult = chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired;
+                    sessionResult = ACrypt.CombineSessionStatus(
+                                        sessionResult,
+                                        chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired
+                                    );
 
             }
         }
 
         return {
-            status:    sessionResult,
+            status:    sessionResult ?? chargyInterfaces.SessionVerificationResult.UnknownSessionFormat,
             certainty: 0
         }
 
@@ -1271,21 +1270,8 @@ export class BSMCrypt01 extends ACrypt {
                             if (cryptoResult.publicKeyFormat == "DER")
                             {
 
-                                // https://lapo.it/asn1js/ for a visual check...
-                                // https://github.com/indutny/asn1.js
-                                const ASN1_OIDs      = this.chargy.asn1.define('OIDs', function() {
-                                    this.key('oid').objid()
-                                });
-
-                                const ASN1_PublicKey = this.chargy.asn1.define('PublicKey', function() {
-                                    this.seq().obj(
-                                        this.key('oids').seqof(ASN1_OIDs),
-                                        this.key('publicKey').bitstr()
-                                    );
-                                });
-
-                                const publicKeyDER = ASN1_PublicKey.decode(Buffer.from(meter.publicKeys[0]?.value ?? "", 'hex'), 'der') as { publicKey: { data: ArrayBuffer | Uint8Array } };
-                                publicKey = chargyLib.buf2hex(publicKeyDER.publicKey.data).toLowerCase();
+                                const publicKeyDER = decodeDERSubjectPublicKeyInfo(Buffer.from(meter.publicKeys[0]?.value ?? "", 'hex'));
+                                publicKey = chargyLib.buf2hex(publicKeyDER.publicKey).toLowerCase();
 
                             }
 
@@ -1364,15 +1350,7 @@ export class BSMCrypt01 extends ACrypt {
 
     }
 
-    async ViewMeasurement(measurementValue:      IBSMMeasurementValue,
-                          _errorDiv:             HTMLDivElement,
-                          introDiv:              HTMLDivElement,
-                          infoDiv:               HTMLDivElement,
-                          PlainTextDiv:          HTMLDivElement,
-                          HashedPlainTextDiv:    HTMLDivElement,
-                          PublicKeyDiv:          HTMLDivElement,
-                          SignatureExpectedDiv:  HTMLDivElement,
-                          SignatureCheckDiv:     HTMLDivElement) : Promise<Error | undefined>
+    async BuildMeasurementDetails(measurementValue: IBSMMeasurementValue): Promise<IMeasurementDetailModel | Error>
     {
 
         if (measurementValue.measurement === undefined)
@@ -1380,205 +1358,137 @@ export class BSMCrypt01 extends ACrypt {
 
         const result = measurementValue.result as IBSMCrypt01Result;
 
-        //#region Headline / Introduction
+        const rows = [
+            this.CreateField     ("Snapshot-Typ", this.ParseTyp(measurementValue.Typ),                                                                                             result.Typ),
+            this.CreateField     ("RCR",          (measurementValue.RCR      * (10 ** measurementValue.RCR_SF     )).toString() + " " + measurementValue.RCR_Unit,                 result.RCR),
+            this.CreateField     ("TotWhImp",     (measurementValue.TotWhImp * (10 ** measurementValue.TotWhImp_SF)).toString() + " " + measurementValue.TotWhImp_Unit,            result.TotWhImp),
+            this.CreateField     ("W",            (measurementValue.W        * (10 ** measurementValue.W_SF       )).toString() + " " + measurementValue.W_Unit,                   result.W),
+            this.CreateField     ("MA1",          measurementValue.MA1,                                                                                                            result.MA1),
+            this.CreateField     ("RCnt",         measurementValue.RCnt,                                                                                                           result.RCnt),
+            this.CreateField     ("OS",           measurementValue.OS,                                                                                                             result.OS),
+            this.CreateField     ("Zeitstempel",  chargyLib.UTC2human(measurementValue.Epoch),                                                                                     result.Epoch),
+            this.CreateField     ("TZO",          measurementValue.TZO.toString() + " Minuten",                                                                                    result.TZO),
+            this.CreateField     ("EpochSetCnt",  measurementValue.EpochSetCnt,                                                                                                    result.EpochSetCnt),
+            this.CreateField     ("EpochSetOS",   measurementValue.EpochSetOS,                                                                                                     result.EpochSetOS),
+            this.CreateField     ("DI",           measurementValue.DI,                                                                                                             result.DI),
+            this.CreateField     ("DO",           measurementValue.DO,                                                                                                             result.DO),
+            this.CreateField     ("Meta1",        measurementValue.Meta1,                                                                                                          result.Meta1),
+            this.CreateField     ("Meta2",        measurementValue.Meta2,                                                                                                          result.Meta2),
+            this.CreateField     ("Meta3",        measurementValue.Meta3,                                                                                                          result.Meta3),
+            this.CreateLinesField("Evt",          false, this.ParseEvents(measurementValue.Evt),                                                                                   result.Evt)
+        ];
 
-        introDiv.innerHTML = this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature").
-                                         replace("{methodName}",       "BSMCrypt01").
-                                         replace("{cryptoAlgorithm}",   this.description);
-
-        //#endregion
-
-
-        //#region Plain text
-
-        if (PlainTextDiv.parentElement)
+        let publicKeyModel: IMeasurementPublicKeyModel | undefined;
+        if (result.publicKey != null && result.publicKey != "")
         {
-            chargyLib.getArrayLikeElement(PlainTextDiv.parentElement.children, 0, "Missing plain text header").innerHTML = "Plain text (" + (measurementValue.result as IBSMCrypt01Result).ArraySize.toString() + " Bytes, hex)";
-        }
-
-        PlainTextDiv.style.fontFamily  = "";
-        PlainTextDiv.style.whiteSpace  = "";
-        PlainTextDiv.style.maxHeight   = "";
-        PlainTextDiv.style.overflowY   = "";
-
-        // https://github.com/chargeITmobility/bsm-python-private/blob/30abc7ba958c936fdb952ed1f121e45d0818419c/doc/examples/snapshots.md#verifying-a-snapshot-with-the-bsm-tool
-
-        this.CreateLine("Snapshot-Typ", this.ParseTyp(measurementValue.Typ),                                                                                             result.Typ,               infoDiv, PlainTextDiv);
-        //this.CreateLine("RCR",         (measurementValue.RCR      * 10).toFixed(measurementValue.RCR_Precision)      + " " + measurementValue.RCR_Prefix      + "Wh",    result.RCR         ?? "", infoDiv, PlainTextDiv);
-        //this.CreateLine("TotWhImp",    (measurementValue.TotWhImp * 10).toFixed(measurementValue.TotWhImp_Precision) + " " + measurementValue.TotWhImp_Prefix + "Wh",    result.TotWhImp    ?? "", infoDiv, PlainTextDiv);
-        //this.CreateLine("W",            measurementValue.W.             toFixed(measurementValue.W_Precision)        + " " + measurementValue.W_Prefix        + "Watt",  result.W           ?? "", infoDiv, PlainTextDiv);
-        this.CreateLine("RCR",         (measurementValue.RCR      * (10 ** measurementValue.RCR_SF     )).toString() + " " + measurementValue.RCR_Unit,                  result.RCR,               infoDiv, PlainTextDiv);
-        this.CreateLine("TotWhImp",    (measurementValue.TotWhImp * (10 ** measurementValue.TotWhImp_SF)).toString() + " " + measurementValue.TotWhImp_Unit,             result.TotWhImp,          infoDiv, PlainTextDiv);
-        this.CreateLine("W",           (measurementValue.W        * (10 ** measurementValue.W_SF       )).toString() + " " + measurementValue.W_Unit,                    result.W,                 infoDiv, PlainTextDiv);
-        this.CreateLine("MA1",          measurementValue.MA1,                                                                                                            result.MA1,               infoDiv, PlainTextDiv);
-        this.CreateLine("RCnt",         measurementValue.RCnt,                                                                                                           result.RCnt,              infoDiv, PlainTextDiv);
-        this.CreateLine("OS",           measurementValue.OS,                                                                                                             result.OS,                infoDiv, PlainTextDiv);
-        this.CreateLine("Zeitstempel",  chargyLib.UTC2human(measurementValue.Epoch),                                                                                     result.Epoch,             infoDiv, PlainTextDiv);
-        this.CreateLine("TZO",          measurementValue.TZO.toString() + " Minuten",                                                                                    result.TZO,               infoDiv, PlainTextDiv);
-        this.CreateLine("EpochSetCnt",  measurementValue.EpochSetCnt,                                                                                                    result.EpochSetCnt,       infoDiv, PlainTextDiv);
-        this.CreateLine("EpochSetOS",   measurementValue.EpochSetOS,                                                                                                     result.EpochSetOS,        infoDiv, PlainTextDiv);
-        this.CreateLine("DI",           measurementValue.DI,                                                                                                             result.DI,                infoDiv, PlainTextDiv);
-        this.CreateLine("DO",           measurementValue.DO,                                                                                                             result.DO,                infoDiv, PlainTextDiv);
-        this.CreateLine("Meta1",        measurementValue.Meta1,                                                                                                          result.Meta1,             infoDiv, PlainTextDiv);
-        this.CreateLine("Meta2",        measurementValue.Meta2,                                                                                                          result.Meta2,             infoDiv, PlainTextDiv);
-        this.CreateLine("Meta3",        measurementValue.Meta3,                                                                                                          result.Meta3,             infoDiv, PlainTextDiv);
-        this.CreateLine("Evt",          this.ParseEvents(measurementValue.Evt).join("<br>"),                                                                             result.Evt,               infoDiv, PlainTextDiv);
-
-        //#endregion
-
-        //#region Hashed plain text
-
-        if (HashedPlainTextDiv.parentElement)
-        {
-            chargyLib.getArrayLikeElement(HashedPlainTextDiv.parentElement.children, 0, "Missing hashed plain text header").innerHTML  = "Hashed plain text (SHA256, hex)";
-        }
-
-        HashedPlainTextDiv.innerHTML                                = result.sha256value?.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        //#endregion
-
-        //#region Public Key
-
-        if (result.publicKey != null &&
-            result.publicKey != "")
-        {
-
-            if (PublicKeyDiv.parentElement)
+            const signatures: IMeasurementPublicKeySignature[] = [];
+            if (result.publicKeySignatures)
             {
-                chargyLib.getArrayLikeElement(PublicKeyDiv.parentElement.children, 0, "Missing public key header").innerHTML  = "Public Key (" +
-                                                                    (result.publicKeyFormat != null &&
-                                                                     result.publicKeyFormat.length > 0
-                                                                        ? result.publicKeyFormat + ", "
-                                                                        : "") +
-                                                                    "hex)";
-            }
-
-            if (!chargyLib.IsNullOrEmpty(result.publicKey))
-                PublicKeyDiv.innerHTML                            = result.publicKey.startsWith("04") // Add some space after '04' to avoid confused customers
-                                                                        ? "<span class=\"leadingFour\">04</span> "
-                                                                              + (result.publicKey.substring(2).match(/.{1,8}/g)?.join(" ") ?? "-")
-                                                                        :        result.publicKey.             match(/.{1,8}/g)?.join(" ") ?? "-";
-
-
-            //#region Public key signatures
-
-            const publicKeySignatureContainer = PublicKeyDiv.parentElement?.children[3];
-
-            if (publicKeySignatureContainer !== undefined)
-            {
-                publicKeySignatureContainer.innerHTML = "";
-            }
-
-            if (result.publicKeySignatures) {
-
                 for (const signature of result.publicKeySignatures)
                 {
-
                     try
                     {
+                        const chargingSession = measurementValue.measurement.chargingSession;
+                        const evse            = chargingSession?.EVSE;
+                        const energyMeter     = evse?.energyMeters?.at(0);
+                        const publicKey       = energyMeter?.publicKeys?.at(0);
 
-                        const signatureDiv     = publicKeySignatureContainer?.appendChild(document.createElement('div'));
-                        const chargingSession  = measurementValue.measurement.chargingSession;
-                        const evse             = chargingSession?.EVSE;
-                        const energyMeter      = evse?.           energyMeters?.at(0);
-                        const publicKey        = energyMeter?.    publicKeys?.  at(0);
-
-                        if (signatureDiv      != null &&
-                            chargingSession   != null &&
-                            evse              != null &&
-                            energyMeter       != null &&
-                            publicKey         != null)
+                        if (chargingSession != null && evse != null && energyMeter != null && publicKey != null)
                         {
-
-                            signatureDiv.innerHTML = await this.chargy.CheckMeterPublicKeySignature(
-                                                               chargingSession.chargingStation,
-                                                               evse,
-                                                               energyMeter,
-                                                               publicKey,
-                                                               signature
-                                                           );
-
+                            const signatureCheck = await this.chargy.CheckMeterPublicKeySignatureResult(
+                                chargingSession.chargingStation,
+                                evse,
+                                energyMeter,
+                                publicKey,
+                                signature
+                            );
+                            if (signatureCheck !== null)
+                                signatures.push(signatureCheck);
                         }
-
                     }
                     catch (exception)
                     {
                         return new Error("Error while checking public key signature: " + (exception instanceof Error ? exception.message : String(exception)));
                     }
-
                 }
-
             }
 
-            //#endregion
-
+            publicKeyModel = {
+                header: "Public Key (" +
+                        (result.publicKeyFormat != null && result.publicKeyFormat.length > 0
+                            ? result.publicKeyFormat + ", "
+                            : "") +
+                        "hex)",
+                kind:     "leadingFour",
+                value:    result.publicKey,
+                fallback: "-",
+                ...(signatures.length > 0 ? { signatures } : {})
+            };
         }
 
-        //#endregion
-
-        //#region Signature expected
-
+        let expectedSignature: IMeasurementExpectedSignatureModel | undefined;
         if (result.signature != null)
         {
-
-            if (SignatureExpectedDiv.parentElement)
+            const header = "Erwartete Signatur (" + (result.signature.format ?? "") + ", hex)";
+            if (result.signature.r.length > 0 && result.signature.s.length > 0)
             {
-                chargyLib.getArrayLikeElement(SignatureExpectedDiv.parentElement.children, 0, "Missing expected signature header").innerHTML  = "Erwartete Signatur (" + (result.signature.format ?? "") + ", hex)";
+                expectedSignature = {
+                    header,
+                    kind: "rs",
+                    r:    result.signature.r.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-",
+                    s:    result.signature.s.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-"
+                };
             }
-
-            if (result.signature.r.length > 0 &&
-                result.signature.s.length > 0)
-                SignatureExpectedDiv.innerHTML  = "r: " + (result.signature.r.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-") + "<br />" +
-                                                  "s: " + (result.signature.s.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-");
-
-            else if (result.signature.value != null &&
-                     result.signature.value.length > 0)
-                SignatureExpectedDiv.innerHTML  = result.signature.value.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-";
-
+            else if (result.signature.value != null && result.signature.value.length > 0)
+            {
+                expectedSignature = {
+                    header,
+                    kind:  "plain",
+                    value: result.signature.value.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-"
+                };
+            }
+            else
+            {
+                expectedSignature = { header, kind: "plain", value: "" };
+            }
         }
 
-        //#endregion
-
-
-        //#region Signature check
-
+        let signatureCheck: IMeasurementVerificationBadge;
         switch (result.status)
         {
-
             case chargyInterfaces.VerificationResult.UnknownCTRFormat:
-                SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Unbekanntes Transparenzdatenformat</div>';
+                signatureCheck = this.BuildVerificationBadge(false, "Unbekanntes Transparenzdatenformat");
                 break;
-
             case chargyInterfaces.VerificationResult.EnergyMeterNotFound:
-                SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültiger Energiezähler</div>';
+                signatureCheck = this.BuildVerificationBadge(false, "Ungültiger Energiezähler");
                 break;
-
             case chargyInterfaces.VerificationResult.PublicKeyNotFound:
-                SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültiger Public Key</div>';
-                break;
-
             case chargyInterfaces.VerificationResult.InvalidPublicKey:
-                SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültiger Public Key</div>';
+                signatureCheck = this.BuildVerificationBadge(false, "Ungültiger Public Key");
                 break;
-
-            case chargyInterfaces.VerificationResult.InvalidSignature:
-                SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültige Signatur</div>';
-                break;
-
             case chargyInterfaces.VerificationResult.ValidSignature:
-                SignatureCheckDiv.innerHTML = '<i class="fas fa-check-circle"></i><div id="description">Gültige Signatur</div>';
+                signatureCheck = this.BuildVerificationBadge(true,  "Gültige Signatur");
                 break;
-
-
             default:
-                SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültige Signatur</div>';
+                signatureCheck = this.BuildVerificationBadge(false, "Ungültige Signatur");
                 break;
-
         }
 
-        //#endregion
-
-        return undefined;
+        return {
+            intro: this.BuildIntro("BSMCrypt01", this.description),
+            plainText: {
+                kind:   "fields",
+                header: "Plain text (" + result.ArraySize.toString() + " Bytes, hex)",
+                rows
+            },
+            hashedPlainText: {
+                header: "Hashed plain text (SHA256, hex)",
+                value:  result.sha256value?.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            ...(publicKeyModel    !== undefined ? { publicKey:         publicKeyModel    } : {}),
+            ...(expectedSignature !== undefined ? { expectedSignature: expectedSignature } : {}),
+            signatureCheck
+        };
 
     }
 

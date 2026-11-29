@@ -25,6 +25,7 @@
 // that is worth a warning or worse is the caller's decision, not this module's.
 
 import { sha256, sha384, sha512 }        from '@noble/hashes/sha2.js'
+import { decodeDERSubjectPublicKeyInfo }   from './ASN1'
 import * as chargyLib                    from './interfaces/chargyLib'
 import { canonicalJSONBytes }            from './interfaces/CryptoUtils'
 import { decodePublicKeyStructure }      from './LiveLinkPublicKeys'
@@ -57,18 +58,21 @@ export type DocumentSignatureStatus =
 export interface IDocumentSignatureResult {
 
     /** Position within the "signatures" array. */
-    index:       number;
+    index:                number;
 
     /** The key id the signature names, when it names one. */
-    keyId?:      string;
+    keyId?:               string;
 
     /** The algorithm the signature names, when it names one. */
-    algorithm?:  string;
+    algorithm?:           string;
 
-    status:      DocumentSignatureStatus;
+    /** Properties excluded from the signed canonical payload, when evaluated. */
+    excludedProperties?:  Array<string>;
+
+    status:               DocumentSignatureStatus;
 
     /** Technical detail for developers; never localized, never shown as-is. */
-    details?:    string;
+    details?:             string;
 
 }
 
@@ -137,76 +141,13 @@ const subjectPublicKeyInfoHeaders: Readonly<Record<string, string>> = {
 
 //#region ASN.1 DER
 
-/** The DER length field starting at the given offset. */
-function readDERLength(bytes:  Uint8Array,
-                       offset: number): { length: number, size: number }
-{
-
-    const first = bytes[offset];
-
-    if (first === undefined)
-        throw new Error("Truncated ASN.1 length!");
-
-    if (first < 0x80)
-        return { length: first, size: 1 };
-
-    const count = first & 0x7f;
-
-    // A length of more than four bytes would exceed anything a public key can
-    // plausibly be, and an indefinite length (0) is not valid DER.
-    if (count === 0 || count > 4)
-        throw new Error("Unsupported ASN.1 length!");
-
-    let length = 0;
-
-    for (let index = 1; index <= count; index++)
-    {
-
-        const byte = bytes[offset + index];
-
-        if (byte === undefined)
-            throw new Error("Truncated ASN.1 length!");
-
-        length = (length * 256) + byte;
-
-    }
-
-    return { length, size: count + 1 };
-
-}
-
 // SubjectPublicKeyInfo ::= SEQUENCE { AlgorithmIdentifier, BIT STRING }
 // The BIT STRING payload is the bare key material: the SEC1 point of an EC key,
 // the 32 bytes of an Ed25519 key - which is also what the signature suites want.
 function subjectPublicKeyInfoKeyMaterial(spki: Uint8Array): Uint8Array
 {
 
-    if (spki[0] !== 0x30)
-        throw new Error("A SubjectPublicKeyInfo must start with a SEQUENCE!");
-
-    let index = 1 + readDERLength(spki, 1).size;
-
-    if (spki[index] !== 0x30)
-        throw new Error("The SubjectPublicKeyInfo does not start with an AlgorithmIdentifier!");
-
-    const algorithmLength = readDERLength(spki, index + 1);
-    index += 1 + algorithmLength.size + algorithmLength.length;
-
-    if (spki[index] !== 0x03)
-        throw new Error("The SubjectPublicKeyInfo does not contain a BIT STRING!");
-
-    const keyLength = readDERLength(spki, index + 1);
-    const start     = index + 1 + keyLength.size;
-
-    if (spki[start] !== 0x00)
-        throw new Error("The SubjectPublicKeyInfo BIT STRING has unused bits!");
-
-    const keyMaterial = spki.subarray(start + 1, start + keyLength.length);
-
-    if (keyMaterial.length === 0)
-        throw new Error("The SubjectPublicKeyInfo contains no key material!");
-
-    return keyMaterial;
+    return decodeDERSubjectPublicKeyInfo(spki).publicKey;
 
 }
 
@@ -472,14 +413,17 @@ function verifyDocumentSignature(Document:         chargyLib.JSONObject,
     const encodings  = asStringArray(entry["encodings"]);
     const signedData = chargyLib.asJSONObject(entry["signedData"]);
 
+    let excludedProperties: Array<string> | undefined = undefined;
+
     // Everything the result can say about this entry, whatever happens below.
     const described  = (status:   DocumentSignatureStatus,
                         details?: string): IDocumentSignatureResult => ({
         index: Index,
-        ...(keyId     !== undefined ? { keyId }     : {}),
-        ...(algorithm !== undefined ? { algorithm } : {}),
+        ...(keyId              !== undefined ? { keyId }                                  : {}),
+        ...(algorithm          !== undefined ? { algorithm }                              : {}),
+        ...(excludedProperties !== undefined ? { excludedProperties: [ ...excludedProperties ] } : {}),
         status,
-        ...(details   !== undefined ? { details }   : {})
+        ...(details            !== undefined ? { details }                                : {})
     });
 
     if (keyId     === undefined || keyId     === "" ||
@@ -501,12 +445,16 @@ function verifyDocumentSignature(Document:         chargyLib.JSONObject,
                          "Only [ " + canonicalJSONEncodings.join(", ") + " ] signed data is understood here.");
     }
 
-    const excludedProperties = asStringArray(signedData?.["excludedProperties"]) ?? defaultExcludedProperties;
+    const rawExcludedProperties = asStringArray(signedData?.["excludedProperties"]) ?? defaultExcludedProperties;
 
     // The signature can never cover itself, so a document that forgets to say so
-    // is still read the only way it could have been signed.
-    if (!excludedProperties.includes("signatures"))
-        excludedProperties.push("signatures");
+    // is still read the only way it could have been signed — without mutating
+    // the caller's parsed JSON document.
+    excludedProperties = rawExcludedProperties.includes("signatures")
+                             ? [ ...rawExcludedProperties ]
+                             : [ ...rawExcludedProperties, "signatures" ];
+
+    const activeExcludedProperties = excludedProperties;
 
     let signedBytes: Uint8Array;
 
@@ -515,7 +463,7 @@ function verifyDocumentSignature(Document:         chargyLib.JSONObject,
         signedBytes = canonicalJSONBytes(
                           Object.fromEntries(
                               Object.entries(Document).
-                                  filter(([ property ]) => !excludedProperties.includes(property))
+                                  filter(([ property ]) => !activeExcludedProperties.includes(property))
                           )
                       );
     }

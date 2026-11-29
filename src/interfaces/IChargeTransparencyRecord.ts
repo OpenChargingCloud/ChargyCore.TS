@@ -108,7 +108,6 @@ export interface IChargingSession
     "@id":                        string;
     "@context"?:                  chargyInterfaces.LinkedDataContext | Array<chargyInterfaces.LinkedDataContext> | undefined;
     ctr?:                         IChargeTransparencyRecord                          | undefined;
-    GUI?:                         HTMLDivElement                                     | undefined;
     begin?:                       chargyInterfaces.Timestamp                         | undefined;
     end?:                         chargyInterfaces.Timestamp                         | undefined;
     internalSessionId?:           string                                             | undefined;

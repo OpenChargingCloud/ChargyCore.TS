@@ -16,6 +16,7 @@
  */
 
 import { ACrypt }                          from './ACrypt'
+import type { IMeasurementDetailModel }      from './MeasurementDetails'
 import { createCompatibleCurve }           from './SignatureCrypto'
 import type { Chargy }                     from './chargy'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
@@ -501,33 +502,35 @@ export class PCDFCrypt01 extends ACrypt {
 
     }
 
-    async ViewMeasurement(measurementValue:      IPCDFMeasurementValue,
-                          _errorDiv:             HTMLDivElement,
-                          introDiv:              HTMLDivElement,
-                          _infoDiv:              HTMLDivElement,
-                          PlainTextDiv:          HTMLDivElement,
-                          HashedPlainTextDiv:    HTMLDivElement,
-                          PublicKeyDiv:          HTMLDivElement,
-                          SignatureExpectedDiv:  HTMLDivElement,
-                          _SignatureCheckDiv:    HTMLDivElement) : Promise<Error | undefined>
+    async BuildMeasurementDetails(measurementValue: IPCDFMeasurementValue): Promise<IMeasurementDetailModel | Error>
     {
 
         if (measurementValue.measurement === undefined)
             return new Error("Invalid measurement!");
 
-        introDiv.innerHTML              = this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature").
-                                                      replace("{methodName}",      "PCDF").
-                                                      replace("{cryptoAlgorithm}", "ECDSA secp256r1 SHA256");
-
-        PlainTextDiv.innerText          = measurementValue.pcdfDocument?.signedPayload ?? "";
-
-        HashedPlainTextDiv.innerHTML    = measurementValue.pcdfDocument?.hashValue.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        PublicKeyDiv.innerHTML          = measurementValue.pcdfDocument?.publicKeyHex.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        SignatureExpectedDiv.innerHTML  = measurementValue.pcdfDocument?.signatureHex.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        return Promise.resolve(undefined);
+        return Promise.resolve({
+            intro: this.BuildIntro("PCDF", "ECDSA secp256r1 SHA256"),
+            plainText: {
+                kind: "text",
+                text: measurementValue.pcdfDocument?.signedPayload ?? ""
+            },
+            hashedPlainText: {
+                value: measurementValue.pcdfDocument?.hashValue.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            publicKey: {
+                kind:  "plain",
+                value: measurementValue.pcdfDocument?.publicKeyHex.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            expectedSignature: {
+                kind:  "plain",
+                value: measurementValue.pcdfDocument?.signatureHex.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            ...(measurementValue.result?.status === chargyInterfaces.VerificationResult.ValidSignature
+                ? { signatureCheck: this.BuildVerificationBadge(true,  this.chargy.GetLocalizedMessage("Valid signature")) }
+                : measurementValue.result?.status === chargyInterfaces.VerificationResult.InvalidSignature
+                    ? { signatureCheck: this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid signature")) }
+                    : {})
+        });
 
     }
 

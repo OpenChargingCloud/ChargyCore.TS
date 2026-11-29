@@ -6,6 +6,7 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
     alias: {
       "@open-charging-cloud/chargy-core": new URL("./src/index.ts", import.meta.url).pathname,
       "#pdfjs-runtime": new URL("./src/pdfjs/browser.ts", import.meta.url).pathname,
+      "#qrcode-runtime": new URL("./src/qrcode/browser.ts", import.meta.url).pathname,
       "buffer": new URL("./node_modules/buffer/index.js", import.meta.url).pathname
     }
   },

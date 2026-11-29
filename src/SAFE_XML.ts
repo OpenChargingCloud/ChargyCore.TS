@@ -22,6 +22,7 @@ import { OCMF }                            from './OCMF'
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                      from './interfaces/chargyLib'
+import base32Decode                        from 'base32-decode';
 
 
 // export interface ISAFEXMLConnectorContext {
@@ -396,7 +397,7 @@ export class SAFEXML {
                             break;
 
                         case "base32":
-                            signedDataValues.push(Buffer.from(this.chargy.base32Decode(signedDataValue, 'RFC4648')).toString().trim());
+                            signedDataValues.push(Buffer.from(base32Decode(signedDataValue, 'RFC4648')).toString().trim());
                             break;
 
                         case "base64":

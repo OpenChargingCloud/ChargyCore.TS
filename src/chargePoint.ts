@@ -16,7 +16,13 @@
  */
 
 import type { Chargy }                     from './chargy'
+import { decodeDERECDSASignature }           from './ASN1'
 import { ACrypt }                     from './ACrypt'
+import type { IMeasurementDetailModel,
+              IMeasurementExpectedSignatureModel,
+              IMeasurementPublicKeyModel,
+              IMeasurementPublicKeySignature,
+              IMeasurementVerificationBadge } from './MeasurementDetails'
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
@@ -251,8 +257,8 @@ export class ChargePoint {
                                                          String(sessionId),
                     "@context":         "https://open.charging.cloud/contexts/CTR+json",
 
-                    "begin":            this.chargy.moment.unix(sessionStart ?? NaN).utc().format(),
-                    "end":              this.chargy.moment.unix(sessionEnd   ?? NaN).utc().format(),
+                    "begin":            chargyLib.formatUnixTimestamp(sessionStart ?? NaN),
+                    "end":              chargyLib.formatUnixTimestamp(sessionEnd   ?? NaN),
 
                     // "description": {
                     //     "de":           "Alle Ladevorgänge"
@@ -348,8 +354,8 @@ export class ChargePoint {
                                                         String(outlet) + "-" +
                                                         String(sessionId),
                         "@context":                     "https://open.charging.cloud/contexts/SessionSignatureFormats/ChargePointCrypt01+json",
-                        "begin":                        this.chargy.moment.unix(sessionStart ?? NaN).utc().format(),
-                        "end":                          this.chargy.moment.unix(sessionEnd   ?? NaN).utc().format(),
+                        "begin":                        chargyLib.formatUnixTimestamp(sessionStart ?? NaN),
+                        "end":                          chargyLib.formatUnixTimestamp(sessionEnd   ?? NaN),
                         "EVSEId":                       evseId,
 
                         "authorizationStart": {
@@ -393,12 +399,12 @@ export class ChargePoint {
 
                             "values": [
                                 {
-                                    "timestamp":        this.chargy.moment.unix(chargingStart ?? NaN).utc().format(),
+                                    "timestamp":        chargyLib.formatUnixTimestamp(chargingStart ?? NaN),
                                     "value":            new Decimal(chargyLib.asNumber(additionalInfo["meter_startreading"]) ?? NaN),
                                     signatures:         []
                                 },
                                 {
-                                    "timestamp":        this.chargy.moment.unix(chargingEnd ?? NaN).utc().format(),
+                                    "timestamp":        chargyLib.formatUnixTimestamp(chargingEnd ?? NaN),
                                     "value":            new Decimal(chargyLib.asNumber(additionalInfo["meter_endreading"]) ?? NaN),
                                     signatures:         []
                                 }
@@ -430,8 +436,8 @@ export class ChargePoint {
                         {
                             chargingSession.parking.push({
                                 "@id":     "-",
-                                begin:     this.chargy.moment.unix(chargyLib.asNumber(parkingObj?.["start_time_utc"]) ?? NaN).utc().format(),
-                                end:       this.chargy.moment.unix(chargyLib.asNumber(parkingObj?.["end_time_utc"])   ?? NaN).utc().format(),
+                                begin:     chargyLib.formatUnixTimestamp(chargyLib.asNumber(parkingObj?.["start_time_utc"]) ?? NaN),
+                                end:       chargyLib.formatUnixTimestamp(chargyLib.asNumber(parkingObj?.["end_time_utc"])   ?? NaN),
                                 overstay:  chargyLib.asNumber(parkingObj?.["overstay"]) === 1,
                             });
                         }
@@ -520,8 +526,8 @@ export class ChargePoint {
                                                          String(sessionId),
                     "@context":         "https://open.charging.cloud/contexts/CTR+json",
 
-                    "begin":            this.chargy.moment.unix(startTime).utc().format(),
-                    "end":              this.chargy.moment.unix(endTime).utc().format(),
+                    "begin":            chargyLib.formatUnixTimestamp(startTime),
+                    "end":              chargyLib.formatUnixTimestamp(endTime),
 
                     // "description": {
                     //     "de":           "Alle Ladevorgänge"
@@ -605,8 +611,8 @@ export class ChargePoint {
                                                   String(outlet) + "-" +
                                                   String(sessionId),
                         "@context":               "https://open.charging.cloud/contexts/SessionSignatureFormats/ChargePointCrypt01+json",
-                        "begin":                  this.chargy.moment.unix(startTime).utc().format(),
-                        "end":                    this.chargy.moment.unix(endTime).utc().format(),
+                        "begin":                  chargyLib.formatUnixTimestamp(startTime),
+                        "end":                    chargyLib.formatUnixTimestamp(endTime),
                         "EVSEId":                 evseId,
 
                         "authorizationStart": {
@@ -632,12 +638,12 @@ export class ChargePoint {
 
                             "values": [
                                 {
-                                    "timestamp":        this.chargy.moment.unix(startTime).utc().format(),
+                                    "timestamp":        chargyLib.formatUnixTimestamp(startTime),
                                     "value":            new Decimal(chargyLib.asNumber(SomeJSON["meter_startreading"]) ?? NaN),
                                     "signatures":       []
                                 },
                                 {
-                                    "timestamp":        this.chargy.moment.unix(endTime).utc().format(),
+                                    "timestamp":        chargyLib.formatUnixTimestamp(endTime),
                                     "value":            new Decimal(chargyLib.asNumber(SomeJSON["meter_endreading"]) ?? NaN),
                                     "signatures":       []
                                 }
@@ -754,17 +760,10 @@ export class ChargePointCrypt01 extends ACrypt {
                 typeof(chargingSession.signature) === 'string')
             {
 
-                const ASN1_SignatureSchema  = this.chargy.asn1.define('Signature', function() {
-                    this.seq().obj(
-                        this.key('r').int(),
-                        this.key('s').int()
-                    );
-                });
+                const decodedSignature      = decodeDERECDSASignature(Buffer.from(chargingSession.signature, 'hex'));
 
-                const ASN1Signature         = ASN1_SignatureSchema.decode(Buffer.from(chargingSession.signature, 'hex'), 'der') as { r: { toString(base: number): string }, s: { toString(base: number): string } };
-
-                chargingSession.signature   = { r: ASN1Signature.r.toString(16),
-                                                s: ASN1Signature.s.toString(16) };
+                chargingSession.signature   = { r: decodedSignature.rHex,
+                                                s: decodedSignature.sHex };
 
             }
 
@@ -1037,7 +1036,8 @@ export class ChargePointCrypt01 extends ACrypt {
                     }
 
                 }
-                else
+                else if (sessionResult === chargyInterfaces.SessionVerificationResult.ValidSignature ||
+                         sessionResult === chargyInterfaces.SessionVerificationResult.UnknownSessionFormat)
                     sessionResult = chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired;
 
             }
@@ -1083,223 +1083,129 @@ export class ChargePointCrypt01 extends ACrypt {
 
     }
 
-    async ViewMeasurement(measurementValue:      IChargepointMeasurementValue,
-                          _errorDiv:             HTMLDivElement,
-                          introDiv:              HTMLDivElement,
-                          _infoDiv:              HTMLDivElement,
-                          PlainTextDiv:          HTMLDivElement,
-                          HashedPlainTextDiv:    HTMLDivElement,
-                          PublicKeyDiv:          HTMLDivElement,
-                          SignatureExpectedDiv:  HTMLDivElement,
-                          SignatureCheckDiv:     HTMLDivElement) : Promise<Error | undefined>
-
+    async BuildMeasurementDetails(measurementValue: IChargepointMeasurementValue): Promise<IMeasurementDetailModel | Error>
     {
 
         if (measurementValue.measurement?.chargingSession === undefined)
             return new Error("Invalid measurement!");
 
-
-        const chargingSession    = measurementValue.measurement.chargingSession;
-        const result             = measurementValue.result as IChargePointCrypt01Result;
-        const algorithmName      = (typeof chargingSession.publicKey?.algorithm === "object")
-                                         ? chargingSession.publicKey.algorithm.name 
-                                         : chargingSession.publicKey?.algorithm      ?? "";
-        const algorithmType      = (typeof chargingSession.publicKey?.type      === "object")
-                                         ? chargingSession.publicKey.type.name
-                                         : chargingSession.publicKey?.type;
-
-        //#region Headline / Introduction
-
-        introDiv.innerHTML = this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature").
-                                        replace("{methodName}",       "ChargePointCrypt01").
-                                        replace("{cryptoAlgorithm}",   algorithmName);
-
-        //#endregion
-
-
-        //#region Plain text
-
-        if (PlainTextDiv.parentElement)
-        {
-            chargyLib.getArrayLikeElement(PlainTextDiv.parentElement.children, 0, "Missing plain text header").innerHTML  = "Plain text (secrrct)";
-        }
-
-        PlainTextDiv.innerText                                = atob(chargingSession.original ?? "");
-
-        PlainTextDiv.style.fontFamily  = "monospace";
-        PlainTextDiv.style.whiteSpace  = "pre";
-        PlainTextDiv.style.maxHeight   = "25vh";
-        PlainTextDiv.style.overflowY   = "scroll";
-
-        //#endregion
-
-        //#region Hashed plain text
+        const chargingSession = measurementValue.measurement.chargingSession;
+        const result          = measurementValue.result as IChargePointCrypt01Result;
+        const algorithmName   = (typeof chargingSession.publicKey?.algorithm === "object")
+                                    ? chargingSession.publicKey.algorithm.name
+                                    : chargingSession.publicKey?.algorithm ?? "";
+        const algorithmType   = (typeof chargingSession.publicKey?.type === "object")
+                                    ? chargingSession.publicKey.type.name
+                                    : chargingSession.publicKey?.type;
 
         let hashInfo = "";
-
         switch (algorithmName)
         {
-
-            case "secp224k1":
-                hashInfo  = "(SHA256, 225 Bits, hex)";
-                break;
-
-            case "secp256r1":
-                hashInfo  = "(SHA256, 256 Bits, hex)";
-                break;
-
-            case "secp384r1":
-                hashInfo  = "(SHA384, 384 Bits, hex)";
-                break;
-
-            case "secp521r1":
-                hashInfo  = "(SHA512, 512 Bits, hex)";
-                break;
-
+            case "secp224k1": hashInfo = "(SHA256, 225 Bits, hex)"; break;
+            case "secp256r1": hashInfo = "(SHA256, 256 Bits, hex)"; break;
+            case "secp384r1": hashInfo = "(SHA384, 384 Bits, hex)"; break;
+            case "secp521r1": hashInfo = "(SHA512, 512 Bits, hex)"; break;
         }
 
-        if (HashedPlainTextDiv.parentElement)
-        {
-            chargyLib.getArrayLikeElement(HashedPlainTextDiv.parentElement.children, 0, "Missing hashed plain text header").innerHTML   = "Hashed plain text " + hashInfo;
-        }
-
-        HashedPlainTextDiv.innerHTML  = chargingSession.hashValue?.match(/.{1,8}/g)?.join(" ")
-                                            ?? "0x00000000000000000000000000000000000";
-
-        //#endregion
-
-        //#region Public Key
-
+        let publicKeyModel: IMeasurementPublicKeyModel | undefined;
         if (chargingSession.publicKey != null)
         {
-
-            if (PublicKeyDiv.parentElement)
+            const signatures: IMeasurementPublicKeySignature[] = [];
+            if (result.publicKeySignatures)
             {
-                chargyLib.getArrayLikeElement(PublicKeyDiv.parentElement.children, 0, "Missing public key header").innerHTML  = "Public Key (" +
-                                                                          (algorithmType != null &&
-                                                                           algorithmType.length > 0
-                                                                               ? algorithmType + ", "
-                                                                               : "") +
-                                                                         (algorithmName.length > 0
-                                                                              ? algorithmName + ", "
-                                                                              : "") +
-                                                                          "hex)";
-            }
-
-            PublicKeyDiv.innerHTML  = chargingSession.publicKey.value.startsWith("04") // Add some space after '04' to avoid confused customers
-                                          ? "<span class=\"leadingFour\">04</span> "
-                                            + (chargingSession.publicKey.value.substring(2).match(/.{1,8}/g)?.join(" ") ?? "")
-                                          :   (chargingSession.publicKey.value.             match(/.{1,8}/g)?.join(" ") ?? "");
-
-
-            //#region Public key signatures
-
-            const publicKeySignatureContainer = PublicKeyDiv.parentElement?.children[3];
-
-            if (publicKeySignatureContainer !== undefined)
-            {
-                publicKeySignatureContainer.innerHTML = "";
-            }
-
-            if (result.publicKeySignatures) {
-
                 for (const signature of result.publicKeySignatures)
                 {
-
                     try
                     {
-
-                        const signatureDiv = publicKeySignatureContainer?.appendChild(document.createElement('div'));
-
-                        if (signatureDiv != null)
-                            signatureDiv.innerHTML = await this.chargy.CheckMeterPublicKeySignature(
-                                                               measurementValue.measurement.chargingSession.chargingStation,
-                                                               measurementValue.measurement.chargingSession.EVSE,
-                                                               measurementValue.measurement.chargingSession.EVSE?.energyMeters?.[0],
-                                                               measurementValue.measurement.chargingSession.EVSE?.energyMeters?.[0]?.publicKeys?.[0],
-                                                               signature
-                                                           );
-
+                        const signatureCheck = await this.chargy.CheckMeterPublicKeySignatureResult(
+                            measurementValue.measurement.chargingSession.chargingStation,
+                            measurementValue.measurement.chargingSession.EVSE,
+                            measurementValue.measurement.chargingSession.EVSE?.energyMeters?.[0],
+                            measurementValue.measurement.chargingSession.EVSE?.energyMeters?.[0]?.publicKeys?.[0],
+                            signature
+                        );
+                        if (signatureCheck !== null)
+                            signatures.push(signatureCheck);
                     }
                     catch
                     {
                         // Optional public key signature metadata is displayed only when available.
                     }
-
                 }
-
             }
 
-            //#endregion
-
+            publicKeyModel = {
+                header: "Public Key (" +
+                        (algorithmType != null && algorithmType.length > 0 ? algorithmType + ", " : "") +
+                        (algorithmName.length > 0 ? algorithmName + ", " : "") +
+                        "hex)",
+                kind:     "leadingFour",
+                value:    chargingSession.publicKey.value,
+                fallback: "",
+                ...(signatures.length > 0 ? { signatures } : {})
+            };
         }
 
-        //#endregion
-
-        //#region Signature expected
-
+        let expectedSignature: IMeasurementExpectedSignatureModel | undefined;
         if (chargingSession.signature != null)
         {
-
-            if (SignatureExpectedDiv.parentElement)
+            const header = "Erwartete Signatur (secrrct.sign, rs, hex)";
+            if (typeof chargingSession.signature !== 'string')
             {
-                chargyLib.getArrayLikeElement(SignatureExpectedDiv.parentElement.children, 0, "Missing expected signature header").innerHTML  = "Erwartete Signatur (secrrct.sign, rs, hex)";// " + (result.signature?.format ?? "") + ", hex)";
+                expectedSignature = {
+                    header,
+                    kind: "rs",
+                    r:    chargingSession.signature.r.toLowerCase().padStart(56, '0').match(/.{1,8}/g)?.join(" ") ?? "",
+                    s:    chargingSession.signature.s.toLowerCase().padStart(56, '0').match(/.{1,8}/g)?.join(" ") ?? ""
+                };
             }
-
-            if (typeof chargingSession.signature != 'string')
-                SignatureExpectedDiv.innerHTML                            = "r: " + (chargingSession.signature.r.toLowerCase().padStart(56, '0').match(/.{1,8}/g)?.join(" ") ?? "") + "<br />" +
-                                                                            "s: " + (chargingSession.signature.s.toLowerCase().padStart(56, '0').match(/.{1,8}/g)?.join(" ") ?? "");
-
             else if (chargingSession.signature)
-                SignatureExpectedDiv.innerHTML                            = chargingSession.signature.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-";
-
+            {
+                expectedSignature = {
+                    header,
+                    kind:  "plain",
+                    value: chargingSession.signature.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-"
+                };
+            }
+            else
+            {
+                expectedSignature = { header, kind: "plain", value: "" };
+            }
         }
 
-        //#endregion
-
-
-        //#region Signature check
-
+        let signatureCheck: IMeasurementVerificationBadge | undefined;
         if (chargingSession.verificationResult != null)
         {
             switch (chargingSession.verificationResult.status)
             {
-
-                // case SessionVerificationResult.UnknownCTRFormat:
-                //     signatureCheckValue.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Unbekanntes Transparenzdatenformat</div>';
-                //     break;
-
-                // case SessionVerificationResult.EnergyMeterNotFound:
-                //     signatureCheckValue.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültiger Energiezähler</div>';
-                //     break;
-
                 case chargyInterfaces.SessionVerificationResult.PublicKeyNotFound:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültiger Public Key</div>';
-                    break;
-
                 case chargyInterfaces.SessionVerificationResult.InvalidPublicKey:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültiger Public Key</div>';
+                    signatureCheck = this.BuildVerificationBadge(false, "Ungültiger Public Key");
                     break;
-
-                case chargyInterfaces.SessionVerificationResult.InvalidSignature:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültige Signatur</div>';
-                    break;
-
                 case chargyInterfaces.SessionVerificationResult.ValidSignature:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-check-circle"></i><div id="description">Gültige Signatur</div>';
+                    signatureCheck = this.BuildVerificationBadge(true,  "Gültige Signatur");
                     break;
-
-
                 default:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">Ungültige Signatur</div>';
+                    signatureCheck = this.BuildVerificationBadge(false, "Ungültige Signatur");
                     break;
-
             }
         }
 
-        //#endregion
-
-        return undefined;
+        return {
+            intro: this.BuildIntro("ChargePointCrypt01", algorithmName),
+            plainText: {
+                kind:   "preformatted",
+                header: "Plain text (secrrct)",
+                text:   atob(chargingSession.original ?? "")
+            },
+            hashedPlainText: {
+                header: "Hashed plain text " + hashInfo,
+                value:  chargingSession.hashValue?.match(/.{1,8}/g)?.join(" ") ?? "0x00000000000000000000000000000000000"
+            },
+            ...(publicKeyModel    !== undefined ? { publicKey:         publicKeyModel    } : {}),
+            ...(expectedSignature !== undefined ? { expectedSignature: expectedSignature } : {}),
+            ...(signatureCheck    !== undefined ? { signatureCheck:    signatureCheck    } : {})
+        };
 
     }
 

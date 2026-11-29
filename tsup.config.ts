@@ -23,12 +23,10 @@ type TsupConfig = {
 type TsupConfigExport = () => TsupConfig[];
 
 const external = [
-  "asn1.js",
   "base32-decode",
   "decimal.js",
   "file-type",
   "jsqr",
-  "moment",
   "pdfjs-dist",
   "pdfjs-dist/build/pdf.worker.mjs",
   "pdfjs-dist/legacy/build/pdf.mjs",
@@ -40,15 +38,15 @@ const browserExternal = external;
 
 const nodeExternal = [
   ...external,
+  "@napi-rs/canvas",
+  "pngjs",
+  "jpeg-js",
   "buffer"
 ];
 
-const noExternal = [
-  "elliptic"
-];
+const noExternal: string[] = [];
 
 const browserNoExternal = [
-  ...noExternal,
   "buffer"
 ];
 
@@ -68,7 +66,8 @@ const config: TsupConfigExport = () => [{
   esbuildOptions(buildOptions): void {
     buildOptions.alias = {
       ...buildOptions.alias,
-      "#pdfjs-runtime": resolve("src/pdfjs/browser.ts")
+      "#pdfjs-runtime":  resolve("src/pdfjs/browser.ts"),
+      "#qrcode-runtime": resolve("src/qrcode/browser.ts")
     };
   }
 }, {
@@ -87,7 +86,8 @@ const config: TsupConfigExport = () => [{
   esbuildOptions(buildOptions): void {
     buildOptions.alias = {
       ...buildOptions.alias,
-      "#pdfjs-runtime": resolve("src/pdfjs/node.ts")
+      "#pdfjs-runtime":  resolve("src/pdfjs/node.ts"),
+      "#qrcode-runtime": resolve("src/qrcode/node.ts")
     };
   }
 }];

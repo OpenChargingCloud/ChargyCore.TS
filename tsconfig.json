@@ -66,6 +66,9 @@
       ],
       "#pdfjs-runtime": [
         "./src/pdfjs/runtime.ts"
+      ],
+      "#qrcode-runtime": [
+        "./src/qrcode/runtime.ts"
       ]
     }
 

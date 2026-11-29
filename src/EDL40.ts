@@ -16,8 +16,9 @@
  */
 
 import { ACrypt }                          from './ACrypt'
-import { createCompatibleCurve,
-         createLegacyP192Curve }           from './SignatureCrypto'
+import type { IMeasurementDetailModel,
+              IMeasurementExpectedSignatureModel } from './MeasurementDetails'
+import { createCompatibleCurve }           from './SignatureCrypto'
 import type { Chargy }                     from './chargy'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as publicKeyInfo                  from './interfaces/IPublicKeyInfo'
@@ -944,36 +945,39 @@ export class EDL40Crypt01 extends ACrypt {
 
     }
 
-    async ViewMeasurement(measurementValue:      chargeTransparencyRecord.IMeasurementValue,
-                          _errorDiv:             HTMLDivElement,
-                          introDiv:              HTMLDivElement,
-                          _infoDiv:              HTMLDivElement,
-                          PlainTextDiv:          HTMLDivElement,
-                          HashedPlainTextDiv:    HTMLDivElement,
-                          PublicKeyDiv:          HTMLDivElement,
-                          SignatureExpectedDiv:  HTMLDivElement,
-                          SignatureCheckDiv:     HTMLDivElement): Promise<Error | undefined> {
+    async BuildMeasurementDetails(measurementValue: chargeTransparencyRecord.IMeasurementValue): Promise<IMeasurementDetailModel | Error> {
 
         const result = measurementValue.result as IEDL40Crypt01Result | undefined;
 
-        introDiv.innerHTML = this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature").
-                                      replace("{methodName}",       "EDL40/ISA-EDL40").
-                                      replace("{cryptoAlgorithm}",  result?.curve ?? "");
+        const expectedSignature: IMeasurementExpectedSignatureModel = result?.signature != null
+            ? {
+                kind: "rs",
+                r:    result.signature.r.match(/.{1,8}/g)?.join(" ") ?? "",
+                s:    result.signature.s.match(/.{1,8}/g)?.join(" ") ?? ""
+              }
+            : {
+                kind:  "plain",
+                value: ""
+              };
 
-        PlainTextDiv.innerHTML = result?.signedData?.match(/.{1,8}/g)?.join(" ") ?? "";
-        HashedPlainTextDiv.innerHTML = result?.hashValue?.match(/.{1,8}/g)?.join(" ") ?? "";
-        PublicKeyDiv.innerHTML = result?.publicKey?.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        SignatureExpectedDiv.innerHTML = result?.signature != null
-                                             ? "r: " + (result.signature.r.match(/.{1,8}/g)?.join(" ") ?? "") + "<br />" +
-                                               "s: " + (result.signature.s.match(/.{1,8}/g)?.join(" ") ?? "")
-                                             : "";
-
-        SignatureCheckDiv.innerHTML = result?.status === chargyInterfaces.VerificationResult.ValidSignature
-                                          ? '<i class="fas fa-check-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Valid signature") + '</div>'
-                                          : '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid signature") + '</div>';
-
-        return Promise.resolve(undefined);
+        return Promise.resolve({
+            intro: this.BuildIntro("EDL40/ISA-EDL40", result?.curve ?? ""),
+            plainText: {
+                kind: "text",
+                text: result?.signedData?.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            hashedPlainText: {
+                value: result?.hashValue?.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            publicKey: {
+                kind:  "plain",
+                value: result?.publicKey?.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            expectedSignature,
+            signatureCheck: result?.status === chargyInterfaces.VerificationResult.ValidSignature
+                ? this.BuildVerificationBadge(true,  this.chargy.GetLocalizedMessage("Valid signature"))
+                : this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid signature"))
+        });
 
     }
 
@@ -1269,7 +1273,7 @@ async function hashSignedData(signedData: Uint8Array,
 
 }
 
-function verifyRawSignature(chargy:    Chargy,
+function verifyRawSignature(_chargy:   Chargy,
                             curve:     EDL40Curve,
                             publicKey: string,
                             signature: Uint8Array,
@@ -1278,7 +1282,7 @@ function verifyRawSignature(chargy:    Chargy,
     try
     {
         const ec = curve === "secp192r1"
-                       ? createLegacyP192Curve(chargy.elliptic)
+                       ? createCompatibleCurve("p192")
                        : createCompatibleCurve("p256");
 
         const verified = ec.

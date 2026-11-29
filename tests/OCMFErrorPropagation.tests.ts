@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync }            from "node:fs";
-import { ec as EC }                from "elliptic";
+import { p256 }                    from "@noble/curves/nist.js";
 
 import { verifyChargeDataFiles }   from "./testHelper";
 
@@ -20,7 +20,7 @@ describe("OCMF verification error propagation", () => {
         // A valid but unrelated secp256r1 key (same SubjectPublicKeyInfo DER prefix,
         // different point) — decodes fine, but the signature will not match.
         const wrongPublicKey = "3059301306072A8648CE3D020106082A8648CE3D030107034200" +
-                               new EC("p256").genKeyPair().getPublic(false, "hex");
+                               Buffer.from(p256.getPublicKey(p256.keygen().secretKey, false)).toString("hex");
 
         const files: IFileInfo[] = [
             { name: "OCMF-Testdata-01.ocmf", type: "application/ocmf", data: new TextEncoder().encode(ocmf) },

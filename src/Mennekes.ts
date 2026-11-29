@@ -18,6 +18,8 @@
 import type { Chargy }                     from './chargy'
 import type { CompatiblePublicKey }        from './SignatureCrypto'
 import { ACrypt }                          from './ACrypt'
+import type { IMeasurementDetailModel,
+              IMeasurementExpectedSignatureModel } from './MeasurementDetails'
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as publicKeyInfo                  from './interfaces/IPublicKeyInfo'
@@ -276,7 +278,7 @@ export class MennekesCrypt01 extends ACrypt {
     async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
-        let sessionResult = chargyInterfaces.SessionVerificationResult.UnknownSessionFormat;
+        let sessionResult: chargyInterfaces.SessionVerificationResult | undefined = undefined;
 
         for (const measurement of chargingSession.measurements ?? [])
         {
@@ -286,7 +288,7 @@ export class MennekesCrypt01 extends ACrypt {
             if (measurement.values.length >= 2)
             {
 
-                sessionResult = chargyInterfaces.SessionVerificationResult.ValidSignature;
+                let measurementStatus = chargyInterfaces.SessionVerificationResult.ValidSignature;
 
                 for (const measurementValue of measurement.values)
                 {
@@ -294,10 +296,10 @@ export class MennekesCrypt01 extends ACrypt {
                     await this.VerifyMeasurement(measurementValue as IMennekesMeasurementValue);
 
                     if (measurementValue.result?.status !== chargyInterfaces.VerificationResult.ValidSignature)
-                        sessionResult = chargyInterfaces.SessionVerificationResult.InvalidSignature;
+                        measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidSignature;
                 }
 
-                if (sessionResult === chargyInterfaces.SessionVerificationResult.ValidSignature)
+                if (measurementStatus === chargyInterfaces.SessionVerificationResult.ValidSignature)
                 {
                     const lawErrors = validateMennekesLawConformity(
                                           measurement.values as IMennekesMeasurementValue[],
@@ -311,7 +313,7 @@ export class MennekesCrypt01 extends ACrypt {
                             errors:  lawErrors
                         };
 
-                        sessionResult = chargyInterfaces.SessionVerificationResult.InvalidMeasurement;
+                        measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidMeasurement;
                     }
                     else
                     {
@@ -321,14 +323,19 @@ export class MennekesCrypt01 extends ACrypt {
                     }
                 }
 
+                sessionResult = ACrypt.CombineSessionStatus(sessionResult, measurementStatus);
+
             }
             else
-                sessionResult = chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired;
+                sessionResult = ACrypt.CombineSessionStatus(
+                                    sessionResult,
+                                    chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired
+                                );
 
         }
 
         return {
-            status:    sessionResult,
+            status:    sessionResult ?? chargyInterfaces.SessionVerificationResult.UnknownSessionFormat,
             certainty: .5
         }
 
@@ -471,53 +478,46 @@ export class MennekesCrypt01 extends ACrypt {
 
     }
 
-    async ViewMeasurement(measurementValue:      IMennekesMeasurementValue,
-                          _errorDiv:             HTMLDivElement,
-                          introDiv:              HTMLDivElement,
-                          _infoDiv:              HTMLDivElement,
-                          PlainTextDiv:          HTMLDivElement,
-                          HashedPlainTextDiv:    HTMLDivElement,
-                          PublicKeyDiv:          HTMLDivElement,
-                          SignatureExpectedDiv:  HTMLDivElement,
-                          SignatureCheckDiv:     HTMLDivElement) : Promise<Error | undefined>
+    async BuildMeasurementDetails(measurementValue: IMennekesMeasurementValue): Promise<IMeasurementDetailModel | Error>
     {
 
         const result = measurementValue.result as IMennekesCrypt01Result;
 
-        introDiv.innerHTML = this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature").
-                                         replace("{methodName}",       "MennekesCrypt01").
-                                         replace("{cryptoAlgorithm}",   this.description);
+        const expectedSignature: IMeasurementExpectedSignatureModel =
+            result.signature != null && result.signature.r.length > 0 && result.signature.s.length > 0
+                ? {
+                    header: this.chargy.GetLocalizedMessage("Expected signature") + " (rs, hex)",
+                    kind:   "rs",
+                    r:      result.signature.r.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "",
+                    s:      result.signature.s.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? ""
+                  }
+                : {
+                    header: this.chargy.GetLocalizedMessage("Expected signature") + " (rs, hex)",
+                    kind:   "plain",
+                    value:  ""
+                  };
 
-        if (PlainTextDiv.parentElement?.children[0])
-            PlainTextDiv.parentElement.children[0].innerHTML = this.chargy.GetLocalizedMessage("Plain text") + " (320 Bytes, hex)";
-
-        PlainTextDiv.innerHTML = result.signedData?.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        if (HashedPlainTextDiv.parentElement?.children[0])
-            HashedPlainTextDiv.parentElement.children[0].innerHTML = this.chargy.GetLocalizedMessage("Hashed plain text") + " (SHA256 cropped to 24 Bytes, hex)";
-
-        HashedPlainTextDiv.innerHTML = result.hashValue?.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        if (PublicKeyDiv.parentElement?.children[0])
-            PublicKeyDiv.parentElement.children[0].innerHTML = this.chargy.GetLocalizedMessage("Public Key") + " (secp192r1, xy, hex)";
-
-        PublicKeyDiv.innerHTML = result.publicKey?.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        if (SignatureExpectedDiv.parentElement?.children[0])
-            SignatureExpectedDiv.parentElement.children[0].innerHTML = this.chargy.GetLocalizedMessage("Expected signature") + " (rs, hex)";
-
-        SignatureExpectedDiv.innerHTML = result.signature          != null &&
-                                         result.signature.r.length  > 0 &&
-                                         result.signature.s.length  > 0
-                                             ? "r: " + (result.signature.r.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "") + "<br />" +
-                                               "s: " + (result.signature.s.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "")
-                                             : "";
-
-        SignatureCheckDiv.innerHTML = result.status === chargyInterfaces.VerificationResult.ValidSignature
-                                          ? '<i class="fas fa-check-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Valid signature") + '</div>'
-                                          : '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid signature") + '</div>';
-
-        return Promise.resolve(undefined);
+        return Promise.resolve({
+            intro: this.BuildIntro("MennekesCrypt01", this.description),
+            plainText: {
+                kind:   "text",
+                header: this.chargy.GetLocalizedMessage("Plain text") + " (320 Bytes, hex)",
+                text:   result.signedData?.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            hashedPlainText: {
+                header: this.chargy.GetLocalizedMessage("Hashed plain text") + " (SHA256 cropped to 24 Bytes, hex)",
+                value:  result.hashValue?.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            publicKey: {
+                header: this.chargy.GetLocalizedMessage("Public Key") + " (secp192r1, xy, hex)",
+                kind:   "plain",
+                value:  result.publicKey?.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            expectedSignature,
+            signatureCheck: result.status === chargyInterfaces.VerificationResult.ValidSignature
+                ? this.BuildVerificationBadge(true,  this.chargy.GetLocalizedMessage("Valid signature"))
+                : this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid signature"))
+        });
 
     }
 

@@ -41,35 +41,10 @@ import { readQRCodeTextFromImage }          from './qrCodeReader'
 import { importPdfJs }                      from '#pdfjs-runtime'
 import defaultValidationRules               from '../validationRules.json'
 import seekBzip                             from 'seek-bzip';
-import type moment                          from 'moment';
 import { createCompatibleCurve }            from './SignatureCrypto'
+import { decodeDERSubjectPublicKeyInfo }    from './ASN1'
 import * as documentSignatures              from './DocumentSignatures'
 import * as liveLinkPublicKeys              from './LiveLinkPublicKeys'
-import type { CompatibleCurve,
-              CompatiblePublicKey,
-              LegacyEllipticModule }        from './SignatureCrypto'
-
-type DERPublicKey = {
-    oids:      number[][];
-    publicKey: {
-        unused?: number;
-        data:    ArrayBuffer | Uint8Array;
-    };
-};
-
-type Asn1Builder = {
-    bitstr(): Asn1Builder;
-    int(): Asn1Builder;
-    key(name: string): Asn1Builder;
-    obj(...items: unknown[]): Asn1Builder;
-    objid(): Asn1Builder;
-    seq(): Asn1Builder;
-    seqof(schema: unknown): Asn1Builder;
-};
-
-type Asn1Schema = {
-    decode(data: Uint8Array | ArrayBuffer, encoding: string): unknown;
-};
 
 // PDF.js only fills 'content' when the bytes happen to be loaded already;
 // otherwise they have to be fetched via PDFDocumentProxy.getAttachmentContent().
@@ -95,19 +70,14 @@ const pdfAttachmentTypes: ReadonlyArray<{ extension: string, type: string, info:
     { extension: '.csv',    type: "text/csv",           info: "A CSV file extracted from a PDF/A-3 or newer attachment"    }
 ];
 
-type Asn1Module = {
-    define: (name: string, body: (this: Asn1Builder) => void) => Asn1Schema;
-};
+export const MAX_ARCHIVE_NESTING_DEPTH: number = 5;
+export const MAX_ARCHIVE_ENTRIES:       number = 1000;
+export const MAX_DECOMPRESSED_BYTES:    number = 50 * 1024 * 1024; // 50 MiB
 
-type Base32Decode = (input: string, variant: "RFC3548" | "RFC4648" | "RFC4648-HEX" | "Crockford") => ArrayBuffer;
-
-/** @deprecated Use CompatiblePublicKey from SignatureCrypto. */
-export type EllipticKeyPair = CompatiblePublicKey;
-/** @deprecated Use CompatibleCurve from SignatureCrypto. */
-export type EllipticCurve = CompatibleCurve;
-type EllipticModule = LegacyEllipticModule;
-
-type MomentModule = typeof moment;
+export interface IMeterPublicKeySignatureCheckResult {
+    readonly valid:  boolean;
+    readonly signer: string;
+}
 
 export class Chargy {
 
@@ -115,11 +85,6 @@ export class Chargy {
 
     public  readonly i18n:             chargyLib.I18NDictionary;
     public           uiLanguages:      chargyLib.LanguageStrings;
-    public  readonly elliptic:         EllipticModule;
-    public  readonly moment:           MomentModule;
-    public  readonly asn1:             Asn1Module;
-    public  readonly base32Decode:     Base32Decode;
-    public  readonly showPKIDetails:   chargyInterfaces.ShowPKIDetailsFunction;
     public  readonly validationRules:  chargyInterfaces.IValidationRules;
     public  readonly resolveURLs:      boolean;
     public  readonly urlResolver:      simpleURL.URLResolver | undefined;
@@ -138,22 +103,12 @@ export class Chargy {
 
     constructor(i18n:             chargyLib.I18NDictionary,
                 UILanguages:      chargyLib.LanguageStrings,
-                elliptic:         EllipticModule,
-                moment:           MomentModule,
-                asn1:             Asn1Module,
-                base32Decode:     Base32Decode,
-                ShowPKIDetails:   chargyInterfaces.ShowPKIDetailsFunction,
                 validationRules:  chargyInterfaces.IValidationRules = defaultValidationRules as chargyInterfaces.IValidationRules,
                 resolveURLs:      boolean = false,
                 urlResolver?:     simpleURL.URLResolver) {
 
         this.i18n             = i18n;
         this.uiLanguages      = this.NormalizeUILanguages(UILanguages);
-        this.elliptic         = elliptic;
-        this.moment           = moment;
-        this.asn1             = asn1;
-        this.base32Decode     = base32Decode;
-        this.showPKIDetails   = ShowPKIDetails;
         this.validationRules  = validationRules;
         this.resolveURLs      = resolveURLs;
         this.urlResolver      = urlResolver;
@@ -237,26 +192,8 @@ export class Chargy {
     private TryToParseDERPublicKey(keyId:            string,
                                    publicKeyBuffer:  Buffer): publicKeyInfo.IPublicKeyLookup & { "@id": string, "@context": string } {
 
-        // https://lapo.it/asn1js/ for a visual check...
-        // https://github.com/indutny/asn1.js
-        const ASN1_OIDs      = this.asn1.define('OIDs', function(this: Asn1Builder) {
-            this.key('oid').objid()
-        });
-
-        const ASN1_PublicKey = this.asn1.define('PublicKey', function(this: Asn1Builder) {
-            this.seq().obj(
-                this.key('oids').seqof(ASN1_OIDs),
-                this.key('publicKey').bitstr()
-            );
-        });
-
-        const publicKeyDER   = ASN1_PublicKey.decode(publicKeyBuffer, 'der') as DERPublicKey;
-
-        const firstOID       = publicKeyDER.oids[0];
-        if (firstOID === undefined)
-            throw new Error("The SubjectPublicKeyInfo algorithm identifier is missing!");
-
-        const KeyType_OID    = firstOID.join(".");
+        const publicKeyDER   = decodeDERSubjectPublicKeyInfo(publicKeyBuffer);
+        const KeyType_OID    = publicKeyDER.algorithmOID;
         let   KeyType        = "unknown";
         switch (KeyType_OID)
         {
@@ -276,7 +213,7 @@ export class Chargy {
                 break;
         }
 
-        const Algorithm_OID  = publicKeyDER.oids[1]?.join(".") ?? KeyType_OID;
+        const Algorithm_OID  = publicKeyDER.parameterOID ?? KeyType_OID;
         let   Algorithm      = "unknown";
         switch (Algorithm_OID)
         {
@@ -323,7 +260,7 @@ export class Chargy {
 
         }
 
-        const publicKeyData  = new Uint8Array(publicKeyDER.publicKey.data);
+        const publicKeyData  = publicKeyDER.publicKey;
         const expectedLength = Algorithm === "Ed25519"
                                    ? 32
                                    : Algorithm === "Ed448"
@@ -335,9 +272,6 @@ export class Chargy {
                                                      : Algorithm === "ML-DSA-87"
                                                            ? 2592
                                                            : undefined;
-
-        if (publicKeyDER.publicKey.unused !== undefined && publicKeyDER.publicKey.unused !== 0)
-            throw new Error("The SubjectPublicKeyInfo public key has unused bits!");
 
         if (expectedLength !== undefined && publicKeyData.length !== expectedLength)
             throw new Error(`Invalid ${Algorithm} public key length: expected ${expectedLength} bytes, got ${publicKeyData.length}!`);
@@ -859,16 +793,16 @@ export class Chargy {
 
     //#region CheckMeterPublicKeySignature(...)
 
-    public async CheckMeterPublicKeySignature(chargingStation:  chargyInterfaces.IChargingStation | null | undefined,
-                                              evse:             chargyInterfaces.IEVSE            | null | undefined,
-                                              meter:            chargyInterfaces.IEnergyMeter     | null | undefined,
-                                              publicKey:        publicKeyInfo.   IPublicKey       | null | undefined,
-                                              signature:        unknown): Promise<string>
+    public async CheckMeterPublicKeySignatureResult(chargingStation:  chargyInterfaces.IChargingStation | null | undefined,
+                                                    evse:             chargyInterfaces.IEVSE            | null | undefined,
+                                                    meter:            chargyInterfaces.IEnergyMeter     | null | undefined,
+                                                    publicKey:        publicKeyInfo.   IPublicKey       | null | undefined,
+                                                    signature:        unknown): Promise<IMeterPublicKeySignatureCheckResult | null>
     {
 
         // For now: Do not enforce this feature!
         if (chargingStation == null || evse == null || meter == null || publicKey == null || signature == null)
-            return "";// "<i class=\"fas fa-exclamation-circle\"></i> Unbekannter Public Key!";
+            return null;
 
         // Some of the signed legacy property names (softwareVersion, sockets,
         // vendor, ...) are not part of the current interfaces, but must be
@@ -877,6 +811,7 @@ export class Chargy {
         const evseView             = evse            as unknown as chargyLib.JSONObject;
         const meterView            = meter           as unknown as chargyLib.JSONObject;
         const signatureView        = chargyLib.asJSONObject(signature) ?? {};
+        const signer               = chargyLib.asString(signatureView["signer"]) ?? "";
 
         try
         {
@@ -934,7 +869,7 @@ export class Chargy {
                                                       signatureView["signature"]);
 
             if (result)
-                return "<i class=\"fas fa-check-circle\"></i>" + String(signatureView["signer"]);
+                return { valid: true, signer };
 
 
         }
@@ -943,7 +878,7 @@ export class Chargy {
             console.log("Error verifying public key signature!");
         }
 
-        return "<i class=\"fas fa-times-circle\"></i>" + String(signatureView["signer"]);
+        return { valid: false, signer };
 
     }
 
@@ -962,6 +897,8 @@ export class Chargy {
 
         let archiveFound:      boolean;
         let expandedFileInfos: chargyInterfaces.IFileInfo[];
+        let nestingDepth       = 0;
+        let totalExtractedSize = 0;
 
         do
         {
@@ -1030,17 +967,47 @@ export class Chargy {
                                  mimeType === "application/x-tar")
                         {
 
+                            if (nestingDepth >= MAX_ARCHIVE_NESTING_DEPTH)
+                            {
+                                expandedFileInfos.push({
+                                    name:      FileInfo.name,
+                                    data:      FileInfo.data,
+                                    exception: new Error(`Archive nesting depth exceeded limit (${String(MAX_ARCHIVE_NESTING_DEPTH)}).`)
+                                });
+                                continue;
+                            }
+
                             try
                             {
+
+                                const remainingEntries = MAX_ARCHIVE_ENTRIES - expandedFileInfos.length;
+                                const remainingBytes   = MAX_DECOMPRESSED_BYTES - totalExtractedSize;
+
+                                if (remainingEntries <= 0)
+                                    throw new Error(`Archive entry count exceeded limit (${String(MAX_ARCHIVE_ENTRIES)}).`);
+
+                                if (remainingBytes <= 0)
+                                    throw new Error(`Decompressed archive size exceeded limit (${String(MAX_DECOMPRESSED_BYTES)} bytes).`);
 
                                 const compressedFiles = await this.extractArchive(
                                                                   FileInfo.name,
                                                                   FileInfo.data,
-                                                                  mimeType
+                                                                  mimeType,
+                                                                  remainingEntries,
+                                                                  remainingBytes
                                                               );
 
                                 if (compressedFiles.length == 0)
                                     continue;
+
+                                for (const compressedFile of compressedFiles)
+                                    totalExtractedSize += compressedFile.data.byteLength;
+
+                                if (totalExtractedSize > MAX_DECOMPRESSED_BYTES)
+                                    throw new Error(`Decompressed archive size exceeded limit (${String(MAX_DECOMPRESSED_BYTES)} bytes).`);
+
+                                if (expandedFileInfos.length + compressedFiles.length > MAX_ARCHIVE_ENTRIES)
+                                    throw new Error(`Archive entry count exceeded limit (${String(MAX_ARCHIVE_ENTRIES)}).`);
 
                                 archiveFound = true;
 
@@ -1155,6 +1122,11 @@ export class Chargy {
                             }
                             catch (exception) {
                                 console.log("Error decompressing files: " + (exception instanceof Error ? exception.message : String(exception)));
+                                expandedFileInfos.push({
+                                    name:      FileInfo.name,
+                                    data:      FileInfo.data,
+                                    exception: exception
+                                });
                             }
 
                             continue;
@@ -1188,7 +1160,10 @@ export class Chargy {
             }
 
             if (archiveFound)
+            {
+                nestingDepth++;
                 FileInfos = expandedFileInfos;
+            }
 
         }
         while (archiveFound);
@@ -1197,21 +1172,23 @@ export class Chargy {
 
     }
 
-    private async extractArchive(fileName:  string,
-                                 data:      ArrayBuffer | Uint8Array,
-                                 mimeType:  string): Promise<Array<chargyInterfaces.TarInfo>> {
+    private async extractArchive(fileName:    string,
+                                 data:        ArrayBuffer | Uint8Array,
+                                 mimeType:    string,
+                                 maxEntries:  number = MAX_ARCHIVE_ENTRIES,
+                                 maxBytes:    number = MAX_DECOMPRESSED_BYTES): Promise<Array<chargyInterfaces.TarInfo>> {
 
         const archiveData = this.toUint8Array(data);
 
         if (mimeType === "application/zip")
-            return this.extractZipArchive(archiveData);
+            return this.extractZipArchive(archiveData, maxEntries, maxBytes);
 
         if (mimeType === "application/x-tar")
-            return this.extractTarArchive(archiveData);
+            return this.extractTarArchive(archiveData, maxEntries, maxBytes);
 
         if (mimeType === "application/gzip") {
-            const decompressed = await this.decompressStream(archiveData, "gzip");
-            const tarFiles     = this.extractTarArchive(decompressed);
+            const decompressed = await this.decompressStream(archiveData, "gzip", maxBytes);
+            const tarFiles     = this.extractTarArchive(decompressed, maxEntries, maxBytes);
 
             return tarFiles.length > 0
                        ? tarFiles
@@ -1226,7 +1203,10 @@ export class Chargy {
 
         if (mimeType === "application/x-bzip2") {
             const decompressed = this.toUint8Array(seekBzip.decode(Buffer.from(archiveData)));
-            const tarFiles     = this.extractTarArchive(decompressed);
+            if (decompressed.byteLength > maxBytes)
+                throw new Error(`Decompressed bzip2 archive exceeded limit (${String(maxBytes)} bytes).`);
+
+            const tarFiles     = this.extractTarArchive(decompressed, maxEntries, maxBytes);
 
             return tarFiles.length > 0
                        ? tarFiles
@@ -1243,9 +1223,12 @@ export class Chargy {
 
     }
 
-    private extractTarArchive(data: Uint8Array): Array<chargyInterfaces.TarInfo> {
+    private extractTarArchive(data:        Uint8Array,
+                              maxEntries:  number = MAX_ARCHIVE_ENTRIES,
+                              maxBytes:    number = MAX_DECOMPRESSED_BYTES): Array<chargyInterfaces.TarInfo> {
 
-        const files = new Array<chargyInterfaces.TarInfo>();
+        const files      = new Array<chargyInterfaces.TarInfo>();
+        let   totalBytes = 0;
 
         for (let offset = 0; offset + 512 <= data.byteLength;) {
 
@@ -1270,6 +1253,14 @@ export class Chargy {
                 break;
 
             if (typeFlag !== "5")
+            {
+                if (files.length >= maxEntries)
+                    throw new Error(`TAR archive entry count exceeded limit (${String(maxEntries)}).`);
+
+                totalBytes += size;
+                if (totalBytes > maxBytes)
+                    throw new Error(`TAR archive size exceeded limit (${String(maxBytes)} bytes).`);
+
                 files.push({
                     data:  Buffer.from(data.subarray(dataStart, dataEnd)),
                     mode:  this.readTarOctal(header, 100, 8),
@@ -1277,6 +1268,7 @@ export class Chargy {
                     path,
                     type:  "file"
                 });
+            }
 
             offset += 512 + Math.ceil(size / 512) * 512;
 
@@ -1286,10 +1278,13 @@ export class Chargy {
 
     }
 
-    private async extractZipArchive(data: Uint8Array): Promise<Array<chargyInterfaces.TarInfo>> {
+    private async extractZipArchive(data:        Uint8Array,
+                                    maxEntries:  number = MAX_ARCHIVE_ENTRIES,
+                                    maxBytes:    number = MAX_DECOMPRESSED_BYTES): Promise<Array<chargyInterfaces.TarInfo>> {
 
-        const files = new Array<chargyInterfaces.TarInfo>();
-        const view  = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        const files      = new Array<chargyInterfaces.TarInfo>();
+        const view       = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        let   totalBytes = 0;
 
         const endOfCentralDirectory = this.findZipEndOfCentralDirectory(data);
 
@@ -1298,6 +1293,9 @@ export class Chargy {
 
         const entryCount             = view.getUint16(endOfCentralDirectory + 10, true);
         let centralDirectoryOffset   = view.getUint32(endOfCentralDirectory + 16, true);
+
+        if (entryCount > maxEntries)
+            throw new Error(`ZIP archive entry count (${String(entryCount)}) exceeded limit (${String(maxEntries)}).`);
 
         for (let index = 0; index < entryCount && centralDirectoryOffset + 46 <= data.byteLength; index++) {
 
@@ -1332,16 +1330,24 @@ export class Chargy {
 
             if (!path.endsWith("/")) {
 
+                const remainingBytes = maxBytes - totalBytes;
+                if (remainingBytes < 0 || uncompressedSize > remainingBytes)
+                    throw new Error(`ZIP archive decompressed size exceeded limit (${String(maxBytes)} bytes).`);
+
                 let fileData: Uint8Array;
 
                 if (compression === 0)
                     fileData = compressedData;
 
                 else if (compression === 8)
-                    fileData = await this.decompressStream(compressedData, "deflate-raw");
+                    fileData = await this.decompressStream(compressedData, "deflate-raw", remainingBytes);
 
                 else
                     fileData = new Uint8Array(0);
+
+                totalBytes += fileData.byteLength;
+                if (totalBytes > maxBytes)
+                    throw new Error(`ZIP archive decompressed size exceeded limit (${String(maxBytes)} bytes).`);
 
                 if (compression === 0 || compression === 8)
                     files.push({
@@ -1365,11 +1371,49 @@ export class Chargy {
 
     }
 
-    private async decompressStream(data: Uint8Array, format: CompressionFormat): Promise<Uint8Array> {
+    private async decompressStream(data:     Uint8Array,
+                                   format:   CompressionFormat,
+                                   maxBytes: number = MAX_DECOMPRESSED_BYTES): Promise<Uint8Array> {
 
         const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
         const stream = new Blob([ buffer ]).stream().pipeThrough(new DecompressionStream(format));
-        return new Uint8Array(await new Response(stream).arrayBuffer());
+        const reader = stream.getReader();
+        const chunks: Uint8Array[] = [];
+        let   totalLength          = 0;
+
+        try
+        {
+            for (;;)
+            {
+                const { done, value } = await reader.read();
+                if (done)
+                    break;
+
+                totalLength += value.byteLength;
+                if (totalLength > maxBytes)
+                {
+                    await reader.cancel();
+                    throw new Error(`Decompressed stream exceeded limit (${String(maxBytes)} bytes).`);
+                }
+
+                chunks.push(value);
+            }
+        }
+        finally
+        {
+            reader.releaseLock();
+        }
+
+        const result = new Uint8Array(totalLength);
+        let   offset = 0;
+
+        for (const chunk of chunks)
+        {
+            result.set(chunk, offset);
+            offset += chunk.byteLength;
+        }
+
+        return result;
 
     }
 

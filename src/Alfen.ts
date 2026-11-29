@@ -17,9 +17,15 @@
 
 import type { Chargy }                     from './chargy'
 import { ACrypt }                          from './ACrypt'
+import type { IMeasurementDetailModel,
+              IMeasurementExpectedSignatureModel,
+              IMeasurementPublicKeyModel,
+              IMeasurementPublicKeySignature,
+              IMeasurementVerificationBadge } from './MeasurementDetails'
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                      from './interfaces/chargyLib'
+import base32Decode                        from 'base32-decode';
 import Decimal                             from 'decimal.js';
 
 
@@ -131,9 +137,9 @@ export class Alfen  {
                 const Type                   = chargyLib.getArrayElement(elements, 1, "Missing Alfen type");            //  1 byte; "0": start meter value | "1": stop meter value | "2": intermediate value
                 const BlobVersion            = chargyLib.getArrayElement(elements, 2, "Missing Alfen blob version");    //  1 byte; "3" (current version)
                 const publicKeyValue         = chargyLib.getArrayElement(elements, 3, "Missing Alfen public key");
-                const PublicKey:ArrayBuffer  = this.chargy.base32Decode(publicKeyValue, 'RFC4648');                     // 25 bytes; base32 encoded; secp192r1
-                const DataSet:  ArrayBuffer  = this.chargy.base32Decode(chargyLib.getArrayElement(elements, 4, "Missing Alfen data set"), 'RFC4648');    // 82 bytes; base32 encoded
-                const Signature:ArrayBuffer  = this.chargy.base32Decode(chargyLib.getArrayElement(elements, 5, "Missing Alfen signature"), 'RFC4648');  // 48 bytes; base32 encoded; secp192r1
+                const PublicKey:ArrayBuffer  = base32Decode(publicKeyValue, 'RFC4648');                     // 25 bytes; base32 encoded; secp192r1
+                const DataSet:  ArrayBuffer  = base32Decode(chargyLib.getArrayElement(elements, 4, "Missing Alfen data set"), 'RFC4648');    // 82 bytes; base32 encoded
+                const Signature:ArrayBuffer  = base32Decode(chargyLib.getArrayElement(elements, 5, "Missing Alfen signature"), 'RFC4648');  // 48 bytes; base32 encoded; secp192r1
 
                 // Verify common public key
                 if (common.PublicKey === "")
@@ -497,7 +503,7 @@ export interface IAlfenMeasurementValue extends chargeTransparencyRecord.IMeasur
     secondsIndex:                  number,
     sessionId:                     string,
     paginationId:                  number,
-    measurement:                   IAlfenMeasurement
+    measurement?:                  IAlfenMeasurement | undefined
 }
 
 export interface IAlfenCrypt01Result extends chargyInterfaces.ICryptoResult
@@ -553,7 +559,7 @@ export class AlfenCrypt01 extends ACrypt {
     async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
-        let sessionResult = chargyInterfaces.SessionVerificationResult.UnknownSessionFormat;
+        let sessionResult: chargyInterfaces.SessionVerificationResult | undefined = undefined;
 
         for (const measurement of chargingSession.measurements ?? [])
         {
@@ -572,27 +578,32 @@ export class AlfenCrypt01 extends ACrypt {
                 }
 
 
-                // Find an overall result...
-                sessionResult = chargyInterfaces.SessionVerificationResult.ValidSignature;
+                // Find an overall result for this measurement...
+                let measurementStatus = chargyInterfaces.SessionVerificationResult.ValidSignature;
 
                 for (const measurementValue of measurement.values)
                 {
-                    if (sessionResult                   == chargyInterfaces.SessionVerificationResult.ValidSignature &&
+                    if (measurementStatus               == chargyInterfaces.SessionVerificationResult.ValidSignature &&
                         measurementValue.result?.status != chargyInterfaces.VerificationResult.ValidSignature)
                     {
-                        sessionResult = chargyInterfaces.SessionVerificationResult.InvalidSignature;
+                        measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidSignature;
                     }
                 }
+
+                sessionResult = ACrypt.CombineSessionStatus(sessionResult, measurementStatus);
 
             }
 
             else
-                sessionResult = chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired;
+                sessionResult = ACrypt.CombineSessionStatus(
+                                    sessionResult,
+                                    chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired
+                                );
 
         }
 
         return {
-            status:    sessionResult,
+            status:    sessionResult ?? chargyInterfaces.SessionVerificationResult.UnknownSessionFormat,
             certainty: .5
         }
 
@@ -601,6 +612,19 @@ export class AlfenCrypt01 extends ACrypt {
     async VerifyMeasurement(measurementValue: IAlfenMeasurementValue): Promise<IAlfenCrypt01Result>
     {
 
+        measurementValue.method = this;
+
+        if (measurementValue.measurement === undefined)
+        {
+            const invalidResult: IAlfenCrypt01Result = {
+                status: chargyInterfaces.VerificationResult.InvalidMeasurement
+            };
+            measurementValue.result = invalidResult;
+            return invalidResult;
+        }
+
+        const measurement   = measurementValue.measurement;
+
         function setResult(verificationResult: chargyInterfaces.VerificationResult): IAlfenCrypt01Result
         {
             cryptoResult.status     = verificationResult;
@@ -608,28 +632,26 @@ export class AlfenCrypt01 extends ACrypt {
             return cryptoResult;
         }
 
-        measurementValue.method = this;
-
         const buffer        = new ArrayBuffer(82);
         const cryptoBuffer  = new DataView(buffer);
 
         const cryptoResult:IAlfenCrypt01Result = {
             status:             chargyInterfaces.VerificationResult.InvalidSignature,
-            adapterId:          chargyLib.SetHex         (cryptoBuffer, measurementValue.measurement.adapterId,                                             0),
-            adapterFWVersion:   chargyLib.SetText        (cryptoBuffer, measurementValue.measurement.adapterFWVersion,                                      10),
-            adapterFWChecksum:  chargyLib.SetHex         (cryptoBuffer, measurementValue.measurement.adapterFWChecksum,                                     14),
-            meterId:            chargyLib.SetHex         (cryptoBuffer, measurementValue.measurement.energyMeterId,                                         16),
-            statusMeter:        chargyLib.SetHex         (cryptoBuffer, measurementValue.statusMeter,                                                       26,  true),
-            statusAdapter:      chargyLib.SetHex         (cryptoBuffer, measurementValue.statusAdapter,                                                     28,  true),
-            secondsIndex:       chargyLib.SetUInt32      (cryptoBuffer, measurementValue.secondsIndex,                                                      30,  true),
-            timestamp:          chargyLib.SetTimestamp32 (cryptoBuffer, measurementValue.timestamp,                                                         34, false),
-            obisId:             chargyLib.SetHex         (cryptoBuffer, chargyLib.OBIS2Hex(measurementValue.measurement.obis),                              38, false),
-            unitEncoded:        chargyLib.SetInt8        (cryptoBuffer, measurementValue.measurement.unitEncoded ?? 0,                                      44),
-            scalar:             chargyLib.SetInt8        (cryptoBuffer, measurementValue.measurement.scale,                                                 45),
-            value:              chargyLib.SetUInt64D     (cryptoBuffer, measurementValue.value,                                                             46,  true),
-            uid:                chargyLib.SetText        (cryptoBuffer, (measurementValue.measurement.chargingSession?.authorizationStart?.["@id"] ?? ""),  54),
-            sessionId:          chargyLib.SetUInt32      (cryptoBuffer, parseInt(measurementValue.measurement.chargingSession?.internalSessionId ?? ""),    74,  true),
-            paging:             chargyLib.SetUInt32      (cryptoBuffer, measurementValue.paginationId,                                                      78,  true)
+            adapterId:          chargyLib.SetHex         (cryptoBuffer, measurement.adapterId,                                             0),
+            adapterFWVersion:   chargyLib.SetText        (cryptoBuffer, measurement.adapterFWVersion,                                      10),
+            adapterFWChecksum:  chargyLib.SetHex         (cryptoBuffer, measurement.adapterFWChecksum,                                     14),
+            meterId:            chargyLib.SetHex         (cryptoBuffer, measurement.energyMeterId,                                         16),
+            statusMeter:        chargyLib.SetHex         (cryptoBuffer, measurementValue.statusMeter,                                      26,  true),
+            statusAdapter:      chargyLib.SetHex         (cryptoBuffer, measurementValue.statusAdapter,                                    28,  true),
+            secondsIndex:       chargyLib.SetUInt32      (cryptoBuffer, measurementValue.secondsIndex,                                     30,  true),
+            timestamp:          chargyLib.SetTimestamp32 (cryptoBuffer, measurementValue.timestamp,                                        34, false),
+            obisId:             chargyLib.SetHex         (cryptoBuffer, chargyLib.OBIS2Hex(measurement.obis),                              38, false),
+            unitEncoded:        chargyLib.SetInt8        (cryptoBuffer, measurement.unitEncoded ?? 0,                                      44),
+            scalar:             chargyLib.SetInt8        (cryptoBuffer, measurement.scale,                                                 45),
+            value:              chargyLib.SetUInt64D     (cryptoBuffer, measurementValue.value,                                            46,  true),
+            uid:                chargyLib.SetText        (cryptoBuffer, (measurement.chargingSession?.authorizationStart?.["@id"] ?? ""),  54),
+            sessionId:          chargyLib.SetUInt32      (cryptoBuffer, parseInt(measurement.chargingSession?.internalSessionId ?? ""),    74,  true),
+            paging:             chargyLib.SetUInt32      (cryptoBuffer, measurementValue.paginationId,                                     78,  true)
         };
 
 
@@ -643,13 +665,13 @@ export class AlfenCrypt01 extends ACrypt {
             {
 
                 cryptoResult.signature = {
-                    algorithm:  measurementValue.measurement.signatureInfos?.algorithm,
-                    format:     measurementValue.measurement.signatureInfos?.format,
+                    algorithm:  measurement.signatureInfos?.algorithm,
+                    format:     measurement.signatureInfos?.format,
                     r:          signatureExpected.r,
                     s:          signatureExpected.s
                 };
 
-                const meter = this.chargy.GetMeter(measurementValue.measurement.energyMeterId);
+                const meter = this.chargy.GetMeter(measurement.energyMeterId);
                 if (meter)
                 {
 
@@ -669,7 +691,7 @@ export class AlfenCrypt01 extends ACrypt {
                             let publicKey: string;
                             try
                             {
-                                publicKey = chargyLib.buf2hex(this.chargy.base32Decode(cryptoResult.publicKey ?? "", 'RFC4648'));
+                                publicKey = chargyLib.buf2hex(base32Decode(cryptoResult.publicKey ?? "", 'RFC4648'));
                             }
                             catch (exception)
                             {
@@ -774,216 +796,156 @@ export class AlfenCrypt01 extends ACrypt {
 
     }
 
-    async ViewMeasurement(measurementValue:      IAlfenMeasurementValue,
-                          _errorDiv:             HTMLDivElement,
-                          introDiv:              HTMLDivElement,
-                          infoDiv:               HTMLDivElement,
-                          PlainTextDiv:          HTMLDivElement,
-                          HashedPlainTextDiv:    HTMLDivElement,
-                          PublicKeyDiv:          HTMLDivElement,
-                          SignatureExpectedDiv:  HTMLDivElement,
-                          SignatureCheckDiv:     HTMLDivElement) : Promise<Error | undefined>
+    async BuildMeasurementDetails(measurementValue: IAlfenMeasurementValue): Promise<IMeasurementDetailModel | Error>
     {
 
-        const result     = measurementValue.result as IAlfenCrypt01Result;
+        if (measurementValue.measurement === undefined || measurementValue.result === undefined)
+            return new Error("Invalid measurement!");
 
-        //#region Headline / Introduction
+        const measurement = measurementValue.measurement;
+        const result      = measurementValue.result as IAlfenCrypt01Result;
 
+        const rows = [
+            this.CreateLocalizedField("Adapter Id",                measurement.adapterId,                                                    result.adapterId         ?? ""),
+            this.CreateLocalizedField("Adapter Firmware Version",  measurement.adapterFWVersion,                                             result.adapterFWVersion  ?? ""),
+            this.CreateLocalizedField("Adapter Firmware Checksum", measurement.adapterFWChecksum,                                            result.adapterFWChecksum ?? ""),
+            this.CreateLocalizedField("Meter number",              measurement.energyMeterId,                                                result.meterId           ?? ""),
+            this.CreateStatusField   ("Meter status",              true,
+                                                                   chargyLib.hex2bin(measurementValue.statusMeter, true) + " (" + measurementValue.statusMeter + " hex)",
+                                                                   this.DecodeMeterStatus(measurementValue.statusMeter),
+                                                                   result.statusMeter        ?? ""),
+            this.CreateStatusField   ("Adapter status",            true,
+                                                                   chargyLib.hex2bin(measurementValue.statusAdapter, true) + " (" + measurementValue.statusAdapter + " hex)",
+                                                                   this.DecodeAdapterStatus(measurementValue.statusAdapter),
+                                                                   result.statusAdapter      ?? ""),
+            this.CreateLocalizedField("Seconds index",             measurementValue.secondsIndex,                                            result.secondsIndex      ?? ""),
+            this.CreateLocalizedField("Timestamp",                 chargyLib.UTC2human(measurementValue.timestamp),                          result.timestamp         ?? ""),
+            this.CreateLocalizedField("OBIS code",                 measurement.obis,                                                         result.obisId            ?? ""),
+            this.CreateLocalizedField("Unit (encoded)",            measurement.unitEncoded ?? 0,                                             result.unitEncoded       ?? ""),
+            this.CreateLocalizedField("Scaling",                   measurement.scale,                                                        result.scalar            ?? ""),
+            this.CreateLocalizedField("Measurement Value",         measurementValue.value.toString() + " Wh",                                result.value             ?? ""),
+            this.CreateLocalizedField("Authorization",             (measurement.chargingSession?.authorizationStart?.["@id"] ?? "") + " hex", chargyLib.pad(result.uid, 20)),
+            this.CreateLocalizedField("SessionId",                 (measurement.chargingSession?.["@id"] ?? ""),                             result.sessionId         ?? ""),
+            this.CreateLocalizedField("Pagination counter",        measurementValue.paginationId,                                            result.paging            ?? "")
+        ];
+
+        const hashValueText = typeof result.hashValue === 'string' ? result.hashValue : result.hashValue?.toString(16) ?? "";
+
+        const publicKeySignatures: IMeasurementPublicKeySignature[] = [];
+        if (result.publicKeySignatures)
+        {
+            for (const signature of result.publicKeySignatures)
+            {
+                try
                 {
-            introDiv.innerHTML = this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature").
-                                             replace("{methodName}",       "AlfenCrypt01").
-                                             replace("{cryptoAlgorithm}",   this.description);
-        }
-
-        //#endregion
-
-
-        //#region Plain text
-
-        {
-
-            if (PlainTextDiv.parentElement)
-            {
-                chargyLib.getArrayLikeElement(PlainTextDiv.parentElement.children, 0, "Missing plain text header").innerHTML = this.chargy.GetLocalizedMessage("Plain text") + " (320 Bytes, hex)";
-            }
-
-            PlainTextDiv.style.fontFamily  = "";
-            PlainTextDiv.style.whiteSpace  = "";
-            PlainTextDiv.style.maxHeight   = "";
-            PlainTextDiv.style.overflowY   = "";
-
-            this.CreateLocalizedLine("Adapter Id",                 measurementValue.measurement.adapterId,                                                     result.adapterId              ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Adapter Firmware Version",   measurementValue.measurement.adapterFWVersion,                                              result.adapterFWVersion       ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Adapter Firmware Checksum",  measurementValue.measurement.adapterFWChecksum,                                             result.adapterFWChecksum      ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Meter number",               measurementValue.measurement.energyMeterId,                                                 result.meterId                ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Meter status",               chargyLib.hex2bin(measurementValue.statusMeter, true) + " (" + measurementValue.statusMeter + " hex)<br /><span class=\"statusInfos\">" +
-                                                                   this.DecodeMeterStatus(measurementValue.statusMeter).join("<br />") + "</span>",
-                                                                                                                                                               result.statusMeter            ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Adapter status",             chargyLib.hex2bin(measurementValue.statusAdapter, true) + " (" + measurementValue.statusAdapter + " hex)<br /><span class=\"statusInfos\">" +
-                                                                   this.DecodeAdapterStatus(measurementValue.statusAdapter).join("<br />") + "</span>",
-                                                                                                                                                               result.statusAdapter          ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Seconds index",               measurementValue.secondsIndex,                                                             result.secondsIndex           ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Timestamp",                   chargyLib.UTC2human(measurementValue.timestamp),                                           result.timestamp              ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("OBIS code",                   measurementValue.measurement.obis,                                                         result.obisId                 ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Unit (encoded)",              measurementValue.measurement.unitEncoded ?? 0,                                             result.unitEncoded            ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Scaling",                     measurementValue.measurement.scale,                                                        result.scalar                 ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Measurement Value",           measurementValue.value.toString() + " Wh",                                                 result.value                  ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Authorization",              (measurementValue.measurement.chargingSession?.authorizationStart?.["@id"] ?? "") + " hex",  chargyLib.pad(result.uid, 20),       infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("SessionId",                  (measurementValue.measurement.chargingSession?.["@id"] ?? ""),                              result.sessionId              ?? "",  infoDiv, PlainTextDiv);
-            this.CreateLocalizedLine("Pagination counter",          measurementValue.paginationId,                                                             result.paging                 ?? "",  infoDiv, PlainTextDiv);
-
-        }
-
-        //#endregion
-
-        //#region Hashed plain text
-
-        {
-
-            if (HashedPlainTextDiv.parentElement)
-            {
-                chargyLib.getArrayLikeElement(HashedPlainTextDiv.parentElement.children, 0, "Missing hashed plain text header").innerHTML = this.chargy.GetLocalizedMessage("Hashed plain text") + " (SHA256, hex)";
-            }
-
-            const hashValueText          = typeof result.hashValue === 'string' ? result.hashValue : result.hashValue?.toString(16) ?? "";
-            HashedPlainTextDiv.innerHTML = hashValueText.match(/.{1,8}/g)?.join(" ") ?? "";
-
-        }
-
-        //#endregion
-
-        //#region Public key
-
-        if (result.publicKey != null &&
-            result.publicKey.length > 0)
-        {
-
-            if (PublicKeyDiv.parentElement)
-            {
-                chargyLib.getArrayLikeElement(PublicKeyDiv.parentElement.children, 0, "Missing public key header").innerHTML = this.chargy.GetLocalizedMessage("Public Key") + " (" +
-                                                                   (result.publicKeyFormat != null &&
-                                                                    result.publicKeyFormat.length > 0
-                                                                       ? result.publicKeyFormat + ", "
-                                                                       : "") +
-                                                                   "base32)";
-            }
-
-            if (!chargyLib.IsNullOrEmpty(result.publicKey))
-                PublicKeyDiv.innerHTML                           = result.publicKey.match(/.{1,4}/g)?.join(" ") ?? "";
-
-        }
-
-        //#endregion
-
-        //#region Public key signatures (optional)
-
-        if (PublicKeyDiv.parentElement?.children[3])
-        {
-
-            PublicKeyDiv.parentElement.children[3].innerHTML = "";
-
-            if (result.publicKeySignatures)
-            {
-                for (const signature of result.publicKeySignatures)
-                {
-
-                    try
-                    {
-
-                        const signatureDiv = PublicKeyDiv.parentElement.children[3].appendChild(document.createElement('div'));
-
-                        signatureDiv.innerHTML = await this.chargy.CheckMeterPublicKeySignature(
-                                                           measurementValue.measurement.chargingSession?.chargingStation,
-                                                           measurementValue.measurement.chargingSession?.EVSE,
-                                                           measurementValue.measurement.chargingSession?.EVSE?.energyMeters?.[0],
-                                                           measurementValue.measurement.chargingSession?.EVSE?.energyMeters?.[0]?.publicKeys?.[0],
-                                                           signature
-                                                       );
-
-                    }
-                    catch
-                    {
-                        // Optional public key signature metadata is displayed only when available.
-                    }
-
+                    const signatureCheck = await this.chargy.CheckMeterPublicKeySignatureResult(
+                        measurementValue.measurement.chargingSession?.chargingStation,
+                        measurementValue.measurement.chargingSession?.EVSE,
+                        measurementValue.measurement.chargingSession?.EVSE?.energyMeters?.[0],
+                        measurementValue.measurement.chargingSession?.EVSE?.energyMeters?.[0]?.publicKeys?.[0],
+                        signature
+                    );
+                    if (signatureCheck !== null)
+                        publicKeySignatures.push(signatureCheck);
                 }
-
+                catch
+                {
+                    // Optional public key signature metadata is displayed only when available.
+                }
             }
-
         }
 
-        //#endregion
+        let publicKeyModel: IMeasurementPublicKeyModel | undefined;
+        if (result.publicKey != null && result.publicKey.length > 0)
+        {
+            publicKeyModel = {
+                header: this.chargy.GetLocalizedMessage("Public Key") + " (" +
+                        (result.publicKeyFormat != null && result.publicKeyFormat.length > 0
+                            ? result.publicKeyFormat + ", "
+                            : "") +
+                        "base32)",
+                kind:   "plain",
+                value:  result.publicKey.match(/.{1,4}/g)?.join(" ") ?? "",
+                ...(publicKeySignatures.length > 0 ? { signatures: publicKeySignatures } : {})
+            };
+        }
+        else if (publicKeySignatures.length > 0)
+        {
+            publicKeyModel = {
+                kind:       "plain",
+                value:      "",
+                signatures: publicKeySignatures
+            };
+        }
 
-        //#region Signature expected
-
+        let expectedSignature: IMeasurementExpectedSignatureModel | undefined;
         if (result.signature != null)
         {
-
-            if (SignatureExpectedDiv.parentElement)
+            const header = this.chargy.GetLocalizedMessage("Expected signature") + " (" + (result.signature.format ?? "") + ", hex)";
+            if (result.signature.r.length > 0 && result.signature.s.length > 0)
             {
-                chargyLib.getArrayLikeElement(SignatureExpectedDiv.parentElement.children, 0, "Missing expected signature header").innerHTML = this.chargy.GetLocalizedMessage("Expected signature") + " (" + (result.signature.format ?? "") + ", hex)";
+                expectedSignature = {
+                    header,
+                    kind: "rs",
+                    r:    result.signature.r.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-",
+                    s:    result.signature.s.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-"
+                };
             }
-
-            if (result.signature.r.length > 0 &&
-                result.signature.s.length > 0)
+            else if (result.signature.value != null && result.signature.value.length > 0)
             {
-                const signatureR = result.signature.r.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-";
-                const signatureS = result.signature.s.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-";
-
-                SignatureExpectedDiv.innerHTML = "r: " + signatureR + "<br />" +
-                                                 "s: " + signatureS;
+                expectedSignature = {
+                    header,
+                    kind:  "plain",
+                    value: result.signature.value.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-"
+                };
             }
-
-            else if (result.signature.value != null &&
-                     result.signature.value.length > 0)
-                SignatureExpectedDiv.innerHTML = result.signature.value.toLowerCase().match(/.{1,8}/g)?.join(" ") ?? "-";
-
+            else
+            {
+                expectedSignature = { header, kind: "plain", value: "" };
+            }
         }
 
-        //#endregion
-
-
-        //#region Signature check
-
+        let signatureCheck: IMeasurementVerificationBadge;
+        switch (result.status)
         {
-            switch (result.status)
-            {
-
-                case chargyInterfaces.VerificationResult.UnknownCTRFormat:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Unknown charge transparency data format!") + '</div>';
-                    break;
-
-                case chargyInterfaces.VerificationResult.EnergyMeterNotFound:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid energy meter") + '</div>';
-                    break;
-
-                case chargyInterfaces.VerificationResult.PublicKeyNotFound:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Public key not found") + '</div>';
-                    break;
-
-                case chargyInterfaces.VerificationResult.InvalidPublicKey:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid public key") + '</div>';
-                    break;
-
-                case chargyInterfaces.VerificationResult.InvalidSignature:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid signature") + '</div>';
-                    break;
-
-                case chargyInterfaces.VerificationResult.ValidSignature:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-check-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Valid signature") + '</div>';
-                    break;
-
-
-                default:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid signature") + '</div>';
-                    break;
-
-            }
+            case chargyInterfaces.VerificationResult.UnknownCTRFormat:
+                signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Unknown charge transparency data format!"));
+                break;
+            case chargyInterfaces.VerificationResult.EnergyMeterNotFound:
+                signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid energy meter"));
+                break;
+            case chargyInterfaces.VerificationResult.PublicKeyNotFound:
+                signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Public key not found"));
+                break;
+            case chargyInterfaces.VerificationResult.InvalidPublicKey:
+                signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid public key"));
+                break;
+            case chargyInterfaces.VerificationResult.InvalidSignature:
+                signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid signature"));
+                break;
+            case chargyInterfaces.VerificationResult.ValidSignature:
+                signatureCheck = this.BuildVerificationBadge(true,  this.chargy.GetLocalizedMessage("Valid signature"));
+                break;
+            default:
+                signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid signature"));
+                break;
         }
 
-        //#endregion
-
-        return undefined;
+        return {
+            intro: this.BuildIntro("AlfenCrypt01", this.description),
+            plainText: {
+                kind:   "fields",
+                header: this.chargy.GetLocalizedMessage("Plain text") + " (320 Bytes, hex)",
+                rows
+            },
+            hashedPlainText: {
+                header: this.chargy.GetLocalizedMessage("Hashed plain text") + " (SHA256, hex)",
+                value:  hashValueText.match(/.{1,8}/g)?.join(" ") ?? ""
+            },
+            ...(publicKeyModel    !== undefined ? { publicKey:         publicKeyModel    } : {}),
+            ...(expectedSignature !== undefined ? { expectedSignature: expectedSignature } : {}),
+            signatureCheck
+        };
 
     }
 

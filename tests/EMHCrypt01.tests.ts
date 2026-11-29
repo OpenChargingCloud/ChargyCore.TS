@@ -1,7 +1,18 @@
 import { describe, expect, test, vi } from "vitest";
 import { readFileSync }               from "node:fs";
-import { ec as EC }                   from "elliptic";
+import { ecdsa, weierstrass }         from "@noble/curves/abstract/weierstrass.js";
+import { sha256 }                     from "@noble/hashes/sha2.js";
 import Decimal                        from "decimal.js";
+
+const testP192 = ecdsa(weierstrass({
+    p:  BigInt("0xfffffffffffffffffffffffffffffffeffffffffffffffff"),
+    n:  BigInt("0xffffffffffffffffffffffff99def836146bc9b1b4d22831"),
+    h:  BigInt(1),
+    a:  BigInt("0xfffffffffffffffffffffffffffffffefffffffffffffffc"),
+    b:  BigInt("0x64210519e59c80e70fa7e9ab72243049feb8deecc146b9b1"),
+    Gx: BigInt("0x188da80eb03090f67cbf20eb43a18800f4ff0afd82ff1012"),
+    Gy: BigInt("0x07192b95ffc8da78631011ed6b24cdd573f977a11e794811")
+}), sha256);
 
 import {
     Chargy,
@@ -152,14 +163,15 @@ describe("EMHCrypt01 verification diagnostics", () => {
 
     test("distinguishes a genuine signature mismatch from malformed input", async () => {
 
-        const keyPair        = new EC("p192").genKeyPair();
-        const otherSignature = keyPair.sign("ab".repeat(24)); // a valid signature over unrelated data
+        const { secretKey }  = testP192.keygen();
+        const publicKeyHex   = Buffer.from(testP192.getPublicKey(secretKey, false)).toString("hex");
+        const otherSignature = testP192.sign(new Uint8Array(24).fill(0xab), secretKey, { prehash: false, lowS: false });
 
-        withMeter(keyPair.getPublic("hex"));
+        withMeter(publicKeyHex);
 
         const result = await crypt.VerifyMeasurement(makeMeasurementValue([{
-            r: otherSignature.r.toString(16),
-            s: otherSignature.s.toString(16)
+            r: Buffer.from(otherSignature.subarray(0, 24)).toString("hex"),
+            s: Buffer.from(otherSignature.subarray(24, 48)).toString("hex")
         }]));
 
         expect(result.status).toBe(VerificationResult.InvalidSignature);

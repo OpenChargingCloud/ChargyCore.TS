@@ -28,4 +28,36 @@ describe("conditional build artifacts", () => {
     expect(nodeBundle).not.toContain("pdfjs-dist/build/pdf.worker.mjs");
   });
 
+  test("neither bundle uses dynamic code evaluation or bundles legacy elliptic/asn1.js/moment", () => {
+    const browserBundle = readDistFile("dist/browser/index.js");
+    const nodeBundle    = readDistFile("dist/node/index.js");
+
+    for (const bundle of [ browserBundle, nodeBundle ]) {
+      expect(bundle).not.toContain("new Function");
+      expect(bundle).not.toContain("from \"elliptic\"");
+      expect(bundle).not.toContain("from 'elliptic'");
+      expect(bundle).not.toContain("from \"asn1.js\"");
+      expect(bundle).not.toContain("from 'asn1.js'");
+      expect(bundle).not.toContain("from \"moment\"");
+      expect(bundle).not.toContain("from 'moment'");
+    }
+  });
+
+  test("node build is completely free of HTML/DOM presentation sinks", () => {
+    const nodeBundle = readDistFile("dist/node/index.js");
+
+    expect(nodeBundle).not.toContain("innerHTML");
+    expect(nodeBundle).not.toContain("document.createElement");
+    expect(nodeBundle).not.toContain("requestFullscreen");
+  });
+
+  test("browser build does not reference Node-only QR image dependencies", () => {
+    const browserBundle = readDistFile("dist/browser/index.js");
+
+    expect(browserBundle).not.toContain("node:module");
+    expect(browserBundle).not.toContain("@napi-rs/canvas");
+    expect(browserBundle).not.toContain("\"pngjs\"");
+    expect(browserBundle).not.toContain("\"jpeg-js\"");
+  });
+
 });

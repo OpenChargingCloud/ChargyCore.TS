@@ -82,16 +82,6 @@ export type GetEVSEFunc            = (Id: string) => IEVSE|null;
 
 export type GetMeterFunc           = (Id: string) => IEnergyMeter|null;
 
-export type CheckMeterPublicKeySignatureFunc = (
-    chargingStation:  IChargingStation | null | undefined,
-    evse:             IEVSE            | null | undefined,
-    energyMeter:      IEnergyMeter     | null | undefined,
-    publicKey:        IPublicKey       | null | undefined,
-    signature:        unknown
-) => Promise<string>;
-
-
-
 export interface IContract
 {
     "@id":                      string;
@@ -1058,8 +1048,6 @@ export interface IParkingTariff {
     signatures?:                Array<ISignatureRS>
 
 }
-
-export type ShowPKIDetailsFunction = (pkiData: unknown) => void;
 
 export type IssueReportPayload = {
     timestamp:                  Timestamp;

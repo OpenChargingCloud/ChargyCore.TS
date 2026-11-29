@@ -16,119 +16,92 @@
  */
 
 /*
- * Based on: https://github.com/CraigglesO/elliptic-curve-signature-algo
+ * Koblitz 224-bit curve secp224k1 (SEC 2 v2.0 Section 2.6.1), used for
+ * verifying legacy ChargePoint and Alfen charging data.
  *
- * secp224k1 is not provided by @noble/curves, so this small implementation
- * exists to keep verifying the legacy ChargePoint and Alfen charging data that
- * still uses it. If a vetted secp224k1 implementation becomes available, this
- * file should be replaced by it.
- *
- * Scope and limitations:
- *
- *   - validate() is the only method used in production. It verifies signatures,
- *     so every input is public and there is no secret to leak through timing.
- *     It is written to fail closed: anything that is not a well-formed point on
- *     the curve, and any failure while computing, results in 'false'.
- *
- *   - Sign() and PublicKeyGenerate() handle private keys and must NOT be used
- *     in production. The modular arithmetic is not constant time, and Sign()
- *     takes the nonce from the caller, so it offers no protection against
- *     nonce reuse, which would disclose the private key. Use @noble/curves for
- *     anything involving a secret.
- *
- * const GcompressedLE   = BigInt("0xA1455B334DF099DF30FC28A169A467E9E47075A90F7E650EB6B7A45C");
- * const GunCompressedLE = BigInt("0xA1455B334DF099DF30FC28A169A467E9E47075A90F7E650EB6B7A45C7E089FED7FBA344282CAFBD6F7E319F7C0B0BD59E2CA4BDB556D61A5");
- *
- * Actual curve: y^2 = x^3 + Acurve * x + Bcurve
-  */
+ * Backed by @noble/curves' audited short-Weierstrass group arithmetic.
+ * Signing and key-generation helpers are intentionally omitted because this
+ * legacy curve is supported strictly for signature verification.
+ */
+
+import { weierstrass } from "@noble/curves/abstract/weierstrass.js";
+
+const SECP224K1_P  = BigInt("0xfffffffffffffffffffffffffffffffffffffffffffffffeffffe56d");
+const SECP224K1_N  = BigInt("0x010000000000000000000000000001dce8d2ec6184caf0a971769fb1f7");
+const SECP224K1_GX = BigInt("0xa1455b334df099df30fc28a169a467e9e47075a90f7e650eb6b7a45c");
+const SECP224K1_GY = BigInt("0x7e089fed7fba344282cafbd6f7e319f7c0b0bd59e2ca4bdb556d61a5");
+
+const secp224k1Point = weierstrass({
+    p:  SECP224K1_P,
+    n:  SECP224K1_N,
+    h:  BigInt(1),
+    a:  BigInt(0),
+    b:  BigInt(5),
+    Gx: SECP224K1_GX,
+    Gy: SECP224K1_GY
+});
 
 export class secp224k1 {
 
-    // Pcurve = 2**224 - 2**32 - 2**12 - 2**11 - 2**9 - 2**7 - 2**4 - 2**1 - 1 or
-    //          FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFE FFFFE56D
-    private readonly Zero   = BigInt("0");
-    private readonly One    = BigInt("1");
-    private readonly Two    = BigInt("2");
-    private readonly Three  = BigInt("3");
-    private readonly Pcurve = BigInt("26959946667150639794667015087019630673637144422540572481099315275117"); // The proven prime
-    private readonly N      = BigInt("0x010000000000000000000000000001DCE8D2EC6184CAF0A971769FB1F7"); // Number of points in the field
-    private readonly Acurve = BigInt(0); // Defined on the elliptic curve. y^2 = x^3 + Acurve * x + Bcurve
-    private readonly Bcurve = BigInt(5); // secp224k1 has a = 0 and b = 5, and a cofactor of 1, so every
-                                         // point on the curve except infinity has order N.
-    private readonly Gx     = BigInt("0xA1455B334DF099DF30FC28A169A467E9E47075A90F7E650EB6B7A45C");
-    private readonly Gy     = BigInt("0x7E089FED7FBA344282CAFBD6F7E319F7C0B0BD59E2CA4BDB556D61A5");
-    private readonly GPoint = [this.Gx, this.Gy]; // This is our generator point. Trillions of dif ones possible
-
-    public Sign(hash:          bigint,
-                RandomNumber:  bigint,
-                privateKey:    bigint) : Array<bigint> | null
-    {
-
-        const RandSignPoint = this.ECmultiply(this.GPoint, RandomNumber);
-
-        if (RandSignPoint.length >= 1 && RandSignPoint[0] != null)
-        {
-
-            const r = this.modulo(RandSignPoint[0], this.N);
-            const s = this.modulo((hash + r*privateKey) * (this.modInv(RandomNumber, this.N)), this.N);
-
-            return [ r, s ];
-
-        }
-
-        return null;
-
-    }
-
-    // Returns true only for a signature that verifies against a public key which
-    // is a valid point on the curve. Every other outcome is false, including a
-    // point off the curve and any failure while computing, so that a caller
-    // trying several candidate keys is never interrupted by an exception.
+    /**
+     * Verifies a secp224k1 ECDSA signature against a pre-truncated hash integer
+     * (225-bit `hash`, as produced by `SHA-256 >> 31` for ChargePoint/Alfen).
+     *
+     * Throws on out-of-range signature components `r` or `s`; returns `false`
+     * fail-closed for any off-curve public key or non-matching signature.
+     */
     public validate(hash:        bigint,
                     signatureR:  bigint,
                     signatureS:  bigint,
-                    PublicKey:   Array<bigint>) : boolean
+                    PublicKey:   Array<bigint>): boolean
     {
 
-        if (signatureR <= this.Zero || signatureR >= this.N)
+        if (signatureR <= 0n || signatureR >= SECP224K1_N)
             throw new Error("Invalid R");
 
-        if (signatureS <= this.Zero || signatureS >= this.N)
+        if (signatureS <= 0n || signatureS >= SECP224K1_N)
             throw new Error("Invalid S");
 
-        // Without this check an attacker-supplied point outside the curve would
-        // be fed straight into the group arithmetic below.
         if (!this.isOnCurve(PublicKey))
+            return false;
+
+        const x = PublicKey[0];
+        const y = PublicKey[1];
+
+        if (x === undefined || y === undefined)
             return false;
 
         try
         {
+            const Fn = secp224k1Point.Fn;
+            const Q  = secp224k1Point.fromAffine({ x, y });
+            Q.assertValidity();
 
-            const w           = this.modInv(signatureS, this.N);
-            const u1          = this.ECmultiply(this.GPoint, this.modulo(w * hash,       this.N));
-            const u2          = this.ECmultiply(PublicKey,   this.modulo(w * signatureR, this.N));
-            const validation  = this.ECadd(u1, u2);
-            const x           = validation[0];
+            const w  = Fn.inv(signatureS);
+            const u1 = Fn.mul(Fn.create(hash), w);
+            const u2 = Fn.mul(signatureR, w);
 
-            if (x === undefined)
+            const p1 = u1 === 0n ? secp224k1Point.ZERO : secp224k1Point.BASE.multiplyUnsafe(u1);
+            const p2 = u2 === 0n ? secp224k1Point.ZERO : Q.multiplyUnsafe(u2);
+            const R  = p1.add(p2);
+
+            if (R.equals(secp224k1Point.ZERO))
                 return false;
 
-            return this.modulo(x, this.N) === signatureR;
-
+            return Fn.create(R.toAffine().x) === signatureR;
         }
         catch
         {
-            // u1 + u2 is the point at infinity, or a scalar degenerated to zero:
-            // in every such case the signature simply does not verify.
             return false;
         }
 
     }
 
-    // y^2 == x^3 + Acurve * x + Bcurve (mod Pcurve), with both coordinates
-    // reduced. The point at infinity has no [x, y] representation here and is
-    // therefore rejected along with everything else that is malformed.
-    public isOnCurve(point: Array<bigint>) : boolean
+    /**
+     * Checks whether `(x, y)` is a reduced, valid point on secp224k1
+     * (`y^2 == x^3 + 5 (mod p)`).
+     */
+    public isOnCurve(point: Array<bigint>): boolean
     {
 
         const x = point[0];
@@ -137,186 +110,21 @@ export class secp224k1 {
         if (x === undefined || y === undefined)
             return false;
 
-        if (x < this.Zero || x >= this.Pcurve ||
-            y < this.Zero || y >= this.Pcurve)
+        if (x < 0n || x >= SECP224K1_P ||
+            y < 0n || y >= SECP224K1_P)
         {
             return false;
         }
 
-        return this.modulo(y * y,                                    this.Pcurve) ===
-               this.modulo(x * x * x + this.Acurve * x + this.Bcurve, this.Pcurve);
-
-    }
-
-
-    public modulo(n: bigint, m: bigint): bigint {
-        return (((n % m) + m) % m);
-    }
-
-    public zfill(s: string): string {
-
-        while (s.length < 56) {
-            s = "0" + s;
-        }
-
-        return s;
-
-    }
-
-    public modInv(a: bigint, n: bigint = this.Pcurve): bigint {
-
-      let lm    = BigInt(1),
-          hm    = BigInt(0),
-          high  = n,
-          low   = this.modulo(a, n);
-
-      // Without this guard the loop below is skipped and 1 is returned, which
-      // silently produces a wrong result instead of reporting that there is no
-      // inverse. Zero is the only non-invertible residue, as n is prime.
-      if (low === this.Zero)
-          throw new Error("Value is not invertible!");
-
-      while (low > 1) {
-
-          const ratio = high / low,
-              nm    = hm   - (ratio*lm),
-              newm  = high - (ratio*low);
-
-          hm    = lm;
-          lm    = nm;
-          high  = low;
-          low   = newm;
-
-      }
-
-      return this.modulo(lm, n);
-
-    }
-
-    public ECadd(a: Array<bigint>,
-                 b: Array<bigint>) : Array<bigint>
-    {
-
-        if (a[0] != undefined && b[0] != undefined &&
-            a[1] != undefined && b[1] != undefined)
+        try
         {
-
-            // The chord-and-tangent formula below divides by (b.x - a.x) and is
-            // undefined for two points sharing an x coordinate. Such a pair is
-            // either the same point, which needs the doubling formula, or two
-            // opposite points, whose sum is the point at infinity.
-            if (this.modulo(a[0] - b[0], this.Pcurve) === this.Zero)
-            {
-
-                if (this.modulo(a[1] - b[1], this.Pcurve) === this.Zero &&
-                    this.modulo(a[1], this.Pcurve)        !== this.Zero)
-                {
-                    return this.ECdouble(a);
-                }
-
-                throw new Error("EC point addition results in the point at infinity!");
-
-            }
-
-            const LamAdd  = this.modulo((b[1]-a[1])*( this.modInv( b[0]-a[0] ) ), this.Pcurve);
-            const x       = this.modulo((LamAdd*LamAdd)-a[0]-b[0], this.Pcurve);
-            const y       = this.modulo((LamAdd*( a[0]-x )-a[1]),  this.Pcurve);
-
-            return [x, y];
-
+            secp224k1Point.fromAffine({ x, y }).assertValidity();
+            return true;
         }
-
-        throw new Error("Invalid EC Point Addition!");
-
-    }
-
-    public ECdouble(a: Array<bigint>) : Array<bigint>
-    {
-
-        if (a[0] != undefined &&
-            a[1] != undefined)
+        catch
         {
-
-            const Lam  = this.modulo((((a[0]*a[0])*this.Three) + this.Acurve)*( this.modInv( a[1]*this.Two )), this.Pcurve);
-            const x    = this.modulo((Lam*Lam)-(a[0]*this.Two),  this.Pcurve);
-            const y    = this.modulo( Lam*( a[0]-x )-a[1],       this.Pcurve);
-
-            return [x, y];
-
+            return false;
         }
-
-        throw new Error("Invalid EC Point Doubling!");
-
-    }
-
-    public ECmultiply(GenPoint:   Array<bigint>,
-                      ScalarHex:  bigint) : Array<bigint>
-    {
-
-        if (ScalarHex == this.Zero || ScalarHex >= this.N)
-             throw new Error("Invalid Scalar/Private Key");
-
-        const ScalarBinary = ScalarHex.toString(2);
-        let Q            = GenPoint;
-
-        for (let i = 1; i < ScalarBinary.length; i++) {
-
-            Q = this.ECdouble(Q);
-
-            if (ScalarBinary[i] === "1") {
-                Q = this.ECadd(Q, GenPoint);
-            }
-
-        }
-
-        return Q;
-
-    }
-
-    // uncompressed is the accumulation of both the x and y points
-    // compressed is the public key to share in transactions
-    // address is the public address tho whom someone can send coin
-    public PublicKeyGenerate(PrivateKey: string | number | bigint)
-        : {
-              x:             bigint,
-              y:             bigint,
-              xy:            Array<string>,
-              uncompressed:  string,
-              compressed:    string,
-              address:       string
-          } |
-          undefined
-    {
-
-        if (typeof PrivateKey === 'number')
-            PrivateKey = BigInt(PrivateKey);
-
-        if (typeof PrivateKey === 'string')
-            PrivateKey = BigInt(PrivateKey);
-
-        const publicKey = this.ECmultiply(this.GPoint, PrivateKey);
-
-        if (publicKey[0] !== undefined &&
-            publicKey[1] !== undefined)
-        {
-
-            const Px = this.zfill(publicKey[0].toString(16));
-            const Py = this.zfill(publicKey[1].toString(16));
-
-            return {
-                x:             publicKey[0],
-                y:             publicKey[1],
-                xy:            [Px, Py],
-                uncompressed:  publicKey[0].toString(16) + publicKey[1].toString(16),
-                compressed:    "04" + Px + Py,
-                address:       (this.modulo(publicKey[1], this.Two) == this.One)
-                                      ? "03" + Px
-                                      : "02" + Px
-            };
-
-        }
-
-        return undefined;
 
     }
 

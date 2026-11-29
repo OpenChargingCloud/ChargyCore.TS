@@ -1131,18 +1131,18 @@
     },
 
     "aboutECCIntro": {
-        "de": "Elliptische Kurven Kryptographie wird durch",
-        "en": "Elliptic curve cryptography is provided by"
+        "de": "Elliptische-Kurven- und Post-Quanten-Kryptographie werden durch",
+        "en": "Elliptic curve and post-quantum cryptography are provided by"
     },
 
     "aboutECCAnd": {
-        "de": "und einer angepassten Implementierung der",
-        "en": "and a customized implementation of the"
+        "de": "und",
+        "en": "and"
     },
 
     "aboutECCOutro": {
-        "de": "realisiert. Hierbei kommen je nach Verfahren und Ladestations- bzw. Smart-Meter-Hersteller unterschiedliche elliptische Kurven zum Einsatz.",
-        "en": "curve. Different elliptic curves are used depending on the method and the charging station or smart meter manufacturer."
+        "de": "realisiert. Hierbei kommen je nach Verfahren und Ladestations- bzw. Smart-Meter-Hersteller unterschiedliche kryptographische Verfahren zum Einsatz.",
+        "en": ". Different cryptographic algorithms are used depending on the method and the charging station or smart meter manufacturer."
     },
 
     "aboutDocumentation": {

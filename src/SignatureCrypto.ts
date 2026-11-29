@@ -10,10 +10,27 @@ import { ed448, ed448ph }                 from "@noble/curves/ed448.js";
 import { p256, p384, p521 }               from "@noble/curves/nist.js";
 import { secp256k1 }                      from "@noble/curves/secp256k1.js";
 import type { EdDSA }                     from "@noble/curves/abstract/edwards.js";
+import { ecdsa, weierstrass }             from "@noble/curves/abstract/weierstrass.js";
 import type { ECDSA,
               ECDSASignOpts }             from "@noble/curves/abstract/weierstrass.js";
+import { sha256 }                         from "@noble/hashes/sha2.js";
 import { ml_dsa44, ml_dsa65, ml_dsa87 }  from "@noble/post-quantum/ml-dsa.js";
 import type { DSA }                       from "@noble/post-quantum/ml-dsa.js";
+
+// NIST P-192 / secp192r1 (FIPS 186-4 / SEC 2 v2.0 Section 2.5.2), defined on
+// top of @noble/curves' audited Weierstrass/ECDSA implementation so legacy
+// EMH, Mennekes, EDL40 and Alfen charging records verify without elliptic.
+const p192Point = weierstrass({
+    p:  BigInt("0xfffffffffffffffffffffffffffffffeffffffffffffffff"),
+    n:  BigInt("0xffffffffffffffffffffffff99def836146bc9b1b4d22831"),
+    h:  BigInt(1),
+    a:  BigInt("0xfffffffffffffffffffffffffffffffefffffffffffffffc"),
+    b:  BigInt("0x64210519e59c80e70fa7e9ab72243049feb8deecc146b9b1"),
+    Gx: BigInt("0x188da80eb03090f67cbf20eb43a18800f4ff0afd82ff1012"),
+    Gy: BigInt("0x07192b95ffc8da78631011ed6b24cdd573f977a11e794811")
+});
+
+const p192: ECDSA = ecdsa(p192Point, sha256);
 
 export type NobleECDSAAlgorithm =
     "ECDSA-secp256k1" |
@@ -68,12 +85,6 @@ export interface CompatiblePublicKey {
 
 export interface CompatibleCurve {
     keyFromPublic(publicKey: string | { x: string; y: string }, encoding: string): CompatiblePublicKey;
-}
-
-type LegacyEllipticCurve = CompatibleCurve;
-
-export interface LegacyEllipticModule {
-    ec: new (curve: string) => LegacyEllipticCurve;
 }
 
 class NobleECDSASuite implements SignatureSuite {
@@ -261,11 +272,14 @@ class NobleCompatiblePublicKey implements CompatiblePublicKey {
                        private readonly scalarLength: number) { }
 
     public verify(hash: string | Uint8Array, signature: unknown): boolean {
+        if (!this.suite.isValidPublicKey(this.publicKey))
+            return false;
+
         const signatureBytes = normalizeECDSASignature(signature, this.scalarLength);
         return this.suite.verify(toBytes(hash), signatureBytes, this.publicKey, {
             prehashed: true,
             lowS:      false,
-            encoding:  detectECDSAEncoding(signatureBytes)
+            encoding:  detectECDSAEncoding(signatureBytes, this.scalarLength * 2)
         });
     }
 
@@ -290,20 +304,36 @@ class NobleCompatiblePublicKey implements CompatiblePublicKey {
 class NobleCompatibleCurve implements CompatibleCurve {
 
     public constructor(private readonly suite: SignatureSuite,
-                       private readonly coordinateLength: number) { }
+                       private readonly coordinateLength: number,
+                       private readonly validatePointOnDecode: boolean = true) { }
 
     public keyFromPublic(publicKey: string | { x: string; y: string }, encoding: string): CompatiblePublicKey {
         if (encoding.toLowerCase() !== "hex")
             throw new TypeError("Only hexadecimal public keys are supported by the compatibility API.");
 
         const publicKeyBytes = normalizeSEC1PublicKey(publicKey, this.coordinateLength);
-        if (!this.suite.isValidPublicKey(publicKeyBytes))
+
+        // Always enforce structural SEC1 encoding lengths so malformed inputs
+        // fail decoding immediately; curves whose callers inspect validate()
+        // separately (e.g. legacy P-192 diagnostics) defer the curve equation
+        // check to validate() and verify().
+        const isUncompressed = publicKeyBytes.length === (this.coordinateLength * 2) + 1 &&
+                               publicKeyBytes[0] === 0x04;
+        const isCompressed   = publicKeyBytes.length === this.coordinateLength + 1 &&
+                               (publicKeyBytes[0] === 0x02 || publicKeyBytes[0] === 0x03);
+
+        if (!isUncompressed && !isCompressed)
+            throw new TypeError("Public key is not a valid SEC1 point encoding for the selected curve.");
+
+        if (this.validatePointOnDecode && !this.suite.isValidPublicKey(publicKeyBytes))
             throw new TypeError("Public key is not a valid point on the selected curve.");
 
         return new NobleCompatiblePublicKey(this.suite, publicKeyBytes, this.coordinateLength);
     }
 
 }
+
+const legacyP192Suite: SignatureSuite = new NobleECDSASuite("ECDSA-P256", p192);
 
 const suites: Readonly<Record<NobleSignatureAlgorithm, SignatureSuite>> = {
     "ECDSA-secp256k1": new NobleECDSASuite("ECDSA-secp256k1", secp256k1),
@@ -324,9 +354,12 @@ export function getSignatureSuite(algorithm: NobleSignatureAlgorithm): Signature
     return suites[algorithm];
 }
 
-export function createCompatibleCurve(curve: "secp256k1" | "p256" | "secp256r1" | "p384" | "p521"): CompatibleCurve {
+export function createCompatibleCurve(curve: "p192" | "secp192r1" | "secp256k1" | "p256" | "secp256r1" | "p384" | "p521"): CompatibleCurve {
     switch (curve)
     {
+        case "p192":
+        case "secp192r1":
+            return new NobleCompatibleCurve(legacyP192Suite, 24, false);
         case "secp256k1":
             return new NobleCompatibleCurve(getSignatureSuite("ECDSA-secp256k1"), 32);
         case "p256":
@@ -337,10 +370,6 @@ export function createCompatibleCurve(curve: "secp256k1" | "p256" | "secp256r1" 
         case "p521":
             return new NobleCompatibleCurve(getSignatureSuite("ECDSA-P521"), 66);
     }
-}
-
-export function createLegacyP192Curve(elliptic: LegacyEllipticModule): CompatibleCurve {
-    return new elliptic.ec("p192");
 }
 
 export function generateSignatureKeyPair(algorithm: NobleSignatureAlgorithm): SignatureKeyPair {
@@ -405,8 +434,10 @@ function componentToBytes(value: unknown): Uint8Array {
     throw new TypeError("Invalid ECDSA signature component.");
 }
 
-function detectECDSAEncoding(signature: Uint8Array): "compact" | "der" {
-    const isKnownCompactLength = signature.length === 64 ||
+function detectECDSAEncoding(signature: Uint8Array, expectedCompactLength?: number): "compact" | "der" {
+    const isKnownCompactLength = (expectedCompactLength !== undefined && signature.length === expectedCompactLength) ||
+                                 signature.length === 48 ||
+                                 signature.length === 64 ||
                                  signature.length === 96 ||
                                  signature.length === 132;
     return signature[0] === 0x30 && !isKnownCompactLength ? "der" : "compact";

@@ -17,19 +17,17 @@
 
 import * as chargyInterfaces  from './chargyInterfaces'
 import Decimal                from 'decimal.js';
-import moment                 from 'moment';
-import type { Moment }        from 'moment';
 
 
 export type JSONLDObject = {
-  "@context": number;
+    "@context":    string | unknown[];
+    [key: string]: unknown;
 };
 
 export function isJSONLDObject(value: unknown): value is JSONLDObject {
 
-    if (typeof value !== "object" || value === null) {
+    if (typeof value !== "object" || value === null || Array.isArray(value))
         return false;
-    }
 
     const obj = value as Record<string, unknown>;
 
@@ -219,6 +217,11 @@ export function firstValue<T>(obj: Record<string, T> | undefined): T | undefined
     return undefined;
 }
 
+export interface ITimestampWithOffset {
+    unix():      number;
+    utcOffset(): number;
+}
+
 let uiLocale = typeof window !== "undefined"
                    ? window.navigator.language
                    : "de";
@@ -226,45 +229,186 @@ let uiLocale = typeof window !== "undefined"
 export function setUILocale(locale: string): void {
 
     uiLocale = locale;
-    moment.locale(locale);
 
 }
 
-export function parseUTC(UTCTime: string|number): Moment {
+const explicitUTCOffsetPattern = /([+-])(\d{2}):?(\d{2})$/;
+const isoLocalDateTimePattern  = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?$/;
 
-    moment.locale(uiLocale);
+function toDate(time: string | number | Date, assumeUTC: boolean): Date {
 
-    return typeof UTCTime === 'string'
-               ? moment.utc(UTCTime).local()
-               : moment.unix(UTCTime).local()
+    if (time instanceof Date)
+        return new Date(time.getTime());
+
+    if (typeof time === "number")
+        return new Date(time * 1000);
+
+    const trimmed = time.trim();
+
+    if (assumeUTC)
+    {
+        const match = isoLocalDateTimePattern.exec(trimmed);
+        if (match !== null)
+        {
+            return new Date(Date.UTC(
+                Number(match[1]),
+                Number(match[2]) - 1,
+                Number(match[3]),
+                Number(match[4]),
+                Number(match[5]),
+                Number(match[6] ?? "0")
+            ));
+        }
+    }
+
+    return new Date(trimmed.replace(",", "."));
 
 }
 
-export function time2human(Time: string|number): string {
+function formatHumanDate(date: Date, utc: boolean): string {
 
-    moment.locale(uiLocale);
+    if (!Number.isFinite(date.getTime()))
+        return "Invalid date";
 
-    return (typeof Time === 'string'
-                ? moment(Time)
-                : moment.unix(Time)).
-               format('dddd, D; MMM YYYY HH:mm:ss').
-                   replace(".", "").    // Nov. -> Nov
-                   replace(";", ".") +  // 14;  -> 14.
-                   (uiLocale.toLowerCase().startsWith("de") ? " Uhr" : "");
+    const parts = new Intl.DateTimeFormat(uiLocale, {
+        weekday: "long",
+        day:     "numeric",
+        month:   "short",
+        year:    "numeric",
+        hour:    "2-digit",
+        minute:  "2-digit",
+        second:  "2-digit",
+        hour12:  false,
+        ...(utc ? { timeZone: "UTC" } : {})
+    }).formatToParts(date);
+
+    const part = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find(entry => entry.type === type)?.value ?? "";
+
+    const weekday = part("weekday");
+    const day     = part("day");
+    const month   = part("month").replace(/\.$/, "");
+    const year    = part("year");
+    const hour    = part("hour") === "24" ? "00" : part("hour");
+    const minute  = part("minute");
+    const second  = part("second");
+    const suffix  = uiLocale.toLowerCase().startsWith("de") ? " Uhr" : "";
+
+    return `${weekday}, ${day}. ${month} ${year} ${hour}:${minute}:${second}${suffix}`;
 
 }
 
-export function UTC2human(UTCTime: string|number): string {
+export function formatUnixTimestamp(unixSeconds:    number,
+                                    offsetMinutes?: number): string {
 
-    moment.locale(uiLocale);
+    if (!Number.isFinite(unixSeconds))
+        return "Invalid date";
 
-    return (typeof UTCTime === 'string'
-                ? moment.utc(UTCTime)
-                : moment.unix(UTCTime)).
-               format('dddd, D; MMM YYYY HH:mm:ss').
-                   replace(".", "").    // Nov. -> Nov
-                   replace(";", ".") +  // 14;  -> 14.
-                   (uiLocale.toLowerCase().startsWith("de") ? " Uhr" : "");
+    const resolvedOffset = offsetMinutes !== undefined && Number.isFinite(offsetMinutes)
+                               ? Math.trunc(offsetMinutes)
+                               : 0;
+
+    const shifted = new Date((unixSeconds + resolvedOffset * 60) * 1000);
+    if (!Number.isFinite(shifted.getTime()))
+        return "Invalid date";
+
+    const year   = String(shifted.getUTCFullYear()).padStart(4, "0");
+    const month  = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+    const day    = String(shifted.getUTCDate()).padStart(2, "0");
+    const hour   = String(shifted.getUTCHours()).padStart(2, "0");
+    const minute = String(shifted.getUTCMinutes()).padStart(2, "0");
+    const second = String(shifted.getUTCSeconds()).padStart(2, "0");
+
+    if (resolvedOffset === 0)
+        return `${year}-${month}-${day}T${hour}:${minute}:${second}Z`;
+
+    const sign      = resolvedOffset > 0 ? "+" : "-";
+    const absOffset = Math.abs(resolvedOffset);
+    const offHours  = String(Math.floor(absOffset / 60)).padStart(2, "0");
+    const offMins   = String(absOffset % 60).padStart(2, "0");
+
+    return `${year}-${month}-${day}T${hour}:${minute}:${second}${sign}${offHours}:${offMins}`;
+
+}
+
+export function parseUTC(UTCTime: string | number | Date): Date {
+
+    return toDate(UTCTime, true);
+
+}
+
+export function formatLocalDate(time:   string | number | Date,
+                                locale: string = uiLocale): string {
+
+    const date = toDate(time, true);
+    if (!Number.isFinite(date.getTime()))
+        return "Invalid date";
+
+    const parts = new Intl.DateTimeFormat(locale, {
+        weekday: "long",
+        day:     "numeric",
+        month:   "long",
+        year:    "numeric"
+    }).formatToParts(date);
+
+    const part = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find(entry => entry.type === type)?.value ?? "";
+
+    return `${part("weekday")}, ${part("day")}. ${part("month")} ${part("year")}`;
+
+}
+
+export function formatLocalWeekday(time:   string | number | Date,
+                                   locale: string = uiLocale): string {
+
+    const date = toDate(time, true);
+    if (!Number.isFinite(date.getTime()))
+        return "Invalid date";
+
+    return new Intl.DateTimeFormat(locale, { weekday: "long" }).format(date);
+
+}
+
+export function formatLocalTimeHMS(time: string | number | Date): string {
+
+    const date = toDate(time, true);
+    if (!Number.isFinite(date.getTime()))
+        return "Invalid date";
+
+    const hour   = String(date.getHours()).padStart(2, "0");
+    const minute = String(date.getMinutes()).padStart(2, "0");
+    const second = String(date.getSeconds()).padStart(2, "0");
+
+    return `${hour}:${minute}:${second}`;
+
+}
+
+export function formatLocalDateTimeNumeric(time: string | number | Date): string {
+
+    const date = toDate(time, true);
+    if (!Number.isFinite(date.getTime()))
+        return "Invalid date";
+
+    const day    = String(date.getDate()).padStart(2, "0");
+    const month  = String(date.getMonth() + 1).padStart(2, "0");
+    const year   = String(date.getFullYear()).padStart(4, "0");
+    const hour   = String(date.getHours()).padStart(2, "0");
+    const minute = String(date.getMinutes()).padStart(2, "0");
+    const second = String(date.getSeconds()).padStart(2, "0");
+
+    return `${day}.${month}.${year} ${hour}:${minute}:${second}`;
+
+}
+
+export function time2human(Time: string | number | Date): string {
+
+    return formatHumanDate(toDate(Time, false), false);
+
+}
+
+export function UTC2human(UTCTime: string | number | Date): string {
+
+    return formatHumanDate(toDate(UTCTime, true), true);
 
 }
 
@@ -598,11 +742,6 @@ export function SetHex(dv: DataView, hex: string, offset: number, reverse?: bool
 // Europe/Berlin unless the record states otherwise.
 export const meterTimeZone = "Europe/Berlin";
 
-// A timestamp ending in a numeric offset, e.g. '2019-02-19T08:47:50+01:00',
-// states the meter's own offset. A 'Z' suffix does not: it only says that the
-// record stores the instant in UTC, which reveals nothing about the meter.
-const statesItsOwnUTCOffset = /[+-]\d{2}:?\d{2}$/;
-
 // The offset of the given time zone at the given instant, honouring daylight
 // saving time, resolved through the runtime's IANA time zone database.
 export function timeZoneOffsetMinutes(instant: Date, timeZone: string = meterTimeZone): number {
@@ -631,25 +770,66 @@ export function timeZoneOffsetMinutes(instant: Date, timeZone: string = meterTim
 
 }
 
-// Resolves a timestamp into the moment it denotes plus the offset the meter used.
-function meterLocalTime(timestamp: string | Moment): { moment: Moment, offsetMinutes: number } {
+// Resolves a timestamp into the instant it denotes plus the offset the meter used.
+function meterLocalTime(timestamp: string | ITimestampWithOffset): { unixSeconds: number; offsetMinutes: number } {
 
-    // A caller passing a Moment has already chosen an offset explicitly.
-    if (typeof timestamp !== 'string')
-        return { moment: timestamp, offsetMinutes: timestamp.utcOffset() };
+    // A caller passing an ITimestampWithOffset has already chosen an offset explicitly.
+    if (typeof timestamp !== "string")
+        return { unixSeconds: timestamp.unix(), offsetMinutes: timestamp.utcOffset() };
 
-    const parsed = moment.parseZone(timestamp);
+    const trimmed     = timestamp.trim();
+    const offsetMatch = explicitUTCOffsetPattern.exec(trimmed);
+
+    if (offsetMatch !== null)
+    {
+        const sign          = offsetMatch[1] === "-" ? -1 : 1;
+        const offsetHours   = Number(offsetMatch[2]);
+        const offsetMins    = Number(offsetMatch[3]);
+        const offsetMinutes = sign * (offsetHours * 60 + offsetMins);
+        const normalized    = trimmed.replace(",", ".").replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+        const ms            = Date.parse(normalized);
+
+        if (!Number.isFinite(ms))
+            throw new Error(`Invalid timestamp '${timestamp}'!`);
+
+        return {
+            unixSeconds: Math.floor(ms / 1000),
+            offsetMinutes
+        };
+    }
+
+    // No explicit numeric offset: parse as UTC (whether 'Z'-suffixed or bare
+    // ISO local time) so verification never depends on the host's time zone.
+    let ms: number;
+    const localMatch = isoLocalDateTimePattern.exec(trimmed);
+
+    if (localMatch !== null)
+    {
+        ms = Date.UTC(
+            Number(localMatch[1]),
+            Number(localMatch[2]) - 1,
+            Number(localMatch[3]),
+            Number(localMatch[4]),
+            Number(localMatch[5]),
+            Number(localMatch[6] ?? "0")
+        );
+    }
+    else
+    {
+        ms = Date.parse(trimmed.replace(",", "."));
+    }
+
+    if (!Number.isFinite(ms))
+        throw new Error(`Invalid timestamp '${timestamp}'!`);
 
     return {
-        moment:        parsed,
-        offsetMinutes: statesItsOwnUTCOffset.test(timestamp.trim())
-                           ? parsed.utcOffset()
-                           : timeZoneOffsetMinutes(new Date(parsed.valueOf()))
+        unixSeconds:   Math.floor(ms / 1000),
+        offsetMinutes: timeZoneOffsetMinutes(new Date(ms))
     };
 
 }
 
-export function SetTimestamp(dv: DataView, timestamp: string | Moment | undefined, offset: number, addLocalOffset: boolean = true): string
+export function SetTimestamp(dv: DataView, timestamp: string | ITimestampWithOffset | undefined, offset: number, addLocalOffset: boolean = true): string
 {
 
     if (timestamp == undefined)
@@ -657,7 +837,7 @@ export function SetTimestamp(dv: DataView, timestamp: string | Moment | undefine
 
     const meterTime = meterLocalTime(timestamp);
 
-    const unixtime  = meterTime.moment.unix() + (addLocalOffset ? 60 * meterTime.offsetMinutes : 0); // Usage of the local offset is afaik EMH specific!
+    const unixtime  = meterTime.unixSeconds + (addLocalOffset ? 60 * meterTime.offsetMinutes : 0); // Usage of the local offset is afaik EMH specific!
     const bytes     = getInt64Bytes(unixtime);
     const buffer    = new ArrayBuffer(8);
     const tv        = new DataView(buffer);
@@ -671,7 +851,7 @@ export function SetTimestamp(dv: DataView, timestamp: string | Moment | undefine
 
 }
 
-export function SetTimestamp32(dv: DataView, timestamp: string | Moment | undefined, offset: number, addLocalOffset: boolean = true): string
+export function SetTimestamp32(dv: DataView, timestamp: string | ITimestampWithOffset | undefined, offset: number, addLocalOffset: boolean = true): string
 {
 
     if (timestamp == undefined)
@@ -679,7 +859,7 @@ export function SetTimestamp32(dv: DataView, timestamp: string | Moment | undefi
 
     const meterTime = meterLocalTime(timestamp);
 
-    const unixtime  = meterTime.moment.unix() + (addLocalOffset ? 60 * meterTime.offsetMinutes : 0); // Usage of the local offset is afaik EMH specific!
+    const unixtime  = meterTime.unixSeconds + (addLocalOffset ? 60 * meterTime.offsetMinutes : 0); // Usage of the local offset is afaik EMH specific!
     const bytes     = getInt64Bytes(unixtime);
     const buffer    = new ArrayBuffer(4);
     const tv        = new DataView(buffer);
@@ -837,64 +1017,6 @@ export function Clone<T>(obj: T): T {
     return temp as T;
 
 }
-
-
-export function openFullscreen(): void {
-
-    if (document.fullscreenEnabled && !document.fullscreenElement)
-        void document.documentElement.requestFullscreen();
-
-}
-
-export function closeFullscreen(): void {
-
-    if (document.fullscreenElement)
-        void document.exitFullscreen();
-
-}
-
-
-export function CreateDiv(ParentDiv:   HTMLDivElement,
-                          ClassName?:  string,
-                          InnerHTML?:  string) : HTMLDivElement
-{
-
-    const childDiv            = ParentDiv.appendChild(document.createElement('div'));
-
-    if (ClassName != null)
-        childDiv.className  = ClassName;
-
-    if (InnerHTML != null)
-        childDiv.innerHTML  = InnerHTML;
-
-    return childDiv;
-
-}
-
-export function CreateDiv2(ParentDiv:        HTMLDivElement,
-                           ChildClassName:   string,
-                      //     ChildAClassName:  string,
-                           ChildAInnerHTML:  string,
-                     //      ChildBClassName:  string,
-                           ChildBInnerHTML:  string) : HTMLDivElement
-{
-
-    const childDiv            = ParentDiv.appendChild(document.createElement('div'));
-        childDiv.className  = ChildClassName;
-
-    const childADiv           = childDiv.appendChild(document.createElement('div'));
-    childADiv.className     = ChildClassName + "Id";
-    childADiv.innerHTML     = ChildAInnerHTML;
-
-    const childBDiv           = childDiv.appendChild(document.createElement('div'));
-    childBDiv.className     = ChildClassName + "Value";
-    childBDiv.innerHTML     = ChildBInnerHTML;
-
-    return childDiv;
-
-}
-
-
 
 
 export interface String {
@@ -1321,109 +1443,6 @@ export function InformationRelevanceToString(InfoRelevance: chargyInterfaces.Inf
     }
 }
 
-
-//#region jsonPrettyPrinter(value, KeyLookup?)
-
-export function jsonPrettyPrinter(value:       unknown,
-                                  KeyLookup?: (path: string, key: string) => string): string
-{
-
-    return _jsonPrettyPrinter(
-               value,
-               0,
-               "",
-               KeyLookup ?? ((_path: string, key: string): string => key)
-           );
-
-}
-
-function _jsonPrettyPrinter(value:        unknown,
-                            indentLevel:  number,
-                            path:         string,
-                            keyLookup:   (path: string, key: string) => string): string
-{
-
-    const indent = '&nbsp;'.repeat(indentLevel * 4);
-    let   html   = '';
-
-    //#region Arrays
-
-    if (Array.isArray(value)) {
-
-        html += '[<br />';
-
-        value.forEach((item, index) => {
-
-            html += `${indent}&nbsp;&nbsp;&nbsp;&nbsp;${_jsonPrettyPrinter(item, indentLevel + 1, path, keyLookup)}`;
-
-            if (index < value.length - 1)
-                html += ',';
-
-            html += '<br />';
-
-        });
-
-        html += `${indent}]`;
-
-    }
-
-    //#endregion
-
-    //#region Objects
-
-    else if (typeof value === 'object' && value !== null)
-    {
-
-        const objectValue = value as Record<string, unknown>;
-
-        html += '{<br />';
-        const keys = Object.keys(objectValue);
-
-        let maxKeyLength = 0;
-
-        keys.forEach(key => {
-            maxKeyLength          = Math.max(keyLookup(path, key).length + 1, maxKeyLength);
-        });
-
-        keys.forEach((key, index) => {
-
-            const newPath         = path ? `${path}.${key}` : key;
-            const keyName         = keyLookup(path, key);
-            const requiredSpaces  = '&nbsp;'.repeat(maxKeyLength - keyName.length);
-            html += `${indent}&nbsp;&nbsp;&nbsp;&nbsp;${'<span class="jsonKeyName">' + keyName + '</span>' + requiredSpaces + '(<span class="jsonKey">' + key + '</span>)'}: ${_jsonPrettyPrinter(objectValue[key], indentLevel + 1, newPath, keyLookup)}`;
-
-            if (index < keys.length - 1)
-                html += ',';
-
-            html += '<br />';
-
-        });
-
-        html += `${indent}}`;
-
-    }
-
-    //#endregion
-
-    //#region Primitive types
-
-    else if (typeof value === 'string')
-        html += `<span class="jsonString">"${value}"</span>`;
-
-    else if (typeof value === 'number')
-        html += `<span class="jsonNumber">${String(value)}</span>`;
-
-    else if (typeof value === 'boolean')
-        html += `<span class="jsonBoolean">${String(value)}</span>`;
-
-    //#endregion
-
-    else
-        html += String(value);
-
-    return html;
-
-}
 
 //#endregion
 

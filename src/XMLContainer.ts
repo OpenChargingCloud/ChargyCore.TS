@@ -19,6 +19,7 @@ import type { Chargy }                     from './chargy'
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
+import base32Decode                   from 'base32-decode';
 //import { EMHCrypt01 }                 from './EMHCrypt01'
 //import { Alfen }                      from './Alfen'
 //import { OCMF }                       from './OCMF'
@@ -90,7 +91,7 @@ export class XMLContainer {
                                     break;
 
                                 case "base32":
-                                    publicKeyValue = Buffer.from(this.chargy.base32Decode(publicKeyValue, 'RFC4648')).toString().trim();
+                                    publicKeyValue = Buffer.from(base32Decode(publicKeyValue, 'RFC4648')).toString().trim();
                                     break;
 
                                 case "base64":
@@ -149,7 +150,7 @@ export class XMLContainer {
                                     break;
 
                                 case "base32":
-                                    meterValueSignatureValue = Buffer.from(this.chargy.base32Decode(meterValueSignatureValue, 'RFC4648')).toString().trim();
+                                    meterValueSignatureValue = Buffer.from(base32Decode(meterValueSignatureValue, 'RFC4648')).toString().trim();
                                     break;
 
                                 case "base64":
@@ -232,7 +233,7 @@ export class XMLContainer {
                                     break;
 
                                 case "base32":
-                                    signedDataValue = Buffer.from(this.chargy.base32Decode(signedDataValue, 'RFC4648')).toString().trim();
+                                    signedDataValue = Buffer.from(base32Decode(signedDataValue, 'RFC4648')).toString().trim();
                                     break;
 
                                 case "base64":

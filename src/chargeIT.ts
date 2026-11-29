@@ -276,8 +276,8 @@ export class ChargeIT {
         const lastMeterValue   = chargyLib.getLastArrayElement (CTRArray, "Missing last chargeIT meter value");
 
         CTR["@id"]  = lastMeterValue["transactionId"];
-        CTR.begin   = this.chargy.moment.unix(firstMeterValue["measuredValue"]["timestampLocal"]["timestamp"]).utc().format();
-        CTR.end     = this.chargy.moment.unix(lastMeterValue["measuredValue"]["timestampLocal"]["timestamp"]).utc().format();
+        CTR.begin   = chargyLib.formatUnixTimestamp(firstMeterValue["measuredValue"]["timestampLocal"]["timestamp"]);
+        CTR.end     = chargyLib.formatUnixTimestamp(lastMeterValue["measuredValue"]["timestampLocal"]["timestamp"]);
 
         CTR.contracts = [{
             "@id":       firstMeterValue["contract"]["id"],
@@ -405,9 +405,11 @@ export class ChargeIT {
         for (const measurement of CTRArray)
         {
             measurementValues.push({
-                "timestamp":     this.chargy.moment.unix(measurement["measuredValue"]["timestampLocal"]["timestamp"]).utc().utcOffset(
-                                                        measurement["measuredValue"]["timestampLocal"]["localOffset"] +
-                                                        measurement["measuredValue"]["timestampLocal"]["seasonOffset"]).format(),
+                "timestamp":     chargyLib.formatUnixTimestamp(
+                                     measurement["measuredValue"]["timestampLocal"]["timestamp"],
+                                     measurement["measuredValue"]["timestampLocal"]["localOffset"] +
+                                     measurement["measuredValue"]["timestampLocal"]["seasonOffset"]
+                                 ),
                 "value":         new Decimal(parseInt(measurement["measuredValue"]["value"])),
                 "infoStatus":    measurement["additionalInfo"]["status"],
                 "secondsIndex":  measurement["additionalInfo"]["indexes"]["timer"],
@@ -426,16 +428,18 @@ export class ChargeIT {
 
             "@id":                          lastMeterValue["transactionId"],
             "@context":                     "https://open.charging.cloud/contexts/SessionSignatureFormats/EMHCrypt01+json",
-            "begin":                        this.chargy.moment.unix(firstMeterValue["measuredValue"]["timestampLocal"]["timestamp"]).utc().format(),
-            "end":                          this.chargy.moment.unix(lastMeterValue["measuredValue"]["timestampLocal"]["timestamp"]).utc().format(),
+            "begin":                        chargyLib.formatUnixTimestamp(firstMeterValue["measuredValue"]["timestampLocal"]["timestamp"]),
+            "end":                          chargyLib.formatUnixTimestamp(lastMeterValue["measuredValue"]["timestampLocal"]["timestamp"]),
             "EVSEId":                       evseId,
 
             "authorizationStart": {
                 "@id":                      firstMeterValue["contract"]["id"],
                 "type":                     firstMeterValue["contract"]["type"],
-                "timestamp":                this.chargy.moment.unix(firstMeterValue["contract"]["timestampLocal"]["timestamp"]).utc().utcOffset(
-                                                                    firstMeterValue["contract"]["timestampLocal"]["localOffset"] +
-                                                                    firstMeterValue["contract"]["timestampLocal"]["seasonOffset"]).format(),
+                "timestamp":                chargyLib.formatUnixTimestamp(
+                                                firstMeterValue["contract"]["timestampLocal"]["timestamp"],
+                                                firstMeterValue["contract"]["timestampLocal"]["localOffset"] +
+                                                firstMeterValue["contract"]["timestampLocal"]["seasonOffset"]
+                                            ),
             },
 
             "measurements": [{

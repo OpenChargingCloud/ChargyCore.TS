@@ -19,7 +19,14 @@
 //       can be found within ~/documentation/OCMF/README.md!
 
 import type { Chargy }                     from './chargy'
+import { decodeDERECDSASignature,
+         decodeDERSubjectPublicKeyInfo }     from './ASN1'
 import { ACrypt }                          from './ACrypt'
+import type { IMeasurementDetailModel,
+              IMeasurementExpectedSignatureModel,
+              IMeasurementPublicKeyModel,
+              IMeasurementPublicKeySignature,
+              IMeasurementVerificationBadge } from './MeasurementDetails'
 import { sha256 as sha256Sync }            from '@noble/hashes/sha2.js'
 import { createCompatibleCurve,
          getSignatureSuite }               from './SignatureCrypto'
@@ -27,6 +34,7 @@ import type { CompatibleCurve,
               CompatiblePublicKey,
               NobleSignatureAlgorithm,
               SignatureSuite }             from './SignatureCrypto'
+import base32Decode                        from 'base32-decode';
 import Decimal                             from 'decimal.js';
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import type * as publicKeyInfoType         from './interfaces/IPublicKeyInfo'
@@ -143,22 +151,6 @@ export function getOCMFSignatureDisplay(signature:       IOCMFSignature,
 }
 
 
-type ASN1PublicKey = {
-    algorithm: {
-        id:     number[];
-        curve:  number[];
-    };
-    pubKey: {
-        data: Buffer;
-    };
-};
-
-type ASN1Signature = {
-    r: { toString(base: number): string };
-    s: { toString(base: number): string };
-};
-
-
 export interface IOCMFv1_0MeasurementValue extends IOCMFMeasurementValue
 {
     statusMeter:                   string,
@@ -205,7 +197,7 @@ export class OCMFv1_x extends ACrypt {
     async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
-        let sessionResult:chargyInterfaces.SessionVerificationResult = chargyInterfaces.SessionVerificationResult.Unvalidated;
+        let sessionResult: chargyInterfaces.SessionVerificationResult | undefined = undefined;
 
         {
             for (const measurement of chargingSession.measurements ?? [])
@@ -227,7 +219,9 @@ export class OCMFv1_x extends ACrypt {
 
                     //#endregion
 
-                    //#region Find an overall result...
+                    //#region Find an overall result for this measurement...
+
+                    let measurementStatus: chargyInterfaces.SessionVerificationResult = chargyInterfaces.SessionVerificationResult.Unvalidated;
 
                     for (const measurementValue of measurement.values)
                     {
@@ -240,23 +234,23 @@ export class OCMFv1_x extends ACrypt {
                                 // UnknownCTRFormat
 
                                 case chargyInterfaces.VerificationResult.EnergyMeterNotFound:
-                                    sessionResult = chargyInterfaces.SessionVerificationResult.EnergyMeterNotFound;
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.EnergyMeterNotFound;
                                     break;
 
                                 case chargyInterfaces.VerificationResult.UnknownSignatureFormat:
-                                    sessionResult = chargyInterfaces.SessionVerificationResult.UnknownSignatureFormat;
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.UnknownSignatureFormat;
                                     break;
     
                                 case chargyInterfaces.VerificationResult.PublicKeyNotFound:
-                                    sessionResult = chargyInterfaces.SessionVerificationResult.PublicKeyNotFound;
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.PublicKeyNotFound;
                                     break;
 
                                 case chargyInterfaces.VerificationResult.UnknownPublicKeyFormat:
-                                    sessionResult = chargyInterfaces.SessionVerificationResult.UnknownPublicKeyFormat;
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.UnknownPublicKeyFormat;
                                     break;
 
                                 case chargyInterfaces.VerificationResult.InvalidPublicKey:
-                                    sessionResult = chargyInterfaces.SessionVerificationResult.InvalidPublicKey;
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidPublicKey;
                                     break;
 
                                 // InvalidMeasurement
@@ -265,7 +259,7 @@ export class OCMFv1_x extends ACrypt {
                                 // InvalidStopValue
 
                                 case chargyInterfaces.VerificationResult.InvalidSignature:
-                                    sessionResult = chargyInterfaces.SessionVerificationResult.InvalidSignature;
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidSignature;
                                     break;
 
                                 // NoOperation
@@ -274,7 +268,7 @@ export class OCMFv1_x extends ACrypt {
                                 // StopValue
 
                                 case chargyInterfaces.VerificationResult.ValidSignature:
-                                    sessionResult = chargyInterfaces.SessionVerificationResult.ValidSignature;
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.ValidSignature;
                                     break;
 
                                 // ValidStartValue
@@ -288,23 +282,28 @@ export class OCMFv1_x extends ACrypt {
                             }
                         }
 
-                        if (sessionResult !== chargyInterfaces.SessionVerificationResult.ValidSignature)
+                        if (measurementStatus !== chargyInterfaces.SessionVerificationResult.ValidSignature)
                             break;
 
                     }
+
+                    sessionResult = ACrypt.CombineSessionStatus(sessionResult, measurementStatus);
 
                     //#endregion
 
                 }
 
                 else
-                    sessionResult = chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired;
+                    sessionResult = ACrypt.CombineSessionStatus(
+                                        sessionResult,
+                                        chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired
+                                    );
 
             }
         }
 
         return {
-            status:    sessionResult,
+            status:    sessionResult ?? chargyInterfaces.SessionVerificationResult.Unvalidated,
             certainty: .5
         } ;
 
@@ -466,15 +465,7 @@ export class OCMFv1_x extends ACrypt {
         }
     }
 
-    async ViewMeasurement(measurementValue:      IOCMFv1_0MeasurementValue,
-                          _errorDiv:             HTMLDivElement,
-                          introDiv:              HTMLDivElement,
-                          _infoDiv:              HTMLDivElement,
-                          PlainTextDiv:          HTMLDivElement,
-                          HashedPlainTextDiv:    HTMLDivElement,
-                          PublicKeyDiv:          HTMLDivElement,
-                          SignatureExpectedDiv:  HTMLDivElement,
-                          SignatureCheckDiv:     HTMLDivElement) : Promise<Error | undefined>
+    async BuildMeasurementDetails(measurementValue: IOCMFv1_0MeasurementValue): Promise<IMeasurementDetailModel | Error>
     {
 
         if (!measurementValue.measurement  ||
@@ -484,223 +475,143 @@ export class OCMFv1_x extends ACrypt {
             return new Error("Invalid measurement!");
         }
 
-        //#region Headline / Introduction
+        const doc    = measurementValue.ocmfDocument;
+        const result = measurementValue.result as IOCMFv1_0Result | undefined;
 
+        const publicKeySignatures: IMeasurementPublicKeySignature[] = [];
+        if (result?.publicKeySignatures)
         {
-            introDiv.innerHTML = this.chargy.GetLocalizedMessage("The following data of the charging session is relevant for metrological and legal metrological purposes and therefore part of the digital signature").
-                                             replace("{methodName}",       "OCMFCrypt01").
-                                             replace("{cryptoAlgorithm}",   measurementValue.ocmfDocument.publicKey != null && typeof(measurementValue.ocmfDocument.publicKey) !== 'string'
-                                                                                 ? "(" + chargyInterfaces.OIDInfo(measurementValue.ocmfDocument.publicKey.algorithm) + ") "
-                                                                                 : "");
-        }
-
-        //#endregion
-
-        //#region Plain text
-
-        {
-
-            if (PlainTextDiv.parentElement)
+            for (const signature of result.publicKeySignatures)
             {
-                chargyLib.getArrayLikeElement(PlainTextDiv.parentElement.children, 0, "Missing plain text header").innerHTML  = this.chargy.GetLocalizedMessage("Plain text") + " (OCMF|&lt;" + this.chargy.GetLocalizedMessage("payload") + "&gt;|&lt;" + this.chargy.GetLocalizedMessage("signature") + "&gt;)";
-            }
-
-            PlainTextDiv.innerText = '';
-
-            //#region Compact OCMF document
-
-            const compactValueDiv = document.createElement('div');
-            compactValueDiv.className = "compactValue";
-            PlainTextDiv.appendChild(compactValueDiv);
-
-            compactValueDiv.innerHTML = '<span class="ocmfHighlight">OCMF</span>' + (measurementValue.ocmfDocument.raw?.substring(4) ?? "");
-
-            const firstIndex = compactValueDiv.innerHTML.indexOf('|');
-            if (firstIndex !== -1) {
-                compactValueDiv.innerHTML = compactValueDiv.innerHTML.substring(0, firstIndex) + '<span class="ocmfSeparator">|</span>' + compactValueDiv.innerHTML.substring(firstIndex + 1);
-            }
-
-            const lastIndex = compactValueDiv.innerHTML.lastIndexOf('|');
-            if (lastIndex !== -1 && lastIndex !== firstIndex) { // Überprüfen, dass es nicht das gleiche Vorkommen ist
-                compactValueDiv.innerHTML = compactValueDiv.innerHTML.substring(0, lastIndex) + '<span class="ocmfSeparator">|</span><span class="ocmfHighlight">' + compactValueDiv.innerHTML.substring(lastIndex + 1) + '</span>';
-            }
-
-            compactValueDiv.style.fontFamily  = "monospace";
-            compactValueDiv.style.maxHeight   = "25vh";
-            compactValueDiv.style.overflowY   = "scroll";
-
-            compactValueDiv.onclick = (): void => {
-                compactValueDiv.style.display = 'none';
-                prettyValueDiv.style.display  = 'block';
-            };
-
-            //#endregion
-
-            //#region Pretty printed OCMF document
-
-            const prettyValueDiv = document.createElement('div');
-            prettyValueDiv.className = "prettyValue";
-            PlainTextDiv.appendChild(prettyValueDiv);
-
-            //prettyValueDiv.style.whiteSpace  = "pre";
-
-            prettyValueDiv.innerHTML = '<span class="ocmfHighlight">OCMF</span><span class="ocmfSeparator">|</span><br />' + chargyLib.jsonPrettyPrinter(measurementValue.ocmfDocument.payload,   (path, key) => this.PayloadDictionary  (path, key)) + '<span class="ocmfSeparator">|</span><br />' + chargyLib.jsonPrettyPrinter(measurementValue.ocmfDocument.signature, (path, key) => this.SignatureDictionary(path, key));
-
-            prettyValueDiv.onclick = (): void => {
-                compactValueDiv.style.display = 'block';
-                prettyValueDiv.style.display  = 'none';
-            };
-
-            //#endregion
-
-        }
-
-        //#endregion
-
-        //#region Hashed plain text
-
-        {
-
-            if (HashedPlainTextDiv.parentElement)
-            {
-                chargyLib.getArrayLikeElement(HashedPlainTextDiv.parentElement.children, 0, "Missing hashed payload header").innerHTML = this.chargy.GetLocalizedMessage("Hashed payload") + " (" + measurementValue.ocmfDocument.hashAlgorithm + ")";
-            }
-
-            HashedPlainTextDiv.innerHTML  = measurementValue.ocmfDocument.hashValue.match(/.{1,8}/g)?.join(" ")
-                                                ?? "0x00000000000000000000000000000000000";
-
-        }
-
-        //#endregion
-
-        //#region Public key
-
-        if (measurementValue.ocmfDocument.publicKey != null)
-        {
-
-            if (PublicKeyDiv.parentElement)
-            {
-
-                chargyLib.getArrayLikeElement(PublicKeyDiv.parentElement.children, 0, "Missing public key header").innerHTML = typeof measurementValue.ocmfDocument.publicKey === 'string'
-                                                                       ? this.chargy.GetLocalizedMessage("Public Key")
-                                                                       : this.chargy.GetLocalizedMessage("Public Key") + " (" + chargyInterfaces.OIDInfo(measurementValue.ocmfDocument.publicKey.algorithm) + ", " +
-                                                                                                                               (measurementValue.ocmfDocument.publicKey.encoding ?? "-") + ")";
-
-            }
-
-            PublicKeyDiv.innerHTML = typeof measurementValue.ocmfDocument.publicKey === 'string'
-                                          ? measurementValue.ocmfDocument.publicKey
-                                          : "der: "           + (measurementValue.ocmfDocument.publicKey.value.match(/.{1,8}/g)?.join(" ") ?? "-") + "<br /><br />" +
-                                            "x:&nbsp;&nbsp; " + (measurementValue.ocmfDocument.publicKey.x.    match(/.{1,8}/g)?.join(" ") ?? "-") + "<br />" +
-                                            "y:&nbsp;&nbsp; " + (measurementValue.ocmfDocument.publicKey.y.    match(/.{1,8}/g)?.join(" ") ?? "-");
-
-        }
-
-        //#endregion
-
-        //#region Public key signatures (optional)
-
-        const publicKeySignatureContainer = PublicKeyDiv.parentElement?.children[3];
-
-        if (publicKeySignatureContainer !== undefined)
-        {
-
-            publicKeySignatureContainer.innerHTML = "";
-
-            const result = measurementValue.result as IOCMFv1_0Result;
-
-            if (result.publicKeySignatures) {
-
-                for (const signature of result.publicKeySignatures)
+                try
                 {
-
-                    try
-                    {
-
-                        const signatureDiv = publicKeySignatureContainer.appendChild(document.createElement('div'));
-
-                        signatureDiv.innerHTML = await this.chargy.CheckMeterPublicKeySignature(
-                                                           measurementValue.measurement.chargingSession.chargingStation,
-                                                           measurementValue.measurement.chargingSession.EVSE,
-                                                           measurementValue.measurement.chargingSession.EVSE?.energyMeters?.at(0),
-                                                           measurementValue.measurement.chargingSession.EVSE?.energyMeters?.at(0)?.publicKeys?.at(0),
-                                                           signature
-                                                       );
-
-                    }
-                    catch
-                    {
-                        console.error("Error while checking public key signature!");
-                    }
-
+                    const signatureCheck = await this.chargy.CheckMeterPublicKeySignatureResult(
+                        measurementValue.measurement.chargingSession.chargingStation,
+                        measurementValue.measurement.chargingSession.EVSE,
+                        measurementValue.measurement.chargingSession.EVSE?.energyMeters?.at(0),
+                        measurementValue.measurement.chargingSession.EVSE?.energyMeters?.at(0)?.publicKeys?.at(0),
+                        signature
+                    );
+                    if (signatureCheck !== null)
+                        publicKeySignatures.push(signatureCheck);
                 }
-
+                catch
+                {
+                    console.error("Error while checking public key signature!");
+                }
             }
-
         }
 
-        //#endregion
-
-        //#region Signature expected
-
-        if (measurementValue.ocmfDocument.signature.SD)
+        let publicKeyModel: IMeasurementPublicKeyModel | undefined;
+        if (doc.publicKey != null)
         {
-
-            const signatureDisplay = getOCMFSignatureDisplay(
-                                         measurementValue.ocmfDocument.signature,
-                                         measurementValue.ocmfDocument.signatureBytes,
-                                         measurementValue.ocmfDocument.signatureRS
-                                     );
-
-            if (SignatureExpectedDiv.parentElement)
+            if (typeof doc.publicKey === 'string')
             {
-                chargyLib.getArrayLikeElement(SignatureExpectedDiv.parentElement.children, 0, "Missing expected signature header").innerHTML = this.chargy.GetLocalizedMessage("Expected signature") + " (" + signatureDisplay.format + ")";
+                publicKeyModel = {
+                    header: this.chargy.GetLocalizedMessage("Public Key"),
+                    kind:   "plain",
+                    value:  doc.publicKey,
+                    ...(publicKeySignatures.length > 0 ? { signatures: publicKeySignatures } : {})
+                };
             }
-
-            SignatureExpectedDiv.innerHTML = signatureDisplay.valueLabel + ": " + (signatureDisplay.value.match(/.{1,8}/g)?.join(" ") ?? "-") +
-                                             (signatureDisplay.r === undefined || signatureDisplay.s === undefined
-                                                  ? ""
-                                                  : "<br /><br />R:&nbsp;&nbsp; " + (signatureDisplay.r.match(/.{1,8}/g)?.join(" ") ?? "-") + "<br />" +
-                                                    "S:&nbsp;&nbsp; " + (signatureDisplay.s.match(/.{1,8}/g)?.join(" ") ?? "-"));
-
+            else
+            {
+                publicKeyModel = {
+                    header: this.chargy.GetLocalizedMessage("Public Key") + " (" +
+                            chargyInterfaces.OIDInfo(doc.publicKey.algorithm) + ", " +
+                            (doc.publicKey.encoding ?? "-") + ")",
+                    kind:  "derXY",
+                    value: doc.publicKey.value.match(/.{1,8}/g)?.join(" ") ?? "-",
+                    x:     doc.publicKey.x.    match(/.{1,8}/g)?.join(" ") ?? "-",
+                    y:     doc.publicKey.y.    match(/.{1,8}/g)?.join(" ") ?? "-",
+                    ...(publicKeySignatures.length > 0 ? { signatures: publicKeySignatures } : {})
+                };
+            }
+        }
+        else if (publicKeySignatures.length > 0)
+        {
+            publicKeyModel = {
+                kind:       "plain",
+                value:      "",
+                signatures: publicKeySignatures
+            };
         }
 
-        //#endregion
+        let expectedSignature: IMeasurementExpectedSignatureModel | undefined;
+        if (doc.signature.SD)
+        {
+            const signatureDisplay = getOCMFSignatureDisplay(
+                doc.signature,
+                doc.signatureBytes,
+                doc.signatureRS
+            );
+            const header = this.chargy.GetLocalizedMessage("Expected signature") + " (" + signatureDisplay.format + ")";
 
-        //#region Signature check
+            if (signatureDisplay.r === undefined || signatureDisplay.s === undefined)
+            {
+                expectedSignature = {
+                    header,
+                    kind:  "plain",
+                    value: signatureDisplay.valueLabel + ": " + (signatureDisplay.value.match(/.{1,8}/g)?.join(" ") ?? "-")
+                };
+            }
+            else
+            {
+                expectedSignature = {
+                    header,
+                    kind:       "derRS",
+                    valueLabel: signatureDisplay.valueLabel,
+                    value:      signatureDisplay.value.match(/.{1,8}/g)?.join(" ") ?? "-",
+                    r:          signatureDisplay.r.    match(/.{1,8}/g)?.join(" ") ?? "-",
+                    s:          signatureDisplay.s.    match(/.{1,8}/g)?.join(" ") ?? "-"
+                };
+            }
+        }
 
+        let signatureCheck: IMeasurementVerificationBadge | undefined;
         if (measurementValue.result)
         {
             switch (measurementValue.result.status)
             {
-
                 case chargyInterfaces.VerificationResult.PublicKeyNotFound:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Public key not found") + '</div>';
+                    signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Public key not found"));
                     break;
-
                 case chargyInterfaces.VerificationResult.InvalidPublicKey:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid public key") + '</div>';
+                    signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid public key"));
                     break;
-
-                case chargyInterfaces.VerificationResult.InvalidSignature:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid signature") + '</div>';
-                    break;
-
                 case chargyInterfaces.VerificationResult.ValidSignature:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-check-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Valid signature") + '</div>';
+                    signatureCheck = this.BuildVerificationBadge(true,  this.chargy.GetLocalizedMessage("Valid signature"));
                     break;
-
-
                 default:
-                    SignatureCheckDiv.innerHTML = '<i class="fas fa-times-circle"></i><div id="description">' + this.chargy.GetLocalizedMessage("Invalid signature") + '</div>';
+                    signatureCheck = this.BuildVerificationBadge(false, this.chargy.GetLocalizedMessage("Invalid signature"));
                     break;
-
             }
         }
 
-        //#endregion
-
-        return undefined;
+        return {
+            intro: this.BuildIntro(
+                "OCMFCrypt01",
+                doc.publicKey != null && typeof doc.publicKey !== 'string'
+                    ? "(" + chargyInterfaces.OIDInfo(doc.publicKey.algorithm) + ") "
+                    : ""
+            ),
+            plainText: {
+                kind:                   "ocmf",
+                header:                 this.chargy.GetLocalizedMessage("Plain text") + " (OCMF|<" + this.chargy.GetLocalizedMessage("payload") + ">|<" + this.chargy.GetLocalizedMessage("signature") + ">)",
+                raw:                    doc.raw ?? "",
+                payload:                doc.payload,
+                signature:              doc.signature,
+                payloadLabelResolver:   (path: string, key: string): string => this.PayloadDictionary(path, key),
+                signatureLabelResolver: (path: string, key: string): string => this.SignatureDictionary(path, key)
+            },
+            hashedPlainText: {
+                header: this.chargy.GetLocalizedMessage("Hashed payload") + " (" + doc.hashAlgorithm + ")",
+                value:  doc.hashValue.match(/.{1,8}/g)?.join(" ") ?? "0x00000000000000000000000000000000000"
+            },
+            ...(publicKeyModel    !== undefined ? { publicKey:         publicKeyModel    } : {}),
+            ...(expectedSignature !== undefined ? { expectedSignature: expectedSignature } : {}),
+            ...(signatureCheck    !== undefined ? { signatureCheck:    signatureCheck    } : {})
+        };
 
     }
 
@@ -2209,9 +2120,11 @@ export class OCMF {
 
             //#region Setup crypto
 
-            let curve:          CompatibleCurve     | null = null;
-            let publicKey:      CompatiblePublicKey | null = null;
-            let signatureSuite: SignatureSuite      | null = null;
+            let curve:                   CompatibleCurve     | null = null;
+            let expectedCurveOID:        string              | null = null;
+            let expectedCoordinateBytes: number              | null = null;
+            let publicKey:               CompatiblePublicKey | null = null;
+            let signatureSuite:          SignatureSuite      | null = null;
 
             try
             {
@@ -2220,39 +2133,37 @@ export class OCMF {
                 {
 
                     case "ECDSA-secp192k1-SHA256":
-                        break;
-
                     case "ECDSA-secp192r1-SHA256":
-                        break;
+                    case "ECDSA-brainpool256r1-SHA256":
+                    case "ECDSA-brainpool384r1-SHA256":
+                    case "ECDSA-brainpool384r1-SHA384":
+                        throw new Error(`Unsupported ECC curve '${OCMFJSONDocument.signature.SA}'!`);
 
                     case "ECDSA-secp256k1-SHA256":
-                        curve = createCompatibleCurve('secp256k1');
-                        break;
-
-                    case "ECDSA-brainpool256r1-SHA256":
+                        curve                   = createCompatibleCurve('secp256k1');
+                        expectedCurveOID        = "1.3.132.0.10";
+                        expectedCoordinateBytes = 32;
                         break;
 
                     // Note: Cryptographical wrong hash algorithm!
                     case "ECDSA-secp384r1-SHA256":
-                        curve = createCompatibleCurve('p384');
-                        break;
-
-                    // Note: Cryptographical wrong hash algorithm!
-                    case "ECDSA-brainpool384r1-SHA256":
+                        curve                   = createCompatibleCurve('p384');
+                        expectedCurveOID        = "1.3.132.0.34";
+                        expectedCoordinateBytes = 48;
                         break;
 
                     // Not an OCMF standard!
                     case "ECDSA-secp384r1-SHA384":
-                        curve = createCompatibleCurve('p384');
-                        break;
-
-                    // Not an OCMF standard!
-                    case "ECDSA-brainpool384r1-SHA384":
+                        curve                   = createCompatibleCurve('p384');
+                        expectedCurveOID        = "1.3.132.0.34";
+                        expectedCoordinateBytes = 48;
                         break;
 
                     // Not an OCMF standard!
                     case "ECDSA-secp521r1-SHA512":
-                        curve = createCompatibleCurve('p521');
+                        curve                   = createCompatibleCurve('p521');
+                        expectedCurveOID        = "1.3.132.0.35";
+                        expectedCoordinateBytes = 66;
                         break;
 
                     case "EdDSA-Ed25519":
@@ -2271,7 +2182,9 @@ export class OCMF {
                     // ECDSA-secp256r1-SHA256
                     case "ECDSA-secp256r1-SHA256":
                     case undefined:
-                        curve = createCompatibleCurve('p256');
+                        curve                   = createCompatibleCurve('p256');
+                        expectedCurveOID        = "1.2.840.10045.3.1.7";
+                        expectedCoordinateBytes = 32;
                         break;
 
                     default:
@@ -2349,20 +2262,6 @@ export class OCMF {
                 if (typeof OCMFJSONDocument.publicKey === 'string')
                 {
 
-                    //#region Define an ASN.1 structure for an ECC public key
-
-                    const ECPoint = this.chargy.asn1.define('ECPoint', function () {
-                        this.seq().obj(
-                            this.key('algorithm').seq().obj(
-                                this.key('id').objid(),
-                                this.key('curve').objid()
-                            ),
-                            this.key('pubKey').bitstr()
-                        );
-                    });
-
-                    //#endregion
-
                     //#region Try to determine the public key encoding format
 
                     if (PublicKeyEncoding != null &&
@@ -2376,7 +2275,7 @@ export class OCMF {
                                 break;
 
                             case "base32":
-                                publicKeyBytes = Buffer.from(this.chargy.base32Decode(OCMFJSONDocument.publicKey, 'RFC4648'));
+                                publicKeyBytes = Buffer.from(base32Decode(OCMFJSONDocument.publicKey, 'RFC4648'));
                                 break;
 
                             case 'base64':
@@ -2403,7 +2302,7 @@ export class OCMF {
                         else if (base32Regex.test(OCMFJSONDocument.publicKey))
                         {
                             PublicKeyEncoding  = 'base32';
-                            publicKeyBytes     = Buffer.from(this.chargy.base32Decode(OCMFJSONDocument.publicKey, 'RFC4648'));
+                            publicKeyBytes     = Buffer.from(base32Decode(OCMFJSONDocument.publicKey, 'RFC4648'));
                         }
 
                         else if (base64Regex.test(OCMFJSONDocument.publicKey))
@@ -2425,19 +2324,31 @@ export class OCMF {
 
                     //#region Parse the DER-encoded public key
 
-                    const decodedPublicKeyASN1: unknown = ECPoint.decode(publicKeyBytes, 'der');
-                    const publicKeyASN1                 = decodedPublicKeyASN1 as ASN1PublicKey;
+                    const publicKeySPKI = decodeDERSubjectPublicKeyInfo(publicKeyBytes);
+                    const algorithmOID  = publicKeySPKI.algorithmOID;
+                    const curveOID      = publicKeySPKI.parameterOID ?? "";
 
-                    // publicKeyASN1.algorithm.id:     e.g. "1.2.840.10045.2.1"   => ECDSA and ECDH Public Key, https://www.alvestrand.no/objectid/1.2.840.10045.2.1.html
-                    // publicKeyASN1.algorithm.curve:  e.g. "1.2.840.10045.3.1.7" => ECC (NIST) P-256 / secp256r1, https://www.alvestrand.no/objectid/1.2.840.10045.3.1.7.html
+                    if (algorithmOID !== "1.2.840.10045.2.1")
+                        throw new Error(`Unexpected SPKI algorithm OID '${algorithmOID}' (expected id-ecPublicKey 1.2.840.10045.2.1).`);
 
-                    // Assuming the public key is an uncompressed point
-                    // The first byte is 0x04 (indicating an uncompressed point), followed by the x and y coordinates
-                    const coordinates    = publicKeyASN1.pubKey.data.subarray(1); // Remove the first byte
+                    if (expectedCurveOID !== null && curveOID !== expectedCurveOID)
+                        throw new Error(`SPKI curve OID '${curveOID}' does not match signature algorithm curve OID '${expectedCurveOID}'.`);
+
+                    const rawPoint = publicKeySPKI.publicKey;
+                    if (rawPoint.length < 3 || rawPoint[0] !== 0x04)
+                        throw new Error("Expected an uncompressed EC public key point (leading 0x04 byte).");
+
+                    const coordinates = rawPoint.subarray(1); // Remove the leading 0x04 byte
+                    if (coordinates.length % 2 !== 0 ||
+                        (expectedCoordinateBytes !== null && coordinates.length !== expectedCoordinateBytes * 2))
+                    {
+                        throw new Error(`Invalid EC public key coordinate length (${String(coordinates.length)} bytes).`);
+                    }
+
                     const halfLength     = coordinates.length / 2;
                     const publicKeyXY    = {
-                                               x: coordinates.subarray(0, halfLength).toString('hex'),
-                                               y: coordinates.subarray(   halfLength).toString('hex')
+                                               x: Buffer.from(coordinates.subarray(0, halfLength)).toString('hex'),
+                                               y: Buffer.from(coordinates.subarray(   halfLength)).toString('hex')
                                            }
                                            // Will fail when the public key does not match the curve!
                     publicKey            = curve.keyFromPublic(publicKeyXY, 'hex');
@@ -2553,6 +2464,8 @@ export class OCMF {
         let   ocmfSignature: IOCMFSignature;
 
         let   depth                   =  0;
+        let   inString                =  false;
+        let   escaped                 =  false;
         let   ocmfStartIndex          = -1;
         let   startIndex              = -1;
         //let   endIndex                = -1;
@@ -2585,6 +2498,8 @@ export class OCMF {
                 {
                     if (combinedOCMF[i] === '|') {
                         ocmfStructure++;
+                        inString = false;
+                        escaped  = false;
                         continue;
                     }
                 }
@@ -2594,9 +2509,29 @@ export class OCMF {
                 if (ocmfStructure == 2 || ocmfStructure == 4)
                 {
 
+                    const currentChar = combinedOCMF[i];
+
+                    if (inString)
+                    {
+                        if (escaped)
+                            escaped = false;
+                        else if (currentChar === '\\')
+                            escaped = true;
+                        else if (currentChar === '"')
+                            inString = false;
+
+                        continue;
+                    }
+
+                    if (currentChar === '"')
+                    {
+                        inString = true;
+                        continue;
+                    }
+
                     //#region {
 
-                    if (combinedOCMF[i] === '{')
+                    if (currentChar === '{')
                     {
 
                         depth++;
@@ -2610,7 +2545,7 @@ export class OCMF {
 
                     //#endregion
 
-                    if (combinedOCMF[i] === '}')
+                    if (currentChar === '}')
                     {
 
                         depth--;
@@ -2775,14 +2710,6 @@ export class OCMF {
                                     try
                                     {
 
-                                        // Define an ASN.1 structure for an ECDSA signature
-                                        const ECDSASignature = this.chargy.asn1.define('ECDSASignature', function () {
-                                            this.seq().obj(
-                                                this.key('r').int(),
-                                                this.key('s').int()
-                                            );
-                                        });
-
                                         let bufferEncoding: BufferEncoding = 'hex';
 
                                         switch (ocmfJSONDocument.signature.SE?.toLowerCase() ?? "")
@@ -2812,14 +2739,13 @@ export class OCMF {
                                         else
                                         {
                                             // Parse the DER-encoded ECDSA signature
-                                            const decodedSignatureObj: unknown = ECDSASignature.decode(encodedSignature, 'der');
-                                            const signatureObj                 = decodedSignatureObj as ASN1Signature;
+                                            const signatureObj = decodeDERECDSASignature(encodedSignature);
 
                                             // Extract the r and s components of the signature
                                             ocmfJSONDocument.signatureRS =  {
                                                 value:  ocmfJSONDocument.signature.SD,
-                                                r:      signatureObj.r.toString(16),
-                                                s:      signatureObj.s.toString(16)
+                                                r:      signatureObj.rHex,
+                                                s:      signatureObj.sHex
                                             };
                                         }
 
