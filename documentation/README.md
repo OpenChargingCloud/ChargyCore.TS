@@ -64,8 +64,11 @@ and PDF/A-3 attachments — are summarized in the
   specification for clock snapshots, NTS source metadata, uncertainty, drift,
   quality policies, and significant time-source changes.
 
-## Architecture
+## Architecture & Audit
 
+- [AUDIT.md](AUDIT.md) — PTB (EU MID / WELMEC 7.2 / PTB-A 50.7) & EU CRA audit
+  guide, layer separation, traceability matrix, cryptographic inventory, SBOM
+  and reproducible-build verification.
 - [SoftwareArchitecture.md](SoftwareArchitecture.md) — overall library
   architecture (also available as `SoftwareArchitecture.svg` / `.pdf`).
 - Data flow overview: `DataFlow.svg` / `DataFlow.png` / `DataFlow.pdf`.

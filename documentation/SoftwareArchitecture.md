@@ -1,100 +1,79 @@
 # Chargy - Transparency Software for E-Mobility Applications
 
-Chargy is a transparency software for secure and transparent e-mobility charging processes, as defined by the German "Eichrecht". The software allows you to verify the cryptographic signatures of energy measurements within charge detail records and comes with a couple of useful extentions to simplify the entire process for endusers and operators.
+Chargy is a transparency software family for secure and transparent e-mobility charging processes, as defined by the German *Eichrecht* (MessEG / MessEV, EU MID 2014/32/EU, WELMEC 7.2, PTB-A 50.7). It allows end users to verify the cryptographic signatures of energy measurements within charge detail records and provides structured metadata extensions to simplify the entire verification workflow for drivers and operators.
+
+For the detailed PTB / EU MID & EU CRA audit guide, layer boundaries, traceability matrix, cryptographic inventory, SBOM and reproducible-build procedures, see [`AUDIT.md`](AUDIT.md).
 
 ## Introduction and Goals
 
-As a driver of electric vehicles you have to tacle a couple of well-known
-challenges: Where and when do I charge my vehicle and will I receive a
-correct invoice for this process? To solve these issues the German Eichrecht
-defines a legal foundation how to measure time and energy in a trustworthy
-way, how to sign and store these measurments via digital signatures and how
-to send these data to the endusers. You can think of this as a digital
-receipt of the charging time, amount of consumed energy and the resulting
-costs. Later in time an enduser can use a so called "transparency software"
-to verify the correctness of these receipts and to prove possible mistakes.
+As a driver of electric vehicles you have to tackle a couple of well-known challenges: Where and when did I charge my vehicle and will I receive a correct invoice for this process? To solve these issues, the German *Eichrecht* defines a legal foundation for how to measure time and energy in a trustworthy way, how to sign and store these measurements via digital signatures, and how to deliver this data to end users. You can think of it as a digital receipt of the charging time, amount of consumed energy, and resulting costs. Later in time an end user can use a *transparency software* to verify the correctness of these receipts and prove possible discrepancies.
 
-Although the high demands of correctness and transparency in e-mobility
-charging seem to be obvious, surprisingly no Open Source transparency
-software was available until now. By this the goal of transparency was
-actually not achieved, as even experienced endusers can not distinguish
-between a wrong receipt and bugs within a closed source transparency
-software. In the same way the legal situation of consumers had not been
-improved significantly.
+Although the high demands on correctness and transparency in e-mobility charging are obvious, historically no Open Source transparency software was available. Without inspectable source code, even experienced end users could not distinguish between a faulty receipt and bugs inside a closed-source verification tool.
 
-## Scope of the work
+## Scope of the Work
 
-It is the legal duty of a charging station vendor and operator to provide
-all the required tools to verify a receipt. Chargy is a such a tool and
-helps endusers to understand the origin and composition of all expenses
-independend of their desktop computer and smart phones. For special
-regulatory tasks even a special Chargy Linux-Live-DVD exists.
+It is the legal duty of charging station vendors and operators to provide all required tools to verify a charging receipt. Chargy is such a tool and helps end users understand the origin and composition of charging records across Web, Desktop (Windows, Linux, macOS), and Mobile (iOS, Android) platforms, as well as headless CLI / server verification.
+
+## Software Separation (WELMEC 7.2 / PTB-A 50.7)
+
+To keep the metrologically relevant verification code minimal, auditable, and strictly separated from presentation logic, the Chargy architecture is split into three layers:
+
+1. **`ChargyCore.TS` (`@open-charging-cloud/chargy-core`)** — 100% DOM- and HTML-free metrological parsing, signature verification (`@noble/curves`, `@noble/hashes`, `@noble/post-quantum`, strict ASN.1 DER), and immutable detail models (`IMeasurementDetailModel`).
+2. **`ChargyGUI.TS` (`@open-charging-cloud/chargy-gui`)** — Safe, XSS-free DOM rendering of measurement details and shared WWCP-POI trust & verification UI panels.
+3. **Platform Shells (`ChargyWebApp`, `ChargyDesktopApp`, `ChargyMobileApp`)** — Thin Browser, Electron, and Apache Cordova host applications.
 
 ## Stakeholders
 
-Roll | Description | Expectations                 
--- | -- | -- 
-EV Drivers | | A simple and vendor independent way to understand and verify their charging costs.
-Open Source Community | Initiative of GraphDefined, chargeIT mobility and Wiedergrün | Providing an open and standardized solution.
-PTB (Working Group 8.51 Metrology Software) | National Metrology Institute of the Federal Republic of Germany | Regulatory verification of the software according to [PTB-A 50.7, Abschnitt 3.1.1.3 Buchstabe B](https://oar.ptb.de/files/download/56d6a9e2ab9f3f76468b4619) and published [here](https://www.ptb.de/cms/ptb/fachabteilungen/abt2/fb-23/ag-234/info-center-234/via-234000.html).
-Charging Station Vendors | Responsible for regulatory issues | Data models and protocols for the verification of charging processes.
-Charging Station Operators | Responsible for technical and legal issues | Providing a common software for the verification of charging processes to e-mobility providers. Might act on behalf of multiple charging station owners.
-E-Mobility Providers | The legal person selling energy to ev drivers | Providing a common software for the verification of charging processes to their customers. Might want to include the software into their own software stack.
+| Role | Description | Expectations |
+|------|-------------|--------------|
+| EV Drivers | End users charging electric vehicles | A simple and vendor-independent way to understand and verify their charging measurements and costs. |
+| Open Source Community | Initiative of GraphDefined, chargeIT mobility and Wiedergrün | Providing an open, auditable, and standardized solution. |
+| PTB (Working Group 8.51 Metrology Software) | National Metrology Institute of the Federal Republic of Germany | Regulatory verification of the software according to [PTB-A 50.7, Abschnitt 3.1.1.3 Buchstabe B](https://oar.ptb.de/files/download/56d6a9e2ab9f3f76468b4619) and published [here](https://www.ptb.de/cms/ptb/fachabteilungen/abt2/fb-23/ag-234/info-center-234/via-234000.html). |
+| Charging Station Vendors | Responsible for regulatory compliance | Data models and protocols for the verification of charging processes. |
+| Charging Station Operators (CPOs) | Responsible for technical and legal operation | Providing a common verification software to e-mobility providers across multiple station vendors. |
+| E-Mobility Providers (EMPs) | Legal entity selling energy to EV drivers | Providing trustworthy verification software to customers and integrating verification into billing pipelines. |
 
 ## Constraints
 
-Chargy exists within a highly regulated environment. The following constraints exists.
+Chargy operates within a highly regulated environment. The following constraints apply:
 
 ### Technical Constraints
 
-Constraint | Description, Background                  
--- | -- 
-Support of Linux-, Mac OS X and Windows-Desktop-Operating Systems | The software must run on Windows 10+ and Mac OS X. Aditionally it must run on Linux, in order to provide Live-DVD or USB-Stick. 
-Support on iOS- and Android Smart Phone-Operating Systems | The software muss run on current iOS and Android smart phones.
-Limited cryptography | Most charging station vendors only support a single elliptic curve cryptography algorithm, e.g. secp192r1 and export only public keys instead of digital certificates of charging stations.
+| Constraint | Description, Background |
+|------------|-------------------------|
+| Cross-Platform Runtimes | `ChargyCore.TS` must run identically in Node.js (`>= 22.18`, CLI/server/Electron main) and modern browsers (WebApp, Electron renderer, Cordova WebView) without DOM dependencies in the verification kernel. |
+| Heterogeneous & Legacy Cryptography | Legacy certified charging stations use curves such as `secp192r1` or `secp224k1` and often export raw public keys instead of X.509 certificate chains, while modern formats use `secp256r1`, `secp256k1`, `secp384r1`, `secp521r1`, `Ed25519`, `Ed448`, and post-quantum `ML-DSA-44/65/87`. |
+| Deterministic & Offline Verifiability | All verification works completely offline by default (`resolveURLs = false`) and builds reproducibly with SHA-256/SHA-512 manifests and CycloneDX/SPDX SBOMs. |
 
 ### Regulatory Constraints
 
-Constraint | Description, Background                  
--- | -- 
-Frozen Versions | The cryptographic hash value of a specific version of the software is part of a legal document. Automatic updates without user interaction is not possible.
-Smart Meter Regulations | Some charging station vendors implement their requirements via smart meters. Therefore additional regulatory requirements occur.
-Accessibility | Charging station owners might be public sector bodies which have to support [EU directive 2016/2102](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32016L2102) on the accessibility of websites and mobile applications.
+| Constraint | Description, Background |
+|------------|-------------------------|
+| Frozen Versions | The cryptographic hash value (SHA-512) of a specific software version is part of the legal documentation. Silent automatic updates without user/audit control are not permitted. |
+| Smart Meter Regulations | Some charging station vendors implement measurement via smart meters, introducing additional regulatory requirements. |
+| Accessibility | Public-sector charging station operators must comply with [EU Directive 2016/2102](https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32016L2102) on web and mobile accessibility. |
 
 ## Approach
 
-By using the well-known frameworks [Apache Cordova](https://cordova.apache.org/)
-and [Electron](https://electronjs.org) we created a platform independent and
-Open Source transparency software. This software can process the (still) very
-different data formats of different charging station providers and verify their
-correctness by using cryptographic algorithms. Besides this, Chargy is the first
-transparency software in the market which does not only implement the minimal
-requirements of the German regulators like the Physikalisch-Technische
-Bundesanstalt (PTB), but tries to put the enduser into the center of any
-development. This means Chargy does not only show additional information
-about charging stations, their geo coordinates, addresses, tariffs and
-includes an issue tracker. This all is done to give the ev driver the best
-experience, to help him evaluate the correctness of the charging process
-and to support him when something seems to be wrong.
+`ChargyCore.TS` provides a lean, DOM-free verification kernel that parses and verifies the diverse vendor formats of German *Eichrecht* charging stations and produces uniform `IChargeTransparencyRecord` and `IMeasurementDetailModel` outputs. Shared UI presentation lives in `ChargyGUI.TS`, while platform-specific packaging is handled by `ChargyWebApp` (Browser), `ChargyDesktopApp` (Electron), and `ChargyMobileApp` (Apache Cordova).
 
 ## Architecture
 
-The following architecture describes the entities, actors and data flows.
+The following architecture describes the entities, actors, and data flows:
 
 ![](DataFlow.svg)
 
-Entity | Description                  
--- | -- 
-Charging Station Operator | The operator of charging stations selling energy to EV drivers.
-EV Driver | An enduser who wants to charge its electric vehicle at a charging station and understand the resulting costs.
-Charging Station | A device to charge an electric vehicle. Will record and digitaly sign the energy consumption measurements.
-Charge Transparency Record | A data record about the charging process including at least charging time, consumed energy and a digital signature. May include additional signed or unsigned metadata to support the ev driver.
-Public Key(s)/Certificates | The charging station operator publishes its charging stations within a public register.
-Public Charging Station Register | The charging station register acts as trusted source of charging station metadata, esp. public keys for the verification of charge transparency records.
-
+| Entity | Description |
+|--------|-------------|
+| Charging Station Operator | The operator of charging stations providing charging infrastructure. |
+| EV Driver | An end user who charges an electric vehicle and wants to verify the resulting measurement and billing record. |
+| Charging Station | A device that records and digitally signs energy consumption measurements. |
+| Charge Transparency Record | A data record about the charging process including at least charging time, consumed energy, and digital signatures, optionally enriched with signed or unsigned metadata. |
+| Public Key(s) / Trust Anchors | Public keys and signed trust anchor documents identifying authentic charging stations and meters. |
+| Public Charging Station Register | Trusted metadata / WWCP-POI registry publishing signed charging station and meter key proofs (verified outside the core in `ChargyGUI.TS` / `@open-charging-cloud/wwcp-poi`). |
 
 ## Processing Steps
 
-The following describes the data processing and verification steps within the transparency software.
+The following diagram illustrates the data processing and verification pipeline within the transparency software:
 
 ![](SoftwareArchitecture.svg)

@@ -7,4 +7,5 @@ artifacts/
 *.tsbuildinfo
 npm-debug.log*
 docs/*
+debug.log
 .DS_Store

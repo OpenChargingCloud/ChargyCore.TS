@@ -219,19 +219,19 @@ The repository contains a complete PTB container built from the existing,
 cryptographically valid `OCMF-Testdata-01` fixture:
 
 ```text
-tests/fixtures/PTB/ptb-ocmf-testdata-01.json
+tests/fixtures/PTBContainer/ptb-ocmf-testdata-01.json
 ```
 
 The older simplified PTB examples and a variant with one modified OCMF payload
 are also retained as legacy test data:
 
 ```text
-tests/fixtures/PTB/ptb-simple.json
-tests/fixtures/PTB/ptb-simple-signature_invalid.json
+tests/fixtures/PTBContainer/ptb-simple.json
+tests/fixtures/PTBContainer/ptb-simple-signature_invalid.json
 ```
 
 The integration and validation tests are in:
 
 ```text
-tests/PTB.tests.ts
+tests/PTBContainer.tests.ts
 ```

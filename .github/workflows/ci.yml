@@ -125,3 +125,56 @@ jobs:
         with:
           name: test-results-${{ matrix.leg }}
           path: artifacts/*.xml
+
+  supply-chain-audit:
+    # Verifies deterministic two-pass builds, SHA-256/SHA-512 artifact
+    # checksums, and CycloneDX 1.6 + SPDX 2.3 SBOM generation for PTB
+    # (WELMEC 7.2 / PTB-A 50.7) and EU CRA (Regulation (EU) 2024/2847) audits.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18'
+          cache: npm
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Verify reproducible two-pass build and generate checksums
+        run: npm run verify:reproducible
+
+      - name: Independently verify SHA-256 and SHA-512 checksum manifests
+        run: |
+          sha256sum -c artifacts/SHA256SUMS.txt
+          sha512sum -c artifacts/SHA512SUMS.txt
+
+      - name: Generate CycloneDX 1.6 and SPDX 2.3 SBOMs
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run sbom
+
+      - name: Verify SBOM determinism across repeated generation
+        run: |
+          cp artifacts/sbom.cdx.json artifacts/sbom.cdx.pass1.json
+          cp artifacts/sbom.spdx.json artifacts/sbom.spdx.pass1.json
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run sbom
+          cmp -s artifacts/sbom.cdx.pass1.json artifacts/sbom.cdx.json
+          cmp -s artifacts/sbom.spdx.pass1.json artifacts/sbom.spdx.json
+          rm -f artifacts/sbom.cdx.pass1.json artifacts/sbom.spdx.pass1.json
+
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Upload SBOMs and checksum manifests
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: audit-supply-chain-artifacts
+          path: |
+            artifacts/sbom.cdx.json
+            artifacts/sbom.spdx.json
+            artifacts/SHA256SUMS.txt
+            artifacts/SHA512SUMS.txt
+            artifacts/build-manifest.json
