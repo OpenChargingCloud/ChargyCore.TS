@@ -410,7 +410,7 @@ export class ChargeIT {
                                      measurement["measuredValue"]["timestampLocal"]["localOffset"] +
                                      measurement["measuredValue"]["timestampLocal"]["seasonOffset"]
                                  ),
-                "value":         new Decimal(parseInt(measurement["measuredValue"]["value"])),
+                "value":         new Decimal(measurement["measuredValue"]["value"]),
                 "infoStatus":    measurement["additionalInfo"]["status"],
                 "secondsIndex":  measurement["additionalInfo"]["indexes"]["timer"],
                 "paginationId":  measurement["measurementId"],

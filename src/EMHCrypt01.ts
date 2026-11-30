@@ -65,9 +65,8 @@ export class EMHCrypt01 extends ACrypt {
 
     readonly curve: CompatibleCurve;
 
-    constructor(chargy:  Chargy) {
-        super("ECC secp192r1",
-              chargy);
+    constructor(chargy: Chargy, getMeter?: chargyInterfaces.GetMeterFunc) {
+        super("ECC secp192r1", chargy, getMeter);
 
         this.curve = this.curve192r1;
     }
@@ -186,7 +185,7 @@ export class EMHCrypt01 extends ACrypt {
                 cryptoResult.sha256value = (await chargyLib.sha256(cryptoBuffer)).substring(0, 48);
 
 
-                const meter = this.chargy.GetMeter(measurementValue.measurement.energyMeterId);
+                const meter = this.getMeter(measurementValue.measurement.energyMeterId);
                 if (meter != null)
                 {
 

@@ -270,9 +270,8 @@ export class Mennekes {
 
 export class MennekesCrypt01 extends ACrypt {
 
-    constructor(chargy:  Chargy) {
-        super("Mennekes EDL40",
-              chargy);
+    constructor(chargy: Chargy, getMeter?: chargyInterfaces.GetMeterFunc) {
+        super("Mennekes EDL40", chargy, getMeter);
     }
 
     async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession): Promise<chargyInterfaces.ISessionCryptoResult>
@@ -376,7 +375,7 @@ export class MennekesCrypt01 extends ACrypt {
         try
         {
 
-            const meter = this.chargy.GetMeter(measurement.energyMeterId);
+            const meter = this.getMeter(measurement.energyMeterId);
             if (meter == null)
                 return setResult(chargyInterfaces.VerificationResult.EnergyMeterNotFound);
 

@@ -11,7 +11,7 @@ Dieses Dokument ist der zentrale Audit-Leitfaden für die Bibliothek **`@open-ch
 | Merkmal | Wert |
 |---|---|
 | Paketname | `@open-charging-cloud/chargy-core` |
-| Aktuelle Version | `0.19.0` (siehe [`package.json`](../package.json)) |
+| Aktuelle Version | `0.19.1` (siehe [`package.json`](../package.json)) |
 | Lizenz | `AGPL-3.0-only` ([`LICENSE`](../LICENSE)) |
 | Ziel-Laufzeiten | Node.js `>= 22.18` (`dist/node/index.js`) & Browser-ESM (`dist/browser/index.js`), 100 % DOM- und HTML-frei |
 | Sprache / Build | TypeScript 6 (`strict: true`, `noImplicitAny`, `strictNullChecks`), `tsup` + `tsc`, ESLint `strictTypeChecked` (`--max-warnings=0`) |

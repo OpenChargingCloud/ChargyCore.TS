@@ -10,8 +10,6 @@
     "noEmit":                               true,
     "noEmitOnError":                        true,
     "sourceMap":                            true,
-    "emitDecoratorMetadata":                true,
-    "experimentalDecorators":               true,
     "removeComments":                       false,
     //"suppressImplicitAnyIndexErrors":       true,
     "preserveConstEnums":                   true,

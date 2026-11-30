@@ -23,7 +23,7 @@ import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparenc
 import type * as publicKeyInfo             from './interfaces/IPublicKeyInfo'
 import * as chargyLib                      from './interfaces/chargyLib'
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
-import Decimal                             from 'decimal.js';
+import { Decimal }                             from 'decimal.js';
 
 
 export const PCDF_PREFIX = "128.8.0";

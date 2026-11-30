@@ -11,7 +11,13 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.19.0 is prepared for release.** It introduces the strict DOM-free WELMEC 7.2 /
+**0.19.1 is prepared for release.** This patch release keeps concurrent imports on
+one Chargy instance apart, reads Alfen's signed scale byte and 64-bit meter readings
+correctly, preserves embedded keys, contracts and tariffs in batch imports and CTR
+merges, and ships bundled NodeNext-compatible type declarations. See the
+[changelog](CHANGELOG.md#0191---2026-11-30) for details.
+
+0.19.0 introduced the strict DOM-free WELMEC 7.2 /
 PTB-A 50.7 core separation (`BuildMeasurementDetails()` / `ChargyGUI.TS`), removes
 `elliptic`, `asn1.js` and `moment`, adds a strict ASN.1 DER decoder (`src/ASN1.ts`),
 archive resource limits, PTB/EU CRA audit documentation (`documentation/AUDIT.md`),
@@ -191,7 +197,7 @@ npm run verify
   - `npm run test:node`: runs the Chargy fixture tests in Vitest's Node environment and uses the Node PDF.js adapter.
   - `npm run build`: creates both package builds.
   - `npm run test:bundle`: checks the generated bundles so the browser build only references the browser PDF.js path and the Node build only references the legacy PDF.js path.
-  - `npm run test:browser`: imports `dist/browser/index.js` in headless Chromium via Vitest Browser Mode and verifies the public browser entry can be loaded and instantiated.
+  - `npm run test:browser`: packs the current build, compiles and runs a strict NodeNext consumer, and verifies both signed readings from a SAFE XML fixture in Chromium using the packed browser entry.
 - `npm run build`: recreates the final publishable `dist/` output.
 
 For dependency, build, export, PDF.js, or browser-facing changes, run the individual steps while iterating and finish with `npm run verify`. The browser test requires Playwright's Chromium browser; if it is missing locally, run:
@@ -202,7 +208,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.19.0 is prepared for npm release. The commands below record the release
+Version 0.19.1 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -224,10 +230,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.19.0 -m "v0.19.0"
-git push origin master v0.19.0
-git push git1 master v0.19.0
-git push git2 master v0.19.0
+git tag -s v0.19.1 -m "v0.19.1"
+git push origin master v0.19.1
+git push git1 master v0.19.1
+git push git2 master v0.19.1
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -235,10 +241,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.19.0.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.19.1.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.19.0` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.19.1` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. WWCP POI 0.2.0 is also published.
 Applications using POI must update that separate package as well; Core intentionally

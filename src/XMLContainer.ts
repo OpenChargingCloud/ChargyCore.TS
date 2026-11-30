@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { Buffer } from 'buffer';
 import type { Chargy }                     from './chargy'
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { Decimal }                          from 'decimal.js';
 import { Buffer }                           from 'buffer';
 import { fileTypeFromBuffer }               from 'file-type';
 import { Alfen, AlfenCrypt01 }              from './Alfen'
@@ -79,6 +80,16 @@ export interface IMeterPublicKeySignatureCheckResult {
     readonly signer: string;
 }
 
+class RecordIndex {
+    readonly chargingPools    = new Array<chargyInterfaces.IChargingPool>();
+    readonly chargingStations = new Array<chargyInterfaces.IChargingStation>();
+    readonly EVSEs            = new Array<chargyInterfaces.IEVSE>();
+    readonly meters           = new Array<chargyInterfaces.IEnergyMeter>();
+
+    readonly getMeter: chargyInterfaces.GetMeterFunc = id =>
+        this.meters.find(meter => meter["@id"] === id) ?? null;
+}
+
 export class Chargy {
 
     //#region Data
@@ -89,12 +100,7 @@ export class Chargy {
     public  readonly resolveURLs:      boolean;
     public  readonly urlResolver:      simpleURL.URLResolver | undefined;
 
-    private chargingStationOperators  = new Array<chargyInterfaces.IChargingStationOperator>();
-    private chargingPools             = new Array<chargyInterfaces.IChargingPool>();
-    private chargingStations          = new Array<chargyInterfaces.IChargingStation>();
-    private EVSEs                     = new Array<chargyInterfaces.IEVSE>();
-    private meters                    = new Array<chargyInterfaces.IEnergyMeter>();
-    private chargingSessions          = new Array<chargeTransparencyRecord.IChargingSession>();
+    private index = new RecordIndex();
 
     public  currentCTR                = {} as chargeTransparencyRecord.IChargeTransparencyRecord;
     public  internalCTR               = {} as chargeTransparencyRecord.IChargeTransparencyRecord;
@@ -742,7 +748,7 @@ export class Chargy {
 
     public GetChargingPool: chargyInterfaces.GetChargingPoolFunc = (Id: string) => {
 
-        for (const chargingPool of this.chargingPools)
+        for (const chargingPool of this.index.chargingPools)
         {
             if (chargingPool["@id"] === Id)
                 return chargingPool;
@@ -754,7 +760,7 @@ export class Chargy {
 
     public GetChargingStation: chargyInterfaces.GetChargingStationFunc = (Id: string) => {
 
-        for (const chargingStation of this.chargingStations)
+        for (const chargingStation of this.index.chargingStations)
         {
             if (chargingStation["@id"] === Id)
                 return chargingStation;
@@ -766,7 +772,7 @@ export class Chargy {
 
     public GetEVSE: chargyInterfaces.GetEVSEFunc = (Id: string) => {
 
-        for (const evse of this.EVSEs)
+        for (const evse of this.index.EVSEs)
         {
             if (evse["@id"] === Id)
                 return evse;
@@ -776,17 +782,8 @@ export class Chargy {
 
     }
 
-    public GetMeter: chargyInterfaces.GetMeterFunc = (Id: string) => {
-
-        for (const meter of this.meters)
-        {
-            if (meter["@id"] === Id)
-                return meter;
-        }
-
-        return null;
-
-    }
+    private readonly getIndexedMeter: chargyInterfaces.GetMeterFunc = id => this.index.getMeter(id);
+    public GetMeter: chargyInterfaces.GetMeterFunc = this.getIndexedMeter;
 
     //#endregion
 
@@ -2026,71 +2023,7 @@ export class Chargy {
                 if (chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFileResult))
                 {
 
-                    if (mergedCTR["@id"] === "")
-                        mergedCTR["@id"] = processedFileResult["@id"];
-
-                    if (mergedCTR["@context"] === "")
-                        mergedCTR["@context"] = processedFileResult["@context"];
-
-                    if (processedFileResult.begin != null &&
-                        processedFileResult.begin.length > 0 &&
-                        (mergedCTR.begin == null || mergedCTR.begin.length === 0 || mergedCTR.begin > processedFileResult.begin))
-                        mergedCTR.begin = processedFileResult.begin;
-
-                    if (processedFileResult.end != null &&
-                        processedFileResult.end.length > 0 &&
-                        (mergedCTR.end == null || mergedCTR.end.length === 0 || mergedCTR.end < processedFileResult.end))
-                        mergedCTR.end = processedFileResult.end;
-
-                    mergedCTR.description ??= processedFileResult.description;
-
-                    //ToDo: Is this a really good idea? Or should we fail, whenever this information is different?
-                    mergedCTR.contracts ??= processedFileResult.contracts;
-
-
-                    if (!mergedCTR.chargingStationOperators)
-                        mergedCTR.chargingStationOperators = processedFileResult.chargingStationOperators;
-                    else if (processedFileResult.chargingStationOperators)
-                        for (const chargingStationOperator of processedFileResult.chargingStationOperators)
-                            mergedCTR.chargingStationOperators.push(chargingStationOperator);
-
-                    if (!mergedCTR.chargingPools)
-                        mergedCTR.chargingPools = processedFileResult.chargingPools;
-                    else if (processedFileResult.chargingPools)
-                        for (const chargingPool of processedFileResult.chargingPools)
-                            mergedCTR.chargingPools.push(chargingPool);
-
-                    if (!mergedCTR.chargingStations)
-                        mergedCTR.chargingStations = processedFileResult.chargingStations;
-                    else if (processedFileResult.chargingStations)
-                        for (const chargingStation of processedFileResult.chargingStations)
-                            mergedCTR.chargingStations.push(chargingStation);
-
-                    // publicKeys
-
-                    if (!mergedCTR.chargingSessions)
-                        mergedCTR.chargingSessions = processedFileResult.chargingSessions;
-                    else if (processedFileResult.chargingSessions)
-                        for (const chargingSession of processedFileResult.chargingSessions)
-                            mergedCTR.chargingSessions.push(chargingSession);
-
-                    if (!mergedCTR.eMobilityProviders)
-                        mergedCTR.eMobilityProviders = processedFileResult.eMobilityProviders;
-                    else if (processedFileResult.eMobilityProviders)
-                        for (const eMobilityProvider of processedFileResult.eMobilityProviders)
-                            mergedCTR.eMobilityProviders.push(eMobilityProvider);
-
-                    if (!mergedCTR.gridOperators)
-                        mergedCTR.gridOperators = processedFileResult.gridOperators;
-                    else if (processedFileResult.gridOperators)
-                        for (const gridOperator of processedFileResult.gridOperators)
-                            mergedCTR.gridOperators.push(gridOperator);
-
-                    if (!mergedCTR.mediationServices)
-                        mergedCTR.mediationServices = processedFileResult.mediationServices;
-                    else if (processedFileResult.mediationServices)
-                        for (const mediationService of processedFileResult.mediationServices)
-                            mergedCTR.mediationServices.push(mediationService);
+                    this.mergeRecordInto(mergedCTR, processedFileResult);
 
                 }
 
@@ -2520,42 +2453,26 @@ export class Chargy {
 
         //#endregion
 
-        //#region Data
-
-        this.chargingStationOperators  = [];
-        this.chargingPools             = [];
-        this.chargingStations          = [];
-        this.EVSEs                     = [];
-        this.meters                    = [];
-        this.chargingSessions          = [];
-
-        //#endregion
-
-        //ToDo: Verify @context
-
         try
         {
 
-            // We operate on an agumented copy of the data!
-            this.internalCTR  = chargeTransparencyRecord.CloneCTR(CTR);
-            this.currentCTR   = CTR;
+            const record = chargeTransparencyRecord.CloneCTR(CTR);
+            const index  = new RecordIndex();
 
             //#region Process operators (pools, stations, evses, tariffs, ...)
 
-            if (this.internalCTR.chargingStationOperators)
+            if (record.chargingStationOperators)
             {
 
-                for (const chargingStationOperator of this.internalCTR.chargingStationOperators)
+                for (const chargingStationOperator of record.chargingStationOperators)
                 {
-
-                    this.chargingStationOperators.push(chargingStationOperator);
 
                     if (chargingStationOperator.chargingPools) {
 
                         for (const chargingPool of chargingStationOperator.chargingPools)
                         {
 
-                            this.chargingPools.push(chargingPool);
+                            index.chargingPools.push(chargingPool);
 
                             if (chargingPool.chargingStations)
                             {
@@ -2563,7 +2480,7 @@ export class Chargy {
                                 for (const chargingStation of chargingPool.chargingStations)
                                 {
 
-                                    this.chargingStations.push(chargingStation);
+                                    index.chargingStations.push(chargingStation);
 
                                     for (const EVSE of chargingStation.EVSEs ?? [])
                                     {
@@ -2571,7 +2488,7 @@ export class Chargy {
                                         EVSE.chargingStation    = chargingStation;
                                         EVSE.chargingStationId  = chargingStation["@id"];
 
-                                        this.EVSEs.push(EVSE);
+                                        index.EVSEs.push(EVSE);
 
                                         for (const meter of EVSE.energyMeters ?? [])
                                         {
@@ -2582,7 +2499,7 @@ export class Chargy {
                                             meter.chargingStation    = chargingStation;
                                             meter.chargingStationId  = chargingStation["@id"];
 
-                                            this.meters.push(meter);
+                                            index.meters.push(meter);
 
                                         }
 
@@ -2602,7 +2519,7 @@ export class Chargy {
                         for (const chargingStation of chargingStationOperator.chargingStations)
                         {
 
-                            this.chargingStations.push(chargingStation);
+                            index.chargingStations.push(chargingStation);
 
                             for (const EVSE of chargingStation.EVSEs ?? [])
                             {
@@ -2610,7 +2527,7 @@ export class Chargy {
                                 EVSE.chargingStation    = chargingStation;
                                 EVSE.chargingStationId  = chargingStation["@id"];
 
-                                this.EVSEs.push(EVSE);
+                                index.EVSEs.push(EVSE);
 
                                 for (const meter of EVSE.energyMeters ?? [])
                                 {
@@ -2621,7 +2538,7 @@ export class Chargy {
                                     meter.chargingStation    = chargingStation;
                                     meter.chargingStationId  = chargingStation["@id"];
 
-                                    this.meters.push(meter);
+                                    index.meters.push(meter);
 
                                 }
 
@@ -2639,7 +2556,7 @@ export class Chargy {
                             // EVSE.chargingStation    = chargingStation;
                             // EVSE.chargingStationId  = chargingStation["@id"];
 
-                            this.EVSEs.push(EVSE);
+                            index.EVSEs.push(EVSE);
 
                             for (const meter of EVSE.energyMeters ?? [])
                             {
@@ -2650,7 +2567,7 @@ export class Chargy {
                                 // meter.chargingStation    = chargingStation;
                                 // meter.chargingStationId  = chargingStation["@id"];
 
-                                this.meters.push(meter);
+                                index.meters.push(meter);
 
                             }
 
@@ -2666,12 +2583,12 @@ export class Chargy {
 
             //#region Process pools     (       stations, evses, tariffs, ...)
 
-            if (this.internalCTR.chargingPools) {
+            if (record.chargingPools) {
 
-                for (const chargingPool of this.internalCTR.chargingPools)
+                for (const chargingPool of record.chargingPools)
                 {
 
-                    this.chargingPools.push(chargingPool);
+                    index.chargingPools.push(chargingPool);
 
                     if (chargingPool.chargingStations)
                     {
@@ -2679,7 +2596,7 @@ export class Chargy {
                         for (const chargingStation of chargingPool.chargingStations)
                         {
 
-                            this.chargingStations.push(chargingStation);
+                            index.chargingStations.push(chargingStation);
 
                             for (const EVSE of chargingStation.EVSEs ?? [])
                             {
@@ -2687,7 +2604,7 @@ export class Chargy {
                                 EVSE.chargingStation    = chargingStation;
                                 EVSE.chargingStationId  = chargingStation["@id"];
 
-                                this.EVSEs.push(EVSE);
+                                index.EVSEs.push(EVSE);
 
                                 for (const meter of EVSE.energyMeters ?? [])
                                 {
@@ -2698,7 +2615,7 @@ export class Chargy {
                                     meter.chargingStation    = chargingStation;
                                     meter.chargingStationId  = chargingStation["@id"];
 
-                                    this.meters.push(meter);
+                                    index.meters.push(meter);
 
                                 }
 
@@ -2716,12 +2633,12 @@ export class Chargy {
 
             //#region Process stations  (                 evses, tariffs, ...)
 
-            if (this.internalCTR.chargingStations) {
+            if (record.chargingStations) {
 
-                for (const chargingStation of this.internalCTR.chargingStations)
+                for (const chargingStation of record.chargingStations)
                 {
 
-                    this.chargingStations.push(chargingStation);
+                    index.chargingStations.push(chargingStation);
 
                     for (const EVSE of chargingStation.EVSEs ?? [])
                     {
@@ -2729,7 +2646,7 @@ export class Chargy {
                         EVSE.chargingStation    = chargingStation;
                         EVSE.chargingStationId  = chargingStation["@id"];
 
-                        this.EVSEs.push(EVSE);
+                        index.EVSEs.push(EVSE);
 
                         for (const meter of EVSE.energyMeters ?? [])
                         {
@@ -2740,7 +2657,7 @@ export class Chargy {
                             meter.chargingStation    = chargingStation;
                             meter.chargingStationId  = chargingStation["@id"];
 
-                            this.meters.push(meter);
+                            index.meters.push(meter);
 
                         }
 
@@ -2754,7 +2671,7 @@ export class Chargy {
                             meter.chargingStation    = chargingStation;
                             meter.chargingStationId  = chargingStation["@id"];
 
-                            this.meters.push(meter);
+                            index.meters.push(meter);
 
                         }
 
@@ -2766,17 +2683,21 @@ export class Chargy {
 
             //#endregion
 
-            if (this.internalCTR.chargingSessions)
+            const getMeter = this.GetMeter === this.getIndexedMeter ? index.getMeter : this.GetMeter;
+            if (record.chargingSessions)
             {
-                for (const chargingSession of this.internalCTR.chargingSessions)
+                for (const chargingSession of record.chargingSessions)
                 {
-                    chargingSession.ctr                = this.internalCTR;
-                    chargingSession.verificationResult = await this.processChargingSession(chargingSession);
-                    this.chargingSessions.push(chargingSession);
+                    chargingSession.ctr                = record;
+                    chargingSession.verificationResult = await this.processChargingSession(chargingSession, getMeter);
                 }
             }
 
-            return this.internalCTR;
+            // Publish the completed record and its lookups together.
+            this.currentCTR  = CTR;
+            this.internalCTR = record;
+            this.index       = index;
+            return record;
 
         }
         catch (exception)
@@ -2815,16 +2736,13 @@ export class Chargy {
                 continue;
             }
 
-            const firstValueKWh = this.measurementValueInKWh(measurement, firstValue);
-            const lastValueKWh  = this.measurementValueInKWh(measurement, lastValue);
+            // EDL40 and PCDF already converted the signed reading to its unit.
+            const normalized = chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json" ||
+                               chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/PCDF+json";
+            const delta = lastValue.value.minus(firstValue.value);
+            const energyKWh = this.energyInKWh(delta, measurement.unit, normalized ? 0 : measurement.scale, measurement.unitEncoded);
 
-            if (firstValueKWh == null ||
-                lastValueKWh  == null)
-            {
-                continue;
-            }
-
-            if (this.isInplausibleChargingSessionTotalEnergy(lastValueKWh - firstValueKWh))
+            if (energyKWh !== undefined && this.isInplausibleChargingSessionTotalEnergy(energyKWh))
                 return true;
 
         }
@@ -2833,7 +2751,7 @@ export class Chargy {
 
     }
 
-    private isInplausibleChargingSessionTotalEnergy(totalEnergyKWh: number): boolean
+    private isInplausibleChargingSessionTotalEnergy(totalEnergyKWh: Decimal): boolean
     {
 
         const totalEnergyRule = this.validationRules.chargingSession?.totalEnergy?.rule;
@@ -2842,29 +2760,35 @@ export class Chargy {
             return false;
 
         const [ operator, thresholdValue, thresholdUnit ] = totalEnergyRule;
-        const thresholdKWh = this.energyValueInKWh(thresholdValue, thresholdUnit);
+        let thresholdKWh: Decimal | undefined;
+        try {
+            thresholdKWh = this.energyInKWh(new Decimal(thresholdValue), thresholdUnit);
+        }
+        catch {
+            return false;
+        }
 
-        if (thresholdKWh == null)
+        if (thresholdKWh === undefined)
             return false;
 
         switch (operator)
         {
 
             case ">":
-                return totalEnergyKWh > thresholdKWh;
+                return totalEnergyKWh.gt(thresholdKWh);
 
             case ">=":
-                return totalEnergyKWh >= thresholdKWh;
+                return totalEnergyKWh.gte(thresholdKWh);
 
             case "<":
-                return totalEnergyKWh < thresholdKWh;
+                return totalEnergyKWh.lt(thresholdKWh);
 
             case "<=":
-                return totalEnergyKWh <= thresholdKWh;
+                return totalEnergyKWh.lte(thresholdKWh);
 
             case "=":
             case "==":
-                return totalEnergyKWh === thresholdKWh;
+                return totalEnergyKWh.eq(thresholdKWh);
 
             default:
                 return false;
@@ -2873,57 +2797,21 @@ export class Chargy {
 
     }
 
-    private energyValueInKWh(value: string | number, unit: string): number | undefined
-    {
-
-        const numericValue = typeof value === "number"
-                                 ? value
-                                 : Number.parseFloat(value);
-
-        if (!Number.isFinite(numericValue))
+    private energyInKWh(value: Decimal, unit: string | undefined, scale = 0, unitEncoded?: number): Decimal | undefined {
+        if (!Number.isSafeInteger(scale) || !value.isFinite())
             return undefined;
 
-        switch (unit.trim().toLowerCase())
-        {
-
-            case "wh":
-                return numericValue / 1000;
-
-            case "kwh":
-                return numericValue;
-
-            case "mwh":
-                return numericValue * 1000;
-
+        const symbol = unit?.trim();
+        let exponent: number;
+        switch (symbol?.toLowerCase()) {
+            case "wh":  exponent = -3; break;
+            case "kwh": exponent =  0; break;
+            case "mwh": exponent = symbol === "mWh" ? -6 : 3; break;
             default:
-                return undefined;
-
+                if (unitEncoded !== 30) return undefined;
+                exponent = -3;
         }
-
-    }
-
-    private measurementValueInKWh(measurement:      chargeTransparencyRecord.IMeasurement,
-                                  measurementValue: chargeTransparencyRecord.IMeasurementValue): number | undefined
-    {
-
-        const value = measurementValue.value.toNumber();
-
-        if (!Number.isFinite(value))
-            return undefined;
-
-        const unit = measurement.unit?.trim().toLowerCase();
-
-        if (unit === "kwh")
-            return value;
-
-        if (unit === "wh" ||
-            measurement.unitEncoded === 30)
-        {
-            return value / 1000;
-        }
-
-        return undefined;
-
+        return value.times(Decimal.pow(10, exponent + scale));
     }
 
     private getChargingSessionTotalEnergyWarningLevel(): chargyInterfaces.WarningLevel
@@ -2961,7 +2849,8 @@ export class Chargy {
 
     //#region (private) processChargingSession(chargingSession)
 
-    private async processChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession): Promise<chargyInterfaces.ISessionCryptoResult>
+    private async processChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession,
+                                         getMeter:        chargyInterfaces.GetMeterFunc): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
         //ToDo: Verify @id exists
@@ -2981,12 +2870,12 @@ export class Chargy {
         {
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/GDFCrypt01+json":
-                chargingSession.method = new GDFCrypt01(this);
+                chargingSession.method = new GDFCrypt01(this, getMeter);
                 verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/EMHCrypt01+json":
-                chargingSession.method = new EMHCrypt01(this);
+                chargingSession.method = new EMHCrypt01(this, getMeter);
                 verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
                 break;
 
@@ -3001,12 +2890,12 @@ export class Chargy {
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/AlfenCrypt01+json":
-                chargingSession.method = new AlfenCrypt01(this);
+                chargingSession.method = new AlfenCrypt01(this, getMeter);
                 verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/MennekesCrypt01+json":
-                chargingSession.method = new MennekesCrypt01(this);
+                chargingSession.method = new MennekesCrypt01(this, getMeter);
                 verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
                 break;
 
@@ -3021,7 +2910,7 @@ export class Chargy {
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/bsm-ws36a-v0+json":
-                chargingSession.method = new BSMCrypt01(this);
+                chargingSession.method = new BSMCrypt01(this, getMeter);
                 verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
                 break;
 
@@ -3063,6 +2952,11 @@ export class Chargy {
 
 
 
+    /**
+     * Keep the first record ID and context, and the first description per language.
+     * Lists retain input order and duplicate claims. The result owns its arrays
+     * and references the original list elements. Each session retains its context.
+     */
     public MergeChargeTransparencyRecords(CTRs: Array<chargeTransparencyRecord.IChargeTransparencyRecord>): chargeTransparencyRecord.IChargeTransparencyRecord
     {
 
@@ -3073,80 +2967,53 @@ export class Chargy {
         };
 
         for (const ctr of CTRs)
-        {
-
-            //Note: the CTRs might have different @context values and additional context/format specific data!
-
-            if (mergedCTR["@id"] === "")
-                mergedCTR["@id"] = ctr["@id"];
-
-            if (mergedCTR["@context"] === "")
-                mergedCTR["@context"] = ctr["@context"];
-
-            if (ctr.begin        != null &&
-                ctr.begin.length  > 0 &&
-                (mergedCTR.begin == null || mergedCTR.begin.length === 0 || mergedCTR.begin > ctr.begin))
-                 mergedCTR.begin  = ctr.begin;
-
-            if (ctr.end          != null &&
-                ctr.end.  length  > 0 &&
-                (mergedCTR.end   == null || mergedCTR.end.  length === 0 || mergedCTR.end   < ctr.end))
-                 mergedCTR.end    = ctr.end;
-
-            mergedCTR.description ??= ctr.description;
-
-            //ToDo: Is this a really good idea? Or should we fail, whenever this information is different?
-            mergedCTR.contracts ??= ctr.contracts;
-
-
-            if (!mergedCTR.chargingStationOperators)
-                mergedCTR.chargingStationOperators = ctr.chargingStationOperators;
-            else if (ctr.chargingStationOperators)
-                for (const chargingStationOperator of ctr.chargingStationOperators)
-                    mergedCTR.chargingStationOperators.push(chargingStationOperator);
-
-            if (!mergedCTR.chargingPools)
-                mergedCTR.chargingPools = ctr.chargingPools;
-            else if (ctr.chargingPools)
-                for (const chargingPool of ctr.chargingPools)
-                    mergedCTR.chargingPools.push(chargingPool);
-
-            if (!mergedCTR.chargingStations)
-                mergedCTR.chargingStations = ctr.chargingStations;
-            else if (ctr.chargingStations)
-                for (const chargingStation of ctr.chargingStations)
-                    mergedCTR.chargingStations.push(chargingStation);
-
-            // publicKeys
-
-            if (!mergedCTR.chargingSessions)
-                mergedCTR.chargingSessions = ctr.chargingSessions;
-            else if (ctr.chargingSessions)
-                for (const chargingSession of ctr.chargingSessions)
-                    mergedCTR.chargingSessions.push(chargingSession);
-
-            if (!mergedCTR.eMobilityProviders)
-                mergedCTR.eMobilityProviders = ctr.eMobilityProviders;
-            else if (ctr.eMobilityProviders)
-                for (const eMobilityProvider of ctr.eMobilityProviders)
-                    mergedCTR.eMobilityProviders.push(eMobilityProvider);
-
-            if (!mergedCTR.gridOperators)
-                mergedCTR.gridOperators = ctr.gridOperators;
-            else if (ctr.gridOperators)
-                for (const gridOperator of ctr.gridOperators)
-                    mergedCTR.gridOperators.push(gridOperator);
-
-            if (!mergedCTR.mediationServices)
-                mergedCTR.mediationServices = ctr.mediationServices;
-            else if (ctr.mediationServices)
-                for (const mediationService of ctr.mediationServices)
-                    mergedCTR.mediationServices.push(mediationService);
-
-        }
+            this.mergeRecordInto(mergedCTR, ctr);
 
         return mergedCTR;
-
     }
 
+    private mergeRecordInto(merged: chargeTransparencyRecord.IChargeTransparencyRecord,
+                            source: chargeTransparencyRecord.IChargeTransparencyRecord): void
+    {
+        if (merged["@id"] === "")
+            merged["@id"] = source["@id"];
+        if (merged["@context"] === "" || merged["@context"] === undefined)
+            merged["@context"] = Array.isArray(source["@context"]) ? [...source["@context"]] : source["@context"];
+        if (source.description !== undefined)
+            merged.description = { ...source.description, ...merged.description };
+
+        for (const key of ["begin", "end"] as const) {
+            const incoming = source[key];
+            if (incoming === undefined || incoming === "") continue;
+            const current = merged[key];
+            if (current === undefined || current === "") {
+                merged[key] = incoming;
+                continue;
+            }
+
+            const next = timestampForMerge(incoming);
+            const previous = timestampForMerge(current);
+            if (Number.isFinite(next) &&
+                (!Number.isFinite(previous) || (key === "begin" ? next < previous : next > previous)))
+                merged[key] = incoming;
+        }
+
+        // Preserve all contributions, including conflicting contracts or key claims.
+        for (const key of ["contracts", "chargingStationOperators", "chargingPools", "chargingStations",
+                           "chargingTariffs", "publicKeys", "chargingSessions", "eMobilityProviders",
+                           "gridOperators", "mediationServices", "warnings", "errors", "invalidDataSets"] as const) {
+            const items = source[key];
+            if (items === undefined) continue;
+            const destination: unknown[] = merged[key] ??= [];
+            for (const item of items)
+                destination.push(item);
+        }
+    }
+
+}
+
+function timestampForMerge(timestamp: string): number {
+    const iso = timestamp.trim().replace(",", ".");
+    // Bare local timestamps use UTC on every host.
+    return Date.parse(/^\d{4}-\d\d-\d\dT[\d:.]+$/i.test(iso) ? iso + "Z" : iso);
 }

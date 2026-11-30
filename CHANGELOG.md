@@ -10,6 +10,16 @@ versions and are always listed first below.
 ## [Unreleased]
 
 
+## [0.19.1] - 2026-11-30
+
+### Fixed
+
+- Concurrent imports on one Chargy instance keep each record and its meter lookups together. The public device lookups reflect the last completed record.
+- Alfen reads the signed scale byte and preserves 64-bit meter readings when rebuilding signature input. The energy rule compares the decimal difference in the configured unit and accounts for formats that already provide scaled values.
+- Batch imports and explicit CTR merges preserve embedded public keys, contracts and tariffs, retain independent result arrays, and compare session boundaries across UTC offsets.
+- The public ESM package provides bundled NodeNext-compatible declarations. The package test compiles and runs a Node consumer and verifies a signed SAFE XML session in Chromium without application-provided globals.
+
+
 ## [0.19.0] - 2026-11-29
 
 ### Added

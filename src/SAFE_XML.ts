@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { Buffer } from 'buffer';
 import type { Chargy }                     from './chargy'
 import { Alfen }                           from './Alfen'
 import { EDL40 }                           from './EDL40'

@@ -7,7 +7,8 @@ import {
     isaListNameContext,
     parseEDL40,
     SessionVerificationResult,
-    VerificationResult
+    VerificationResult,
+    WarningLevel
 } from "@open-charging-cloud/chargy-core";
 import type {
     IFileInfo
@@ -117,6 +118,18 @@ describe("EDL40/ISA Chargy integration", () => {
             ]);
         }
 
+    });
+
+    test("compares the already scaled ISA energy difference in kWh", async () => {
+        const chargy = new Chargy({}, ["en"], {
+            chargingSession: { totalEnergy: { rule: [">", "22", "kWh"], level: WarningLevel.low } }
+        });
+        const name = "isa-edl-40p-ok.xml";
+        const result = await chargy.DetectAndConvertContentFormat([{
+            name, data: new TextEncoder().encode(readFixture("ISA_EDL40/" + name))
+        }]);
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected an ISA CTR");
+        expect(result.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.InplausibleMeasurement);
     });
 
     test("converts ISA_EDL_40_P SAFE container into start and stop values", async () => {

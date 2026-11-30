@@ -107,7 +107,7 @@ export class Alfen  {
                     MeterId:             "",
                     ObisId:              "",
                     UnitEncoded:         0,
-                    Scalar:              "",
+                    Scalar:              0,
                     UID:                 "",
                     InternalSessionId:   0,
                     dataSets:            new Array<IAlfenDataSet>()
@@ -180,7 +180,7 @@ export class Alfen  {
                 const Timestamp            = new Date(new DataView(DataSet.slice(34, 38), 0).getInt32(0, true) * 1000).toISOString();              // UNIX timestamp: 91 91 3D 5C => 1547538833 => 2019-01-15T07:53:53Z
                 const ObisId               = this.bufferToHex(DataSet.slice(38, 44));                                                              // 01 00 01 08 00 ff
                 const UnitEncoded          = this.bufferToNumber(DataSet.slice(44, 45));                                                           // 1e => 30 => Wh
-                const Scalar               = this.bufferToHex(DataSet.slice(45, 46));                                                              // 00
+                const Scalar               = new DataView(DataSet).getInt8(45);                                                              // 00
                 const Value                = new DataView(DataSet.slice(46, 54), 0).getBigInt64(0, true);                                          // 73 29 00 00 00 00 00 00 => 10611 Wh so 10,611 KWh
                 const UID                  = String.fromCharCode(...new Uint8Array(DataSet.slice(54, 74))).replace(/\0.*$/g, '');                  // ASCII: 30 35 38 39 38 41 42 42 00 00 00 00 00 00 00 00 00 00 00 00 => UID: 05 89 8A BB
                 const InternalSessionId    = new DataView(DataSet.slice(74, 78), 0).getInt32(0, true)                                              // 81 01 00 00 => 385(dec)
@@ -241,7 +241,7 @@ export class Alfen  {
                         certainty:  0
                     };
 
-                if (common.Scalar === "")
+                if (i === 0)
                     common.Scalar = Scalar;
                 else if (Scalar !== common.Scalar)
                     return {
@@ -416,7 +416,7 @@ export class Alfen  {
                                  "name":                 chargyLib.OBIS2MeasurementName(chargyLib.parseOBIS(common.ObisId)),
                                  "obis":                 chargyLib.parseOBIS(common.ObisId),
                                  "unitEncoded":          common.UnitEncoded,
-                                 "scale":                parseFloat(common.Scalar),
+                                 "scale":                common.Scalar,
 
                                  "adapterId":            common.AdapterId,   // ToDo: Add adapterId to the measurement?!!??
                                  "adapterFWVersion":     common.AdapterFWVersion,
@@ -550,9 +550,8 @@ export interface IAlfenChargeTransparencyRecord extends chargeTransparencyRecord
 
 export class AlfenCrypt01 extends ACrypt {
 
-    constructor(chargy:  Chargy) {
-        super("Alfen",
-              chargy);
+    constructor(chargy: Chargy, getMeter?: chargyInterfaces.GetMeterFunc) {
+        super("Alfen", chargy, getMeter);
     }
 
 
@@ -671,7 +670,7 @@ export class AlfenCrypt01 extends ACrypt {
                     s:          signatureExpected.s
                 };
 
-                const meter = this.chargy.GetMeter(measurement.energyMeterId);
+                const meter = this.getMeter(measurement.energyMeterId);
                 if (meter)
                 {
 

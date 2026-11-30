@@ -18,6 +18,7 @@
 // Note: More information about implementation details and limitations
 //       can be found within ~/documentation/OCMF/README.md!
 
+import { Buffer } from 'buffer';
 import type { Chargy }                     from './chargy'
 import { decodeDERECDSASignature,
          decodeDERSubjectPublicKeyInfo }     from './ASN1'
@@ -35,7 +36,7 @@ import type { CompatibleCurve,
               NobleSignatureAlgorithm,
               SignatureSuite }             from './SignatureCrypto'
 import base32Decode                        from 'base32-decode';
-import Decimal                             from 'decimal.js';
+import { Decimal }                             from 'decimal.js';
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import type * as publicKeyInfoType         from './interfaces/IPublicKeyInfo'
 import * as publicKeyInfo                  from './interfaces/IPublicKeyInfo'

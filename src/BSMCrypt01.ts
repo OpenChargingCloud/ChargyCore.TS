@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { Buffer } from 'buffer';
 import type { Chargy }                from './chargy'
 import { decodeDERECDSASignature,
          decodeDERSubjectPublicKeyInfo } from './ASN1'
@@ -174,9 +175,8 @@ export class BSMCrypt01 extends ACrypt {
 
     readonly curve: CompatibleCurve;
 
-    constructor(chargy: Chargy) {
-        super("ECC secp256r1",
-              chargy);
+    constructor(chargy: Chargy, getMeter?: chargyInterfaces.GetMeterFunc) {
+        super("ECC secp256r1", chargy, getMeter);
 
         this.curve = this.curve256r1;
     }
@@ -1241,7 +1241,7 @@ export class BSMCrypt01 extends ACrypt {
                 cryptoResult.sha256value = (await chargyLib.sha256(cryptoBuffer));
 
                 const meter = measurementValue.measurement !== undefined
-                                  ? this.chargy.GetMeter(measurementValue.measurement.energyMeterId)
+                                  ? this.getMeter(measurementValue.measurement.energyMeterId)
                                   : undefined;
 
                 cryptoResult.signature = {

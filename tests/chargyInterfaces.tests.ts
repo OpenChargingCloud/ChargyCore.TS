@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import {
     Chargy,
+    IsAChargeTransparencyRecord,
+    SessionVerificationResult,
     isIFileInfo
 } from '@open-charging-cloud/chargy-core';
 
@@ -79,9 +82,33 @@ describe('Merging charge transparency records', () => {
         return new Chargy({}, [ "en" ]);
     }
 
-    // The merge enumerates every top-level array by hand, so a property added
-    // to IChargeTransparencyRecord without being added here is dropped without
-    // a word - the record merges, it is just missing a party afterwards.
+    test("preserves input arrays, embedded keys and the actual time interval in both merge paths", async () => {
+        const records = ["2026-10-15T12:00:00+02:00", "2026-10-15T11:00:00Z"].map((time, index) => ({
+            "@id": String(index), "@context": "https://open.charging.cloud/contexts/CTR+json",
+            begin: time, end: time, certainty: 1,
+            description: { en: String(index) },
+            chargingSessions: [{ "@id": "session-" + String(index) }],
+            contracts: [{ "@id": "contract-" + String(index) }],
+            publicKeys: [{ subject: "meter", algorithm: "test", value: String(index) }]
+        }));
+        const before = JSON.stringify(records);
+        const chargy = makeChargy();
+        const merged = chargy.MergeChargeTransparencyRecords(records);
+        expect(JSON.stringify(records)).toBe(before);
+        const imported = await chargy.DetectAndConvertContentFormat(records.map(record => ({
+            name: record["@id"] + ".json", data: new TextEncoder().encode(JSON.stringify(record))
+        })));
+        if (!IsAChargeTransparencyRecord(imported)) throw new Error("Expected merged CTR");
+        for (const result of [merged, imported]) {
+            expect(result.begin).toBe("2026-10-15T12:00:00+02:00");
+            expect(result.end).toBe("2026-10-15T11:00:00Z");
+            expect(result.publicKeys?.map(k => k.value)).toEqual(["0", "1"]);
+            expect(result.contracts?.map(c => c["@id"])).toEqual(["contract-0", "contract-1"]);
+            expect(result.chargingSessions?.map(s => s["@id"])).toEqual(["session-0", "session-1"]);
+            expect(result.description).toEqual({ en: "0" });
+        }
+    });
+
     test('keeps the parties of every record, grid operators included', () => {
 
         const merged = makeChargy().MergeChargeTransparencyRecords([
@@ -129,4 +156,25 @@ describe('Merging charge transparency records', () => {
 
     });
 
+});
+
+
+test("parallel imports keep each session and its signed readings bound to their own meter", async () => {
+    const chargy = new Chargy({}, ["en"]);
+    const files = ["chargeIT/chargeIT-Testdata-02.chargy", "chargeIT/bsm/bsm-ws36a-good.json"];
+    const results = await Promise.all(files.map(async name => chargy.DetectAndConvertContentFormat([{
+        name, data: readFileSync(new URL("fixtures/" + name, import.meta.url))
+    }])));
+
+    expect(results[0]).not.toBe(results[1]);
+    expect(results.map(result => {
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a CTR");
+        const session = result.chargingSessions?.[0];
+        expect(session?.ctr).toBe(result);
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+        return [session?.["@id"], session?.measurements?.[0]?.energyMeterId];
+    })).toEqual([
+        ["1546961267168:463645022654661183:1", "0901454D4800007F9F3E"],
+        ["001BZR1521070003-1638272327", "001BZR1521070003"]
+    ]);
 });

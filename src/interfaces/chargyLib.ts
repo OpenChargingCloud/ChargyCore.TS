@@ -16,7 +16,7 @@
  */
 
 import * as chargyInterfaces  from './chargyInterfaces'
-import Decimal                from 'decimal.js';
+import { Decimal }                from 'decimal.js';
 
 
 export type JSONLDObject = {
@@ -926,10 +926,11 @@ export function SetUInt64(dv: DataView, value: number, offset: number, reverse?:
 
 export function SetUInt64D(dv: DataView, value: Decimal, offset: number, reverse?: boolean): string
 {
-    return SetUInt64(dv,
-                     value.toNumber(),
-                     offset,
-                     reverse);
+    if (!value.isInteger() || value.lt("-9223372036854775808") || value.gt("18446744073709551615"))
+        throw new RangeError("Meter reading must fit in eight bytes");
+
+    dv.setBigUint64(offset, BigInt(value.toFixed()), reverse === true);
+    return buf2hex(new Uint8Array(dv.buffer, dv.byteOffset + offset, 8));
 }
 
 export function SetText(dv: DataView, text: string, offset: number): string
@@ -1555,7 +1556,7 @@ export async function sha256____(message: string|DataView|Uint8Array): Promise<U
     let hashBuffer: ArrayBuffer | null;
 
     if (typeof message === 'string')
-        hashBuffer = await crypto.subtle.digest('SHA-256', Buffer.from(message, 'utf8'));
+        hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(message));
     else
         hashBuffer = await crypto.subtle.digest('SHA-256', message as BufferSource);
 
@@ -1573,7 +1574,7 @@ export async function sha384____(message: string|DataView|Uint8Array): Promise<U
     let hashBuffer: ArrayBuffer | null;
 
     if (typeof message === 'string')
-        hashBuffer = await crypto.subtle.digest('SHA-384', Buffer.from(message, 'utf8'));
+        hashBuffer = await crypto.subtle.digest('SHA-384', new TextEncoder().encode(message));
     else
         hashBuffer = await crypto.subtle.digest('SHA-384', message as BufferSource);
 
@@ -1590,7 +1591,7 @@ export async function sha512____(message: string|DataView|Uint8Array): Promise<U
     let hashBuffer: ArrayBuffer | null;
 
     if (typeof message === 'string')
-        hashBuffer = await crypto.subtle.digest('SHA-512', Buffer.from(message, 'utf8'));
+        hashBuffer = await crypto.subtle.digest('SHA-512', new TextEncoder().encode(message));
     else
         hashBuffer = await crypto.subtle.digest('SHA-512', message as BufferSource);
 

@@ -1,0 +1,58 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const artifacts = path.join(root, "artifacts");
+mkdirSync(artifacts, { recursive: true });
+const consumer = mkdtempSync(path.join(artifacts, "packed-consumer-"));
+
+try {
+    const { name } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+    const filename = execFileSync(process.execPath, [
+        process.env.npm_execpath, "pack", "--ignore-scripts", "--silent", "--pack-destination", consumer
+    ], { cwd: root, encoding: "utf8" }).trim();
+
+    // Only the published package is installed here. Its dependencies and the
+    // test tooling are resolved from the enclosing, lockfile-based npm ci.
+    const installed = path.join(consumer, "node_modules", name);
+    mkdirSync(installed, { recursive: true });
+    // Everything is passed to tar relative to the consumer directory and with
+    // forward slashes: GNU tar (the one Git for Windows puts ahead of the system
+    // bsdtar) reads an absolute Windows path such as "D:\..." as a remote
+    // "host:path" and tries to resolve the drive letter as a host name.
+    const relative = (to) => path.relative(consumer, to).split(path.sep).join("/");
+    execFileSync("tar", ["-xf", relative(path.join(consumer, filename)),
+                          "--strip-components=1", "-C", relative(installed)], { cwd: consumer });
+    writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ private: true, type: "module" }));
+
+    for (const file of [
+        "tests/browser/browser-entry.test.js",
+        "tests/browser/consumer.mts",
+        "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml"
+    ]) {
+        const target = path.join(consumer, file);
+        mkdirSync(path.dirname(target), { recursive: true });
+        copyFileSync(path.join(root, file), target);
+    }
+
+    writeFileSync(path.join(consumer, "tsconfig.json"), JSON.stringify({
+        compilerOptions: { module: "NodeNext", target: "ES2022", strict: true, skipLibCheck: false },
+        files: ["tests/browser/consumer.mts"]
+    }));
+    execFileSync(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc")], {
+        cwd: consumer, stdio: "inherit"
+    });
+    execFileSync(process.execPath, ["tests/browser/consumer.mjs"], { cwd: consumer, stdio: "inherit" });
+
+    execFileSync(process.execPath, [
+        path.join(root, "node_modules/vitest/vitest.mjs"), "run", "--config", "vitest.browser.config.ts",
+        "--browser", ...process.argv.slice(2)
+    ], {
+        cwd: root, stdio: "inherit",
+        env: { ...process.env, CHARGY_CONSUMER_DIR: path.relative(root, consumer).split(path.sep).join("/") }
+    });
+} finally {
+    rmSync(consumer, { recursive: true, force: true });
+}

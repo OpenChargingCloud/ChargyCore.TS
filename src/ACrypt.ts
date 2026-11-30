@@ -33,6 +33,8 @@ export abstract class ACrypt {
     readonly description:  string;
     readonly chargy:       Chargy;
 
+    protected readonly getMeter: chargyInterfaces.GetMeterFunc;
+
     readonly curve192r1:   CompatibleCurve;
     readonly curve224k1:   secp224k1;
     readonly curve256r1:   CompatibleCurve;
@@ -42,10 +44,12 @@ export abstract class ACrypt {
     //#endregion
 
     constructor(description:  string,
-                chargy:       Chargy) {
+                chargy:       Chargy,
+                getMeter:     chargyInterfaces.GetMeterFunc = id => chargy.GetMeter(id)) {
 
         this.description  = description;
         this.chargy       = chargy;
+        this.getMeter     = getMeter;
 
         // NIST/ANSI X9.62 named 192-bit elliptic curve: secp192r1
         // https://www.secg.org/sec2-v2.pdf

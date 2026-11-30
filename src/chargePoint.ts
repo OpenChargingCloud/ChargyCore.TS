@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { Buffer } from 'buffer';
 import type { Chargy }                     from './chargy'
 import { decodeDERECDSASignature }           from './ASN1'
 import { ACrypt }                     from './ACrypt'

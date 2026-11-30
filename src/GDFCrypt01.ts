@@ -56,9 +56,8 @@ export class GDFCrypt01 extends ACrypt {
 
     readonly curve: CompatibleCurve;
 
-    constructor(chargy:  Chargy) {
-        super("ECC secp256r1",
-              chargy);
+    constructor(chargy: Chargy, getMeter?: chargyInterfaces.GetMeterFunc) {
+        super("ECC secp256r1", chargy, getMeter);
 
         this.curve = this.curve256r1;
     }
@@ -171,7 +170,7 @@ export class GDFCrypt01 extends ACrypt {
                 cryptoResult.sha256value = await chargyLib.sha256(cryptoBuffer);
 
 
-                const meter = this.chargy.GetMeter(measurementValue.measurement.energyMeterId);
+                const meter = this.getMeter(measurementValue.measurement.energyMeterId);
                 if (meter != null)
                 {
 

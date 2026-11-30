@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import type Decimal               from 'decimal.js';
+import type { Decimal }               from 'decimal.js';
 import * as chargyLib             from './chargyLib'
 import type { IPublicKey }        from './IPublicKeyInfo';
 import type { IChargingSession }  from './IChargeTransparencyRecord';
