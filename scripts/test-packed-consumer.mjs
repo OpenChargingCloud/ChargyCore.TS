@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,9 +10,17 @@ const consumer = mkdtempSync(path.join(artifacts, "packed-consumer-"));
 
 try {
     const { name } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-    const filename = execFileSync(process.execPath, [
+    // npm 10 (bundled with Node 22) still runs the "prepare" script during
+    // pack despite --ignore-scripts, and the build output of that script ends
+    // up on stdout. So the archive is found in the fresh consumer directory
+    // instead of being read from what npm prints.
+    execFileSync(process.execPath, [
         process.env.npm_execpath, "pack", "--ignore-scripts", "--silent", "--pack-destination", consumer
-    ], { cwd: root, encoding: "utf8" }).trim();
+    ], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
+    const archives = readdirSync(consumer).filter(file => file.endsWith(".tgz"));
+    if (archives.length !== 1)
+        throw new Error(`Expected exactly one packed archive in ${consumer}, found: ${archives.join(", ") || "none"}`);
+    const filename = archives[0];
 
     // Only the published package is installed here. Its dependencies and the
     // test tooling are resolved from the enclosing, lockfile-based npm ci.
