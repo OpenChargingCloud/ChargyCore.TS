@@ -1,8 +1,22 @@
 import { describe, expect, test } from "vitest";
 import i18n from "@open-charging-cloud/chargy-core/i18n.json";
-import { Chargy, Alfen, OCMF, SAFEXML, SessionVerificationResult, VerificationResult } from "@open-charging-cloud/chargy-core";
+import {
+  Chargy,
+  Alfen,
+  OCMF,
+  SAFEXML,
+  SessionVerificationResult,
+  VerificationResult,
+  generateSignatureKeyPair,
+  signJSONMessage,
+  verifyJSONMessageSignatures
+} from "@open-charging-cloud/chargy-core";
 
 import signedXML from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml?raw";
+import ocmfText from "../fixtures/OCMF/OCMF-Testdata-01.ocmf?raw";
+import ocmfPublicKey from "../fixtures/OCMF/OCMF-Testdata-01_publicKey.txt?raw";
+import qrPngUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.png?url";
+import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url";
 
 describe("browser package entry", () => {
 
@@ -39,6 +53,55 @@ describe("browser package entry", () => {
     expect(session.measurements[0].values.map(reading => reading.result.status)).toEqual([
       VerificationResult.ValidSignature, VerificationResult.ValidSignature
     ]);
+  });
+
+  test("verifies an OCMF record paired with a separate public key file in Chromium", async () => {
+    const chargy = new Chargy(i18n, ["en"]);
+    const record = await chargy.DetectAndConvertContentFormat([
+      { name: "OCMF-Testdata-01.ocmf",          data: new TextEncoder().encode(ocmfText) },
+      { name: "OCMF-Testdata-01_publicKey.txt", data: new TextEncoder().encode(ocmfPublicKey) }
+    ]);
+
+    expect(record.chargingSessions, JSON.stringify(record.message ?? record.errors)).toHaveLength(1);
+    const [session] = record.chargingSessions;
+    expect(session.measurements[0].values[0].result.status).toBe(VerificationResult.ValidSignature);
+  });
+
+  test("decodes and verifies a QR-code PNG using the browser QR adapter in Chromium", async () => {
+    const response = await fetch(qrPngUrl);
+    const pngBytes = new Uint8Array(await response.arrayBuffer());
+    const chargy   = new Chargy(i18n, ["en"]);
+    const record   = await chargy.DetectAndConvertContentFormat([{
+      name: "alfen-qr.png",
+      type: "image/png",
+      data: pngBytes
+    }]);
+
+    expect(record.chargingSessions, JSON.stringify(record.message ?? record.errors)).toHaveLength(1);
+    expect(record.chargingSessions[0].verificationResult.status).toBe(SessionVerificationResult.ValidSignature);
+  });
+
+  test("extracts and verifies a SAFE XML attachment from a PDF/A-3 invoice in Chromium", async () => {
+    const response = await fetch(pdfA3Url);
+    const pdfBytes = new Uint8Array(await response.arrayBuffer());
+    const chargy   = new Chargy(i18n, ["en"]);
+    const record   = await chargy.DetectAndConvertContentFormat([{
+      name: "SAFE-Testdata-02_withXMLNamespace.pdf",
+      type: "application/pdf",
+      data: pdfBytes
+    }]);
+
+    expect(record.chargingSessions, JSON.stringify(record.message ?? record.errors)).toHaveLength(1);
+    expect(record.chargingSessions[0].verificationResult.status).toBe(SessionVerificationResult.ValidSignature);
+  });
+
+  test("signs and verifies ML-DSA-65 and Ed25519 JSON messages in Chromium", async () => {
+    for (const algorithm of ["Ed25519", "ML-DSA-65"]) {
+      const keyPair = generateSignatureKeyPair(algorithm);
+      const doc     = { sessionId: "DE*TEST*BROWSER", energyKWh: 42.5 };
+      expect(await signJSONMessage(doc, [keyPair], { algorithm })).toBe(true);
+      expect(await verifyJSONMessageSignatures(doc)).toBe(true);
+    }
   });
 
 });

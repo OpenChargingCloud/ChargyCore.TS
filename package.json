@@ -1,6 +1,6 @@
 {
   "name": "@open-charging-cloud/chargy-core",
-  "version": "0.19.1",
+  "version": "0.19.2",
   "description": "The ChargyCore TypeScript library shared between Chargy Desktop, Web & Mobile applications.",
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -54,6 +54,7 @@
     "sbom": "node scripts/generate-sbom.mjs",
     "checksums": "node scripts/verify-reproducible-build.mjs --checksums-only",
     "verify:reproducible": "node scripts/verify-reproducible-build.mjs",
+    "verify:cross-os": "node scripts/compare-cross-os-builds.mjs",
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",
     "prepare": "npm run build"
   },

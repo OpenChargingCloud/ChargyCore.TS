@@ -14,9 +14,21 @@ try {
     // pack despite --ignore-scripts, and the build output of that script ends
     // up on stdout. So the archive is found in the fresh consumer directory
     // instead of being read from what npm prints.
-    execFileSync(process.execPath, [
-        process.env.npm_execpath, "pack", "--ignore-scripts", "--silent", "--pack-destination", consumer
-    ], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
+    const packArgs = [
+        "pack", "--ignore-scripts", "--silent",
+        "--pack-destination", consumer,
+        "--cache", path.join(consumer, ".npm-cache")
+    ];
+    if (process.env.npm_execpath) {
+        execFileSync(process.execPath, [process.env.npm_execpath, ...packArgs], {
+            cwd: root, stdio: ["ignore", "ignore", "inherit"]
+        });
+    } else {
+        const npmBin = process.platform === "win32" ? "npm.cmd" : "npm";
+        execFileSync(npmBin, packArgs, {
+            cwd: root, stdio: ["ignore", "ignore", "inherit"], shell: process.platform === "win32"
+        });
+    }
     const archives = readdirSync(consumer).filter(file => file.endsWith(".tgz"));
     if (archives.length !== 1)
         throw new Error(`Expected exactly one packed archive in ${consumer}, found: ${archives.join(", ") || "none"}`);
@@ -38,7 +50,11 @@ try {
     for (const file of [
         "tests/browser/browser-entry.test.js",
         "tests/browser/consumer.mts",
-        "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml"
+        "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml",
+        "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.png",
+        "tests/fixtures/OCMF/OCMF-Testdata-01.ocmf",
+        "tests/fixtures/OCMF/OCMF-Testdata-01_publicKey.txt",
+        "tests/fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf"
     ]) {
         const target = path.join(consumer, file);
         mkdirSync(path.dirname(target), { recursive: true });

@@ -688,6 +688,7 @@ export class PCDF {
                     "obis":           PCDF_PREFIX,
                     "unit":           data.readingUnit,
                     "scale":          -3,
+                    "alreadyScaled":  true,
                     "signatureInfos": {
                         "hash":       chargyInterfaces.CryptoHashAlgorithms.SHA256,
                         "algorithm":  chargyInterfaces.CryptoAlgorithms.ECC,

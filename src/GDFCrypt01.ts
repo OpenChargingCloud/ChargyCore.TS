@@ -139,17 +139,30 @@ export class GDFCrypt01 extends ACrypt {
         const buffer        = new ArrayBuffer(320);
         const cryptoBuffer  = new DataView(buffer);
 
-        const cryptoResult:IGDFCrypt01Result = {
-            status:                       chargyInterfaces.VerificationResult.InvalidSignature,
-            meterId:                      chargyLib.SetText     (cryptoBuffer, measurementValue.measurement.energyMeterId,                                       0),
-            timestamp:                    chargyLib.SetTimestamp(cryptoBuffer, measurementValue.timestamp,                                                      10),
-            obis:                         chargyLib.SetHex      (cryptoBuffer, measurementValue.measurement.obis,                                               23, false),
-            unitEncoded:                  chargyLib.SetInt8     (cryptoBuffer, measurementValue.measurement.unitEncoded ?? 0,                                   29),
-            scale:                        chargyLib.SetInt8     (cryptoBuffer, measurementValue.measurement.scale,                                              30),
-            value:                        chargyLib.SetUInt64D  (cryptoBuffer, measurementValue.value,                                                          31,  true),
-            authorizationStart:           chargyLib.SetHex      (cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.["@id"] ?? "",  41),
-            authorizationStartTimestamp:  chargyLib.SetTimestamp(cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.timestamp,     169)
-        };
+        let cryptoResult: IGDFCrypt01Result;
+        try
+        {
+            cryptoResult = {
+                status:                       chargyInterfaces.VerificationResult.InvalidSignature,
+                meterId:                      chargyLib.SetText     (cryptoBuffer, measurementValue.measurement.energyMeterId,                                       0),
+                timestamp:                    chargyLib.SetTimestamp(cryptoBuffer, measurementValue.timestamp,                                                      10),
+                obis:                         chargyLib.SetHex      (cryptoBuffer, measurementValue.measurement.obis,                                               23, false),
+                unitEncoded:                  chargyLib.SetInt8     (cryptoBuffer, measurementValue.measurement.unitEncoded ?? 0,                                   29),
+                scale:                        chargyLib.SetInt8     (cryptoBuffer, measurementValue.measurement.scale,                                              30),
+                value:                        chargyLib.SetUInt64D  (cryptoBuffer, measurementValue.value,                                                          31,  true),
+                authorizationStart:           chargyLib.SetHex      (cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.["@id"] ?? "",  41),
+                authorizationStartTimestamp:  chargyLib.SetTimestamp(cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.timestamp,     169)
+            };
+        }
+        catch (exception)
+        {
+            const invalidResult: IGDFCrypt01Result = {
+                status: chargyInterfaces.VerificationResult.InvalidMeasurement
+            };
+            this.AddVerificationError(invalidResult, "Verification_UnexpectedError", exception);
+            measurementValue.result = invalidResult;
+            return invalidResult;
+        }
 
         const firstSignature = measurementValue.signatures?.[0];
         if (firstSignature != null)

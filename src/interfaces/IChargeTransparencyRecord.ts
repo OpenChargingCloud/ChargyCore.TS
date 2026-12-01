@@ -156,6 +156,8 @@ export interface IMeasurement
     unitEncoded?:                 number                           | undefined;
     valueType?:                   string                           | undefined;
     scale:                        chargyInterfaces.DecimalScale;
+    /** True when `values[].value` is already expressed in `unit` rather than raw unscaled integer ticks. */
+    alreadyScaled?:               boolean                          | undefined;
     verifyChain?:                 boolean                          | undefined;
     signatureInfos?:              chargyInterfaces.ISignatureInfos | undefined;
     values:                       Array<IMeasurementValue>;

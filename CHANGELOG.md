@@ -10,6 +10,68 @@ versions and are always listed first below.
 ## [Unreleased]
 
 
+## [0.19.2] - 2026-12-01
+
+### Added
+
+- **Adversarial security & parser hardening suite (`tests/AdversarialSecurity.tests.ts`):**
+  Tests streaming BZIP2 decompression bomb aborts (> 50 MiB), lied STORED ZIP
+  headers, duplicate and Unicode-escaped JSON keys in signed OCMF payloads,
+  prototype pollution across JSON entrypoints, corrupted ZIP/TAR/PDF/QR/XML
+  containers, and seeded fuzz mutations across ASN.1 DER, OCMF, Alfen, and PCDF.
+- **OCMF & MeterKeyVerification branch-coverage suite (`tests/OCMFAndMeterKeyBranchCoverage.tests.ts`):**
+  Raises branch coverage for `src/OCMF.ts` to 88.8 % and
+  `src/MeterKeyVerification.ts` to 88.0 %, enforcing 13 per-file branch-coverage
+  gates (82–95 %) in `vitest.config.ts` and CI (`npm run test:coverage`).
+- **Cross-OS reproducible build & tarball verification (`scripts/compare-cross-os-builds.mjs`, `npm run verify:cross-os`):**
+  Extends `scripts/verify-reproducible-build.mjs` to hash all 13 published files
+  plus the `npm pack` `.tar` and `.tgz` archives (`TARBALL-SHA256SUMS.txt`,
+  `TARBALL-SHA512SUMS.txt`), adds Linux/Windows/macOS build and comparison jobs
+  in `.github/workflows/ci.yml`, and guards LF-only / host-path-free build
+  outputs in `tests/build/bundle-conditions.test.js`.
+- **Expanded packed Chromium E2E browser consumer tests (`tests/browser/browser-entry.test.js`):**
+  Verifies Alfen/SAFE XML, OCMF + public key, QR-PNG decoding, PDF/A-3 invoice
+  attachment extraction (`pdfjs-dist` browser adapter), and Ed25519 / ML-DSA-65
+  verification against the real packed npm tarball (7 Chromium tests).
+- **Multi-regime audit guide (`documentation/AUDIT.md`):**
+  Covers EU MID / WELMEC 7.2 / PTB-A 50.7, EU CRA (Annex I, Art. 14/24 & Annex VII),
+  and EU NIS2 (Art. 21 & Art. 23 for CPO/operator supply-chain audits), plus a
+  formal Threat Model & Trust Boundaries section, PTB-Freeze change classification,
+  and transparent disclosure of known boundaries.
+
+### Changed
+
+- Raise the charging-session energy plausibility threshold in `validationRules.json`
+  from `500 kWh` to `1500 kWh` to accommodate heavy-duty e-truck (MCS) charging
+  sessions without false plausibility warnings.
+- Mark already-scaled measurement values explicitly (`IMeasurement.alreadyScaled`)
+  in `src/EDL40.ts` and `src/PCDF.ts`, parse BSM energy values with `Decimal`,
+  and check BSM `phenomena` energy deltas as well as negative energy deltas
+  (`InplausibleMeasurement`) in `src/chargy.ts`.
+
+### Fixed
+
+- **Strict disjoint 64-bit serialization (`SetUInt64D` / `SetInt64D`):**
+  Restrict `SetUInt64D` strictly to `[0, 2^64 - 1]` and add `SetInt64D` strictly
+  for `[-2^63, 2^63 - 1]` (`src/interfaces/chargyLib.ts`), switching `src/Alfen.ts`
+  to `SetInt64D` and failing closed (`InvalidMeasurement`) on out-of-range values
+  in `Alfen`, `EMHCrypt01`, and `GDFCrypt01` to prevent `-1` vs. `2^64 - 1`
+  signature-reconstruction collisions.
+- **Strict duplicate JSON key rejection in OCMF (`parseJSONWithoutDuplicateKeys`):**
+  Reject duplicate and Unicode-escaped duplicate keys in both OCMF payload and
+  signature JSON objects (`src/interfaces/chargyLib.ts`, `src/OCMF.ts`).
+- **Streaming BZIP2 size cap & STORED ZIP header bounds (`src/chargy.ts`):**
+  Abort oversized `.bz2` archives mid-decompression via a bounded streaming
+  writer (`decodeBzip2WithinLimit`) and reject STORED ZIP entries whose declared
+  size exceeds remaining archive bytes.
+- **Fail-closed PDF/A-3 loading (`src/chargy.ts`):**
+  Catch corrupted/truncated PDF errors inside `importPdfJs()` / `getDocument()`
+  so malformed PDFs fail closed without unhandled rejections.
+- **Meter-key conflict detection on merge (`src/chargy.ts`):**
+  Detect conflicting `publicKeys` for the same `energyMeterId` in
+  `RecordIndex.addMeter()`, fail closed on lookup, and record a conflict error.
+
+
 ## [0.19.1] - 2026-11-30
 
 ### Fixed

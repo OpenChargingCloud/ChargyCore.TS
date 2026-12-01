@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/OpenChargingCloud/ChargyCore.TS/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenChargingCloud/ChargyCore.TS/actions/workflows/ci.yml)
 [![Nightly](https://github.com/OpenChargingCloud/ChargyCore.TS/actions/workflows/nightly.yml/badge.svg)](https://github.com/OpenChargingCloud/ChargyCore.TS/actions/workflows/nightly.yml)
-[![Audit: PTB / EU MID / EU CRA](https://img.shields.io/badge/Audit-PTB%20%2F%20EU%20MID%20%2F%20EU%20CRA-informational.svg)](documentation/AUDIT.md)
+[![Audit: PTB / EU MID / EU CRA / EU NIS2](https://img.shields.io/badge/Audit-PTB%20%2F%20EU%20MID%20%2F%20EU%20CRA%20%2F%20EU%20NIS2-informational.svg)](documentation/AUDIT.md)
 
 Chargy Core is a transparency software library for the validation of secure and transparent e-mobility charging processes, as defined by the *German Calibration Law ("Eichrecht")* in combination with the [Alternative Fuels Infrastructure Regulation (AFIR)](https://transport.ec.europa.eu/transport-themes/clean-transport/alternative-fuels-sustainable-mobility-europe/alternative-fuels-infrastructure_en) and the new [Measuring instruments (MID)](https://single-market-economy.ec.europa.eu/single-market/goods/european-standards/harmonised-standards/measuring-instruments-mid_en) of the European Commission and the [European Digital Quality Infrastructure](https://www.qi-digital.de/en/). The software allows you to verify the cryptographic signatures of energy measurements within charge detail records and comes with a couple of useful extentions to simplify the entire process for endusers and operators.
 
@@ -11,10 +11,21 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.19.1 is prepared for release.** This patch release keeps concurrent imports on
-one Chargy instance apart, reads Alfen's signed scale byte and 64-bit meter readings
-correctly, preserves embedded keys, contracts and tariffs in batch imports and CTR
-merges, and ships bundled NodeNext-compatible type declarations. See the
+**0.19.2 is prepared for release.** This patch release hardens parser, archive,
+and cryptographic boundaries (disjoint 64-bit serialization, strict OCMF
+duplicate-JSON-key rejection, streaming BZIP2 bomb protection, fail-closed
+corrupted PDF handling, meter-key conflict detection on merge, and a `1500 kWh`
+e-truck plausibility limit), raises branch coverage of `OCMF.ts` and
+`MeterKeyVerification.ts` above 85 % with 13 enforced CI coverage gates, expands
+packed Chromium E2E verification to PDF/A-3 and QR-PNG, adds Linux/Windows/macOS
+cross-OS reproducible build & tarball verification in CI, and expands
+[`documentation/AUDIT.md`](documentation/AUDIT.md) for EU MID, EU CRA, and
+EU NIS2. See the [changelog](CHANGELOG.md#0192---2026-12-01) for details.
+
+0.19.1 kept concurrent imports on one Chargy instance apart, read Alfen's signed
+scale byte and 64-bit meter readings correctly, preserved embedded keys,
+contracts and tariffs in batch imports and CTR merges, and shipped bundled
+NodeNext-compatible type declarations. See the
 [changelog](CHANGELOG.md#0191---2026-11-30) for details.
 
 0.19.0 introduced the strict DOM-free WELMEC 7.2 /
@@ -208,7 +219,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.19.1 is prepared for npm release. The commands below record the release
+Version 0.19.2 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -218,6 +229,7 @@ and inspect the package before approving a release:
 npm ci
 npx playwright install chromium
 npm run verify
+npm run test:coverage
 npm run sbom
 npm run verify:reproducible
 npm pack --dry-run
@@ -230,10 +242,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.19.1 -m "v0.19.1"
-git push origin master v0.19.1
-git push git1 master v0.19.1
-git push git2 master v0.19.1
+git tag -s v0.19.2 -m "v0.19.2"
+git push origin master v0.19.2
+git push git1 master v0.19.2
+git push git2 master v0.19.2
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -241,10 +253,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.19.1.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.19.2.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.19.1` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.19.2` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. WWCP POI 0.2.0 is also published.
 Applications using POI must update that separate package as well; Core intentionally

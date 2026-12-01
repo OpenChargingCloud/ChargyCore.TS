@@ -634,24 +634,37 @@ export class AlfenCrypt01 extends ACrypt {
         const buffer        = new ArrayBuffer(82);
         const cryptoBuffer  = new DataView(buffer);
 
-        const cryptoResult:IAlfenCrypt01Result = {
-            status:             chargyInterfaces.VerificationResult.InvalidSignature,
-            adapterId:          chargyLib.SetHex         (cryptoBuffer, measurement.adapterId,                                             0),
-            adapterFWVersion:   chargyLib.SetText        (cryptoBuffer, measurement.adapterFWVersion,                                      10),
-            adapterFWChecksum:  chargyLib.SetHex         (cryptoBuffer, measurement.adapterFWChecksum,                                     14),
-            meterId:            chargyLib.SetHex         (cryptoBuffer, measurement.energyMeterId,                                         16),
-            statusMeter:        chargyLib.SetHex         (cryptoBuffer, measurementValue.statusMeter,                                      26,  true),
-            statusAdapter:      chargyLib.SetHex         (cryptoBuffer, measurementValue.statusAdapter,                                    28,  true),
-            secondsIndex:       chargyLib.SetUInt32      (cryptoBuffer, measurementValue.secondsIndex,                                     30,  true),
-            timestamp:          chargyLib.SetTimestamp32 (cryptoBuffer, measurementValue.timestamp,                                        34, false),
-            obisId:             chargyLib.SetHex         (cryptoBuffer, chargyLib.OBIS2Hex(measurement.obis),                              38, false),
-            unitEncoded:        chargyLib.SetInt8        (cryptoBuffer, measurement.unitEncoded ?? 0,                                      44),
-            scalar:             chargyLib.SetInt8        (cryptoBuffer, measurement.scale,                                                 45),
-            value:              chargyLib.SetUInt64D     (cryptoBuffer, measurementValue.value,                                            46,  true),
-            uid:                chargyLib.SetText        (cryptoBuffer, (measurement.chargingSession?.authorizationStart?.["@id"] ?? ""),  54),
-            sessionId:          chargyLib.SetUInt32      (cryptoBuffer, parseInt(measurement.chargingSession?.internalSessionId ?? ""),    74,  true),
-            paging:             chargyLib.SetUInt32      (cryptoBuffer, measurementValue.paginationId,                                     78,  true)
-        };
+        let cryptoResult: IAlfenCrypt01Result;
+        try
+        {
+            cryptoResult = {
+                status:             chargyInterfaces.VerificationResult.InvalidSignature,
+                adapterId:          chargyLib.SetHex         (cryptoBuffer, measurement.adapterId,                                             0),
+                adapterFWVersion:   chargyLib.SetText        (cryptoBuffer, measurement.adapterFWVersion,                                      10),
+                adapterFWChecksum:  chargyLib.SetHex         (cryptoBuffer, measurement.adapterFWChecksum,                                     14),
+                meterId:            chargyLib.SetHex         (cryptoBuffer, measurement.energyMeterId,                                         16),
+                statusMeter:        chargyLib.SetHex         (cryptoBuffer, measurementValue.statusMeter,                                      26,  true),
+                statusAdapter:      chargyLib.SetHex         (cryptoBuffer, measurementValue.statusAdapter,                                    28,  true),
+                secondsIndex:       chargyLib.SetUInt32      (cryptoBuffer, measurementValue.secondsIndex,                                     30,  true),
+                timestamp:          chargyLib.SetTimestamp32 (cryptoBuffer, measurementValue.timestamp,                                        34, false),
+                obisId:             chargyLib.SetHex         (cryptoBuffer, chargyLib.OBIS2Hex(measurement.obis),                              38, false),
+                unitEncoded:        chargyLib.SetInt8        (cryptoBuffer, measurement.unitEncoded ?? 0,                                      44),
+                scalar:             chargyLib.SetInt8        (cryptoBuffer, measurement.scale,                                                 45),
+                value:              chargyLib.SetInt64D      (cryptoBuffer, measurementValue.value,                                            46,  true),
+                uid:                chargyLib.SetText        (cryptoBuffer, (measurement.chargingSession?.authorizationStart?.["@id"] ?? ""),  54),
+                sessionId:          chargyLib.SetUInt32      (cryptoBuffer, parseInt(measurement.chargingSession?.internalSessionId ?? ""),    74,  true),
+                paging:             chargyLib.SetUInt32      (cryptoBuffer, measurementValue.paginationId,                                     78,  true)
+            };
+        }
+        catch (exception)
+        {
+            const invalidResult: IAlfenCrypt01Result = {
+                status: chargyInterfaces.VerificationResult.InvalidMeasurement
+            };
+            this.AddVerificationError(invalidResult, "Verification_UnexpectedError", exception);
+            measurementValue.result = invalidResult;
+            return invalidResult;
+        }
 
 
         const firstSignature = measurementValue.signatures?.[0];

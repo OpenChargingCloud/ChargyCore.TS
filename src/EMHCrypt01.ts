@@ -149,21 +149,34 @@ export class EMHCrypt01 extends ACrypt {
         const buffer        = new ArrayBuffer(320);
         const cryptoBuffer  = new DataView(buffer);
 
-        const cryptoResult:IEMHCrypt01Result = {
-            status:                       chargyInterfaces.VerificationResult.InvalidSignature,
-            meterId:                      chargyLib.SetHex        (cryptoBuffer, measurementValue.measurement.energyMeterId,                                                                  0),
-            timestamp:                    chargyLib.SetTimestamp32(cryptoBuffer, measurementValue.timestamp,                                                                                 10),
-            infoStatus:                   chargyLib.SetHex        (cryptoBuffer, measurementValue.infoStatus,                                                                                14, false),
-            secondsIndex:                 chargyLib.SetUInt32     (cryptoBuffer, measurementValue.secondsIndex,                                                                              15,  true),
-            paginationId:                 chargyLib.SetHex        (cryptoBuffer, measurementValue.paginationId,                                                                              19,  true),
-            obis:                         chargyLib.SetHex        (cryptoBuffer, chargyLib.OBIS2Hex(measurementValue.measurement.obis),                                                      23, false),
-            unitEncoded:                  chargyLib.SetInt8       (cryptoBuffer, measurementValue.measurement.unitEncoded ?? 0,                                                              29),
-            scale:                        chargyLib.SetInt8       (cryptoBuffer, measurementValue.measurement.scale,                                                                         30),
-            value:                        chargyLib.SetUInt64D    (cryptoBuffer, measurementValue.value,                                                                                     31,  true),
-            logBookIndex:                 chargyLib.SetHex        (cryptoBuffer, measurementValue.logBookIndex,                                                                              39, false),
-            authorizationStart:           chargyLib.SetText       (cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.["@id"]   ?? "",                           41),
-            authorizationStartTimestamp:  chargyLib.SetTimestamp32(cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.timestamp ?? measurementValue.timestamp,  169)
-        };
+        let cryptoResult: IEMHCrypt01Result;
+        try
+        {
+            cryptoResult = {
+                status:                       chargyInterfaces.VerificationResult.InvalidSignature,
+                meterId:                      chargyLib.SetHex        (cryptoBuffer, measurementValue.measurement.energyMeterId,                                                                  0),
+                timestamp:                    chargyLib.SetTimestamp32(cryptoBuffer, measurementValue.timestamp,                                                                                 10),
+                infoStatus:                   chargyLib.SetHex        (cryptoBuffer, measurementValue.infoStatus,                                                                                14, false),
+                secondsIndex:                 chargyLib.SetUInt32     (cryptoBuffer, measurementValue.secondsIndex,                                                                              15,  true),
+                paginationId:                 chargyLib.SetHex        (cryptoBuffer, measurementValue.paginationId,                                                                              19,  true),
+                obis:                         chargyLib.SetHex        (cryptoBuffer, chargyLib.OBIS2Hex(measurementValue.measurement.obis),                                                      23, false),
+                unitEncoded:                  chargyLib.SetInt8       (cryptoBuffer, measurementValue.measurement.unitEncoded ?? 0,                                                              29),
+                scale:                        chargyLib.SetInt8       (cryptoBuffer, measurementValue.measurement.scale,                                                                         30),
+                value:                        chargyLib.SetUInt64D    (cryptoBuffer, measurementValue.value,                                                                                     31,  true),
+                logBookIndex:                 chargyLib.SetHex        (cryptoBuffer, measurementValue.logBookIndex,                                                                              39, false),
+                authorizationStart:           chargyLib.SetText       (cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.["@id"]   ?? "",                           41),
+                authorizationStartTimestamp:  chargyLib.SetTimestamp32(cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.timestamp ?? measurementValue.timestamp,  169)
+            };
+        }
+        catch (exception)
+        {
+            const invalidResult: IEMHCrypt01Result = {
+                status: chargyInterfaces.VerificationResult.InvalidMeasurement
+            };
+            this.AddVerificationError(invalidResult, "Verification_UnexpectedError", exception);
+            measurementValue.result = invalidResult;
+            return invalidResult;
+        }
 
         const firstSignature = measurementValue.signatures?.[0];
         if (firstSignature != null)

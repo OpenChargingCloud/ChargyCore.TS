@@ -1119,6 +1119,7 @@ export class EDL40 {
             "unit":            "kWh",
             "unitEncoded":     30,
             "scale":           -3,
+            "alreadyScaled":   true,
             "serverId":        serverId,
             "publicKey":       chargyLib.cleanHex(publicKey),
             "variant":         variant,

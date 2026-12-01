@@ -150,6 +150,8 @@ jobs:
         run: |
           sha256sum -c artifacts/SHA256SUMS.txt
           sha512sum -c artifacts/SHA512SUMS.txt
+          sha256sum -c artifacts/TARBALL-SHA256SUMS.txt
+          sha512sum -c artifacts/TARBALL-SHA512SUMS.txt
 
       - name: Generate CycloneDX 1.6 and SPDX 2.3 SBOMs
         run: |
@@ -164,6 +166,9 @@ jobs:
           cmp -s artifacts/sbom.spdx.pass1.json artifacts/sbom.spdx.json
           rm -f artifacts/sbom.cdx.pass1.json artifacts/sbom.spdx.pass1.json
 
+      - name: Enforce core cryptographic branch-coverage gates
+        run: npm run test:coverage
+
       - name: Audit production dependency tree
         run: npm audit --omit=dev --audit-level=high
 
@@ -177,4 +182,92 @@ jobs:
             artifacts/sbom.spdx.json
             artifacts/SHA256SUMS.txt
             artifacts/SHA512SUMS.txt
+            artifacts/TARBALL-SHA256SUMS.txt
+            artifacts/TARBALL-SHA512SUMS.txt
             artifacts/build-manifest.json
+
+  reproducible-build-matrix:
+    # Builds and packs the release artifacts independently on Linux, Windows,
+    # and macOS using the exact same Node.js version, verifying intra-OS
+    # two-pass determinism on each runner before cross-OS comparison.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            os_label: linux
+          - os: windows-latest
+            os_label: windows
+          - os: macos-latest
+            os_label: macos
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18'
+          cache: npm
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Verify two-pass build and npm tarball determinism (${{ matrix.os_label }})
+        run: npm run verify:reproducible
+
+      - name: Upload OS build manifest and checksums
+        uses: actions/upload-artifact@v7
+        with:
+          name: reproducible-build-${{ matrix.os_label }}
+          path: |
+            artifacts/build-manifest.json
+            artifacts/SHA256SUMS.txt
+            artifacts/SHA512SUMS.txt
+            artifacts/TARBALL-SHA256SUMS.txt
+            artifacts/TARBALL-SHA512SUMS.txt
+
+  reproducible-build-compare:
+    # Proves that Linux, Windows, and macOS produce byte-for-byte identical
+    # published files and npm pack archives (PTB WELMEC 7.2 / EU CRA).
+    needs: [reproducible-build-matrix]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18'
+
+      - name: Download Linux, Windows, and macOS build manifests
+        uses: actions/download-artifact@v7
+        with:
+          pattern: reproducible-build-*
+          path: artifacts/cross-os
+
+      - name: Compare SHA-256 and SHA-512 manifests directly (Linux vs. Windows vs. macOS)
+        run: |
+          cmp -s artifacts/cross-os/reproducible-build-linux/SHA256SUMS.txt artifacts/cross-os/reproducible-build-windows/SHA256SUMS.txt
+          cmp -s artifacts/cross-os/reproducible-build-linux/SHA256SUMS.txt artifacts/cross-os/reproducible-build-macos/SHA256SUMS.txt
+          cmp -s artifacts/cross-os/reproducible-build-linux/SHA512SUMS.txt artifacts/cross-os/reproducible-build-windows/SHA512SUMS.txt
+          cmp -s artifacts/cross-os/reproducible-build-linux/SHA512SUMS.txt artifacts/cross-os/reproducible-build-macos/SHA512SUMS.txt
+
+      - name: Compare published files, uncompressed .tar, and .tgz digests across all OSes
+        run: |
+          node scripts/compare-cross-os-builds.mjs \
+            artifacts/cross-os/reproducible-build-linux/build-manifest.json \
+            artifacts/cross-os/reproducible-build-windows/build-manifest.json \
+            artifacts/cross-os/reproducible-build-macos/build-manifest.json \
+            --out-dir artifacts/cross-os-report
+
+      - name: Upload cross-OS reproducibility report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: cross-os-reproducibility-report
+          path: |
+            artifacts/cross-os-report/cross-os-reproducibility-report.json
+            artifacts/cross-os-report/cross-os-reproducibility-report.md

@@ -1,36 +1,43 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 const rootDir       = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const artifactsDir  = path.join(rootDir, "artifacts");
 const checksumsOnly = process.argv.includes("--checksums-only");
 const pkg           = JSON.parse(readFileSync(path.join(rootDir, "package.json"), "utf8"));
 
-function runBuild() {
+function runNpm(args, options = {}) {
     const npmExecPath = process.env.npm_execpath;
     if (typeof npmExecPath === "string" && npmExecPath.length > 0) {
-        execFileSync(process.execPath, [npmExecPath, "run", "build"], {
+        return execFileSync(process.execPath, [npmExecPath, ...args], {
             cwd:   rootDir,
-            stdio: "inherit"
+            stdio: "inherit",
+            ...options
         });
-        return;
     }
 
     if (process.platform === "win32") {
-        execFileSync("cmd.exe", ["/d", "/s", "/c", "npm run build"], {
+        const quoted = args.map(arg => (/[\s"&|<>^()]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg)).join(" ");
+        return execFileSync("cmd.exe", ["/d", "/s", "/c", `npm ${quoted}`], {
             cwd:   rootDir,
-            stdio: "inherit"
+            stdio: "inherit",
+            ...options
         });
-        return;
     }
 
-    execFileSync("npm", ["run", "build"], {
+    return execFileSync("npm", args, {
         cwd:   rootDir,
-        stdio: "inherit"
+        stdio: "inherit",
+        ...options
     });
+}
+
+function runBuild() {
+    runNpm(["run", "build"]);
 }
 
 function collectFiles(dir, out = []) {
@@ -46,6 +53,13 @@ function collectFiles(dir, out = []) {
     return out;
 }
 
+function hashBytes(bytes) {
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const sha512 = createHash("sha512").update(bytes).digest("hex");
+    const integrity = `sha512-${Buffer.from(sha512, "hex").toString("base64")}`;
+    return { bytes: bytes.byteLength, sha256, sha512, integrity };
+}
+
 function hashDistAndPublishedFiles() {
     const distFiles = collectFiles(path.join(rootDir, "dist"));
     const staticFiles = [
@@ -53,7 +67,10 @@ function hashDistAndPublishedFiles() {
         "i18n.json",
         "validationRules.json",
         "LICENSE",
-        "SECURITY.md"
+        "SECURITY.md",
+        "README.md",
+        "CHANGELOG.md",
+        "documentation/AUDIT.md"
     ].map(name => path.join(rootDir, name)).filter(existsSync);
 
     const allFiles = [...distFiles, ...staticFiles]
@@ -73,21 +90,57 @@ function hashDistAndPublishedFiles() {
     return results;
 }
 
+function packAndHashTarball(keepPath) {
+    mkdirSync(artifactsDir, { recursive: true });
+    const tempDir  = mkdtempSync(path.join(artifactsDir, "repro-pack-"));
+    const cacheDir = path.join(tempDir, "npm-cache");
+    try {
+        const stdout = runNpm(
+            ["pack", "--ignore-scripts", "--silent", "--cache", cacheDir, "--pack-destination", tempDir],
+            { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }
+        );
+        const filename = stdout.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop();
+        if (!filename) {
+            throw new Error("npm pack did not report a tarball filename.");
+        }
+        const tarballPath = path.join(tempDir, filename);
+        const tgzBytes    = readFileSync(tarballPath);
+        const tarBytes    = gunzipSync(tgzBytes);
+
+        if (keepPath) {
+            copyFileSync(tarballPath, path.join(artifactsDir, filename));
+        }
+
+        return {
+            filename,
+            relativePath: `artifacts/${filename}`,
+            tgz:          hashBytes(tgzBytes),
+            unpackedTar:  hashBytes(tarBytes)
+        };
+    } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+    }
+}
+
 let finalHashes;
+let finalTarball;
 
 if (checksumsOnly) {
     if (!existsSync(path.join(rootDir, "dist", "node", "index.js"))) {
         runBuild();
     }
-    finalHashes = hashDistAndPublishedFiles();
+    finalHashes  = hashDistAndPublishedFiles();
+    finalTarball = packAndHashTarball(true);
 } else {
     console.log("Reproducible build verification — Pass 1/2...");
     runBuild();
-    const pass1 = hashDistAndPublishedFiles();
+    const pass1        = hashDistAndPublishedFiles();
+    const pass1Tarball = packAndHashTarball(false);
 
     console.log("Reproducible build verification — Pass 2/2...");
     runBuild();
-    const pass2 = hashDistAndPublishedFiles();
+    const pass2        = hashDistAndPublishedFiles();
+    const pass2Tarball = packAndHashTarball(true);
 
     const mismatches = [];
     const allKeys = new Set([...pass1.keys(), ...pass2.keys()]);
@@ -103,8 +156,24 @@ if (checksumsOnly) {
         }
     }
 
+    if (pass1Tarball.unpackedTar.sha512 !== pass2Tarball.unpackedTar.sha512) {
+        mismatches.push({
+            file:  `${pass2Tarball.filename} (uncompressed .tar)`,
+            pass1: pass1Tarball.unpackedTar.sha512,
+            pass2: pass2Tarball.unpackedTar.sha512
+        });
+    }
+
+    if (pass1Tarball.tgz.sha512 !== pass2Tarball.tgz.sha512) {
+        mismatches.push({
+            file:  `${pass2Tarball.filename} (compressed .tgz)`,
+            pass1: pass1Tarball.tgz.sha512,
+            pass2: pass2Tarball.tgz.sha512
+        });
+    }
+
     if (mismatches.length > 0) {
-        console.error(`Reproducible build FAILED: ${mismatches.length} file(s) differed between Pass 1 and Pass 2:`);
+        console.error(`Reproducible build FAILED: ${mismatches.length} artifact(s) differed between Pass 1 and Pass 2:`);
         for (const item of mismatches) {
             console.error(`  - ${item.file}`);
             console.error(`      pass 1: ${item.pass1}`);
@@ -113,8 +182,12 @@ if (checksumsOnly) {
         process.exit(1);
     }
 
-    finalHashes = pass2;
-    console.log(`Reproducible build PASSED: all ${finalHashes.size} files matched byte-for-byte across both clean builds.`);
+    finalHashes  = pass2;
+    finalTarball = pass2Tarball;
+    console.log(
+        `Reproducible build PASSED: all ${finalHashes.size} published files and tarball ${finalTarball.filename} ` +
+        `matched byte-for-byte across both clean builds.`
+    );
 }
 
 mkdirSync(artifactsDir, { recursive: true });
@@ -129,22 +202,32 @@ for (const [rel, info] of finalHashes.entries()) {
     manifestFiles[rel] = info;
 }
 
-const sha256Path   = path.join(artifactsDir, "SHA256SUMS.txt");
-const sha512Path   = path.join(artifactsDir, "SHA512SUMS.txt");
-const manifestPath = path.join(artifactsDir, "build-manifest.json");
+const sha256Path        = path.join(artifactsDir, "SHA256SUMS.txt");
+const sha512Path        = path.join(artifactsDir, "SHA512SUMS.txt");
+const tarballSha256Path = path.join(artifactsDir, "TARBALL-SHA256SUMS.txt");
+const tarballSha512Path = path.join(artifactsDir, "TARBALL-SHA512SUMS.txt");
+const manifestPath      = path.join(artifactsDir, "build-manifest.json");
 
 writeFileSync(sha256Path, sha256Lines.join("\n") + "\n", "utf8");
 writeFileSync(sha512Path, sha512Lines.join("\n") + "\n", "utf8");
+writeFileSync(tarballSha256Path, `${finalTarball.tgz.sha256}  ${finalTarball.relativePath}\n`, "utf8");
+writeFileSync(tarballSha512Path, `${finalTarball.tgz.sha512}  ${finalTarball.relativePath}\n`, "utf8");
 writeFileSync(manifestPath, JSON.stringify({
     package:      pkg.name,
     version:      pkg.version,
+    platform:     process.platform,
+    arch:         process.arch,
     nodeVersion:  process.version,
     reproducible: !checksumsOnly,
     fileCount:    finalHashes.size,
-    files:        manifestFiles
+    files:        manifestFiles,
+    tarball:      finalTarball
 }, null, 2) + "\n", "utf8");
 
-console.log(`Wrote checksum manifests (${finalHashes.size} files):`);
+console.log(`Wrote checksum manifests (${finalHashes.size} files + tarball):`);
 console.log(`  - ${path.relative(rootDir, sha256Path)}`);
 console.log(`  - ${path.relative(rootDir, sha512Path)}`);
+console.log(`  - ${path.relative(rootDir, tarballSha256Path)}`);
+console.log(`  - ${path.relative(rootDir, tarballSha512Path)}`);
 console.log(`  - ${path.relative(rootDir, manifestPath)}`);
+console.log(`  - ${finalTarball.relativePath} (sha256=${finalTarball.tgz.sha256})`);

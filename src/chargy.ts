@@ -80,14 +80,50 @@ export interface IMeterPublicKeySignatureCheckResult {
     readonly signer: string;
 }
 
-class RecordIndex {
-    readonly chargingPools    = new Array<chargyInterfaces.IChargingPool>();
-    readonly chargingStations = new Array<chargyInterfaces.IChargingStation>();
-    readonly EVSEs            = new Array<chargyInterfaces.IEVSE>();
-    readonly meters           = new Array<chargyInterfaces.IEnergyMeter>();
+function meterPublicKeyFingerprint(meter: chargyInterfaces.IEnergyMeter): string {
+    return (meter.publicKeys ?? [])
+        .map(pk => `${typeof pk.algorithm === "string" ? pk.algorithm : pk.algorithm.name}|${pk.value.replace(/\s+/g, "").toLowerCase()}`)
+        .sort()
+        .join(";");
+}
 
-    readonly getMeter: chargyInterfaces.GetMeterFunc = id =>
-        this.meters.find(meter => meter["@id"] === id) ?? null;
+class RecordIndex {
+    readonly chargingPools       = new Array<chargyInterfaces.IChargingPool>();
+    readonly chargingStations    = new Array<chargyInterfaces.IChargingStation>();
+    readonly EVSEs               = new Array<chargyInterfaces.IEVSE>();
+    readonly meters              = new Array<chargyInterfaces.IEnergyMeter>();
+    readonly conflictingMeterIds = new Set<string>();
+
+    public addMeter(meter: chargyInterfaces.IEnergyMeter): void {
+        const id           = meter["@id"];
+        const incomingKeys = meterPublicKeyFingerprint(meter);
+
+        if (incomingKeys.length > 0)
+        {
+            for (const existing of this.meters)
+            {
+                if (existing["@id"] !== id)
+                    continue;
+                const existingKeys = meterPublicKeyFingerprint(existing);
+                if (existingKeys.length > 0 && existingKeys !== incomingKeys)
+                {
+                    this.conflictingMeterIds.add(id);
+                    break;
+                }
+            }
+        }
+
+        this.meters.push(meter);
+    }
+
+    readonly getMeter: chargyInterfaces.GetMeterFunc = id => {
+        if (this.conflictingMeterIds.has(id))
+            return null;
+
+        return this.meters.find(meter => meter["@id"] === id && (meter.publicKeys?.length ?? 0) > 0)
+            ?? this.meters.find(meter => meter["@id"] === id)
+            ?? null;
+    };
 }
 
 export class Chargy {
@@ -102,7 +138,15 @@ export class Chargy {
 
     private index = new RecordIndex();
 
+    /**
+     * Last completed input CTR (legacy compatibility property).
+     * Note: Overwritten by concurrent imports on a shared `Chargy` instance; always use the returned CTR.
+     */
     public  currentCTR                = {} as chargeTransparencyRecord.IChargeTransparencyRecord;
+    /**
+     * Last completed processed CTR (legacy compatibility property).
+     * Note: Overwritten by concurrent imports on a shared `Chargy` instance; always use the returned CTR.
+     */
     public  internalCTR               = {} as chargeTransparencyRecord.IChargeTransparencyRecord;
 
     //#endregion
@@ -783,6 +827,10 @@ export class Chargy {
     }
 
     private readonly getIndexedMeter: chargyInterfaces.GetMeterFunc = id => this.index.getMeter(id);
+    /**
+     * Legacy instance-level meter lookup reflecting the last completed import.
+     * Note: Per-call verification uses an isolated `RecordIndex`; prefer reading meters from the returned CTR.
+     */
     public GetMeter: chargyInterfaces.GetMeterFunc = this.getIndexedMeter;
 
     //#endregion
@@ -1199,10 +1247,7 @@ export class Chargy {
         }
 
         if (mimeType === "application/x-bzip2") {
-            const decompressed = this.toUint8Array(seekBzip.decode(Buffer.from(archiveData)));
-            if (decompressed.byteLength > maxBytes)
-                throw new Error(`Decompressed bzip2 archive exceeded limit (${String(maxBytes)} bytes).`);
-
+            const decompressed = this.decodeBzip2WithinLimit(archiveData, maxBytes);
             const tarFiles     = this.extractTarArchive(decompressed, maxEntries, maxBytes);
 
             return tarFiles.length > 0
@@ -1328,7 +1373,9 @@ export class Chargy {
             if (!path.endsWith("/")) {
 
                 const remainingBytes = maxBytes - totalBytes;
-                if (remainingBytes < 0 || uncompressedSize > remainingBytes)
+                if (remainingBytes < 0 ||
+                    uncompressedSize > remainingBytes ||
+                    (compression === 0 && compressedSize > remainingBytes))
                     throw new Error(`ZIP archive decompressed size exceeded limit (${String(maxBytes)} bytes).`);
 
                 let fileData: Uint8Array;
@@ -1365,6 +1412,47 @@ export class Chargy {
         }
 
         return files;
+
+    }
+
+    private decodeBzip2WithinLimit(data:     Uint8Array,
+                                   maxBytes: number = MAX_DECOMPRESSED_BYTES): Uint8Array {
+
+        const chunkSize   = 65536;
+        const chunks: Uint8Array[] = [];
+        let   current     = new Uint8Array(Math.min(chunkSize, Math.max(1, maxBytes)));
+        let   chunkOffset = 0;
+        let   totalLength = 0;
+
+        seekBzip.decode(Buffer.from(data), {
+            writeByte(byte: number): void {
+                if (totalLength >= maxBytes)
+                    throw new Error(`Decompressed bzip2 archive exceeded limit (${String(maxBytes)} bytes).`);
+
+                if (chunkOffset >= current.length)
+                {
+                    chunks.push(current);
+                    const nextSize = Math.min(chunkSize, maxBytes - totalLength);
+                    current     = new Uint8Array(Math.max(1, nextSize));
+                    chunkOffset = 0;
+                }
+
+                current[chunkOffset++] = byte & 0xff;
+                totalLength++;
+            }
+        });
+
+        const result = new Uint8Array(totalLength);
+        let   offset = 0;
+        for (const chunk of chunks)
+        {
+            result.set(chunk, offset);
+            offset += chunk.length;
+        }
+        if (chunkOffset > 0)
+            result.set(current.subarray(0, chunkOffset), offset);
+
+        return result;
 
     }
 
@@ -1491,20 +1579,18 @@ export class Chargy {
 
                 if (fileInfo.type === "application/pdf" || fileInfo.name.endsWith(".pdf"))
                 {
-
-                    const pdfjsLib     = await importPdfJs();
-
-                    const pdfDocument  = fileInfo.data
-                                            ? await pdfjsLib.getDocument({ data: fileInfo.data }).promise
-                                            : fileInfo.path != null && fileInfo.path.length > 0
-                                                  ? await pdfjsLib.getDocument({ url: fileInfo.path }).promise
-                                                  : null;
-
-                    if (pdfDocument !== null)
+                    try
                     {
-                        try
-                        {
+                        const pdfjsLib     = await importPdfJs();
 
+                        const pdfDocument  = fileInfo.data
+                                                ? await pdfjsLib.getDocument({ data: fileInfo.data }).promise
+                                                : fileInfo.path != null && fileInfo.path.length > 0
+                                                      ? await pdfjsLib.getDocument({ url: fileInfo.path }).promise
+                                                      : null;
+
+                        if (pdfDocument !== null)
+                        {
                             // Since PDF.js 6.2 this is a Map, and its entries usually carry
                             // only metadata: the bytes are fetched lazily per attachment.
                             const attachments = await pdfDocument.getAttachments();
@@ -1539,12 +1625,12 @@ export class Chargy {
                                 });
 
                             }
-
-                        } catch (error) {
-                            console.error(`Error extracting PDF/A-3 attachments: ${String(error)}`);
                         }
                     }
-
+                    catch (error)
+                    {
+                        console.error(`Error extracting PDF/A-3 attachments: ${String(error)}`);
+                    }
                 }
 
                 //#endregion
@@ -2499,7 +2585,7 @@ export class Chargy {
                                             meter.chargingStation    = chargingStation;
                                             meter.chargingStationId  = chargingStation["@id"];
 
-                                            index.meters.push(meter);
+                                            index.addMeter(meter);
 
                                         }
 
@@ -2538,7 +2624,7 @@ export class Chargy {
                                     meter.chargingStation    = chargingStation;
                                     meter.chargingStationId  = chargingStation["@id"];
 
-                                    index.meters.push(meter);
+                                    index.addMeter(meter);
 
                                 }
 
@@ -2567,7 +2653,7 @@ export class Chargy {
                                 // meter.chargingStation    = chargingStation;
                                 // meter.chargingStationId  = chargingStation["@id"];
 
-                                index.meters.push(meter);
+                                index.addMeter(meter);
 
                             }
 
@@ -2615,7 +2701,7 @@ export class Chargy {
                                     meter.chargingStation    = chargingStation;
                                     meter.chargingStationId  = chargingStation["@id"];
 
-                                    index.meters.push(meter);
+                                    index.addMeter(meter);
 
                                 }
 
@@ -2657,7 +2743,7 @@ export class Chargy {
                             meter.chargingStation    = chargingStation;
                             meter.chargingStationId  = chargingStation["@id"];
 
-                            index.meters.push(meter);
+                            index.addMeter(meter);
 
                         }
 
@@ -2671,7 +2757,7 @@ export class Chargy {
                             meter.chargingStation    = chargingStation;
                             meter.chargingStationId  = chargingStation["@id"];
 
-                            index.meters.push(meter);
+                            index.addMeter(meter);
 
                         }
 
@@ -2682,6 +2768,21 @@ export class Chargy {
             }
 
             //#endregion
+
+            if (index.conflictingMeterIds.size > 0)
+            {
+                record.errors ??= [];
+                for (const meterId of index.conflictingMeterIds)
+                {
+                    record.errors.push(
+                        chargyInterfaces.CreateError(
+                            this.GetMultilanguageText(
+                                `Conflicting public keys for energy meter '${meterId}' within the same charge transparency record!`
+                            )
+                        )
+                    );
+                }
+            }
 
             const getMeter = this.GetMeter === this.getIndexedMeter ? index.getMeter : this.GetMeter;
             if (record.chargingSessions)
@@ -2721,11 +2822,8 @@ export class Chargy {
         for (const measurement of chargingSession.measurements ?? [])
         {
 
-            if (measurement.name !== "ENERGY_TOTAL" ||
-                measurement.values.length < 2)
-            {
+            if (measurement.values.length < 2)
                 continue;
-            }
 
             const firstValue = measurement.values.at(0);
             const lastValue  = measurement.values.at(-1);
@@ -2736,13 +2834,46 @@ export class Chargy {
                 continue;
             }
 
-            // EDL40 and PCDF already converted the signed reading to its unit.
-            const normalized = chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json" ||
-                               chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/PCDF+json";
-            const delta = lastValue.value.minus(firstValue.value);
-            const energyKWh = this.energyInKWh(delta, measurement.unit, normalized ? 0 : measurement.scale, measurement.unitEncoded);
+            let energyKWh: Decimal | undefined;
 
-            if (energyKWh !== undefined && this.isInplausibleChargingSessionTotalEnergy(energyKWh))
+            if (measurement.name === "ENERGY_TOTAL")
+            {
+                // Prefer the explicit `alreadyScaled` flag; keep legacy @context fallback for externally built CTRs.
+                const normalized = measurement.alreadyScaled === true ||
+                                   chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json" ||
+                                   chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/PCDF+json";
+                const delta = lastValue.value.minus(firstValue.value);
+                energyKWh = this.energyInKWh(delta, measurement.unit, normalized ? 0 : measurement.scale, measurement.unitEncoded);
+            }
+            else if (Array.isArray(measurement.phenomena))
+            {
+                const energyPhenomenon = measurement.phenomena
+                    .map(item => chargyLib.asJSONObject(item))
+                    .find(item => item !== undefined && (item["value"] === "value" || item["name"] === "Real Energy Imported"));
+
+                if (energyPhenomenon !== undefined)
+                {
+                    const phenUnit        = chargyLib.asString(energyPhenomenon["unit"]);
+                    const phenUnitEncoded = chargyLib.asNumber(energyPhenomenon["unitEncoded"]);
+                    const defaultScale    = chargyLib.asNumber(energyPhenomenon["scale"]) ?? 0;
+
+                    const firstRecord = firstValue as unknown as Record<string, unknown>;
+                    const lastRecord  = lastValue  as unknown as Record<string, unknown>;
+                    const firstScale  = typeof firstRecord["RCR_SF"] === "number" && Number.isSafeInteger(firstRecord["RCR_SF"])
+                                            ? firstRecord["RCR_SF"]
+                                            : defaultScale;
+                    const lastScale   = typeof lastRecord["RCR_SF"] === "number" && Number.isSafeInteger(lastRecord["RCR_SF"])
+                                            ? lastRecord["RCR_SF"]
+                                            : defaultScale;
+
+                    const firstKWh = this.energyInKWh(firstValue.value, phenUnit, firstScale, phenUnitEncoded);
+                    const lastKWh  = this.energyInKWh(lastValue.value,  phenUnit, lastScale,  phenUnitEncoded);
+                    if (firstKWh !== undefined && lastKWh !== undefined)
+                        energyKWh = lastKWh.minus(firstKWh);
+                }
+            }
+
+            if (energyKWh !== undefined && (energyKWh.lt(0) || this.isInplausibleChargingSessionTotalEnergy(energyKWh)))
                 return true;
 
         }

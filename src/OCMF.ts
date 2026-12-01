@@ -2567,7 +2567,7 @@ export class OCMF {
                                     try
                                     {
                                         ocmfRAWPayload  = combinedOCMF.substring(startIndex, endIndex + 1);
-                                        ocmfPayload     = JSON.parse(ocmfRAWPayload) as IOCMFPayload;
+                                        ocmfPayload     = chargyLib.parseJSONWithoutDuplicateKeys(ocmfRAWPayload) as IOCMFPayload;
                                     }
                                     catch
                                     {
@@ -2586,7 +2586,7 @@ export class OCMF {
 
                                     try
                                     {
-                                        ocmfSignature = JSON.parse(combinedOCMF.substring(startIndex, endIndex + 1)) as IOCMFSignature;
+                                        ocmfSignature = chargyLib.parseJSONWithoutDuplicateKeys(combinedOCMF.substring(startIndex, endIndex + 1)) as IOCMFSignature;
                                     }
                                     catch
                                     {

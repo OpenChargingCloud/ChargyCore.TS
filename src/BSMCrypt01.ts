@@ -917,7 +917,11 @@ export class BSMCrypt01 extends ACrypt {
 
                     timestamp:                                 dataSet.time,
                     Typ:                                       dataSet.Typ,
-                    value:                                     new Decimal(chargyLib.asNumber(dataSet.value) ?? NaN),
+                    value:                                     new Decimal(
+                                                                   typeof dataSet.value === "string" || typeof dataSet.value === "number"
+                                                                       ? dataSet.value
+                                                                       : NaN
+                                                               ),
                     value_displayPrefix:                       dataSet.valuePrefix,
                     value_displayPrecision:                    dataSet.valuePrecision,
 

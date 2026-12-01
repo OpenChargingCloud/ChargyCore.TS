@@ -39,7 +39,24 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
       exclude: [
         "src/declarations.d.ts",
         "src/index.ts"
-      ]
+      ],
+      // Minimum branch-coverage gates for the central cryptographic, ASN.1,
+      // and trust-boundary modules (PTB / EU MID & EU CRA regression guard).
+      thresholds: {
+        "src/SignatureCrypto.ts":       { branches: 95 },
+        "src/ASN1.ts":                  { branches: 95 },
+        "src/interfaces/secp224k1.ts":  { branches: 90 },
+        "src/ACrypt.ts":                { branches: 85 },
+        "src/PTBContainer.ts":          { branches: 85 },
+        "src/DocumentSignatures.ts":    { branches: 85 },
+        "src/OCMF.ts":                  { branches: 85 },
+        "src/MeterKeyVerification.ts":  { branches: 85 },
+        "src/LiveLinkPublicKeys.ts":    { branches: 83 },
+        "src/interfaces/CryptoUtils.ts":{ branches: 83 },
+        "src/PCDF.ts":                  { branches: 83 },
+        "src/SAFE_XML.ts":              { branches: 82 },
+        "src/LiveSessionContinuity.ts": { branches: 82 }
+      }
     }
   }
 });

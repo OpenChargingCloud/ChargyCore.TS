@@ -926,10 +926,19 @@ export function SetUInt64(dv: DataView, value: number, offset: number, reverse?:
 
 export function SetUInt64D(dv: DataView, value: Decimal, offset: number, reverse?: boolean): string
 {
-    if (!value.isInteger() || value.lt("-9223372036854775808") || value.gt("18446744073709551615"))
-        throw new RangeError("Meter reading must fit in eight bytes");
+    if (!value.isInteger() || value.lt(0) || value.gt("18446744073709551615"))
+        throw new RangeError("Unsigned 64-bit meter reading must be an integer in [0, 2^64 - 1]");
 
     dv.setBigUint64(offset, BigInt(value.toFixed()), reverse === true);
+    return buf2hex(new Uint8Array(dv.buffer, dv.byteOffset + offset, 8));
+}
+
+export function SetInt64D(dv: DataView, value: Decimal, offset: number, reverse?: boolean): string
+{
+    if (!value.isInteger() || value.lt("-9223372036854775808") || value.gt("9223372036854775807"))
+        throw new RangeError("Signed 64-bit meter reading must be an integer in [-2^63, 2^63 - 1]");
+
+    dv.setBigInt64(offset, BigInt(value.toFixed()), reverse === true);
     return buf2hex(new Uint8Array(dv.buffer, dv.byteOffset + offset, 8));
 }
 
@@ -1596,5 +1605,116 @@ export async function sha512____(message: string|DataView|Uint8Array): Promise<U
         hashBuffer = await crypto.subtle.digest('SHA-512', message as BufferSource);
 
     return new Uint8Array(hashBuffer);
+
+}
+
+type JSONScanFrame =
+    | { readonly kind: "object"; readonly keys: Set<string>; expectKey: boolean }
+    | { readonly kind: "array" };
+
+/**
+ * Parses a JSON document and rejects any object containing duplicate member names
+ * (including Unicode-escaped aliases such as `"\\u0052V"` vs. `"RV"`).
+ * Prevents parser-differential attacks on signed JSON payloads such as OCMF.
+ */
+export function parseJSONWithoutDuplicateKeys(rawJSON: string): unknown {
+
+    const parsed: unknown = JSON.parse(rawJSON);
+
+    const stack: JSONScanFrame[] = [];
+    const length = rawJSON.length;
+    let index = 0;
+
+    while (index < length)
+    {
+        const ch = rawJSON.charCodeAt(index);
+
+        if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d)
+        {
+            index++;
+            continue;
+        }
+
+        if (ch === 0x7b) // '{'
+        {
+            stack.push({ kind: "object", keys: new Set<string>(), expectKey: true });
+            index++;
+            continue;
+        }
+
+        if (ch === 0x7d) // '}'
+        {
+            stack.pop();
+            index++;
+            continue;
+        }
+
+        if (ch === 0x5b) // '['
+        {
+            stack.push({ kind: "array" });
+            index++;
+            continue;
+        }
+
+        if (ch === 0x5d) // ']'
+        {
+            stack.pop();
+            index++;
+            continue;
+        }
+
+        if (ch === 0x2c) // ','
+        {
+            const top = stack[stack.length - 1];
+            if (top?.kind === "object")
+                top.expectKey = true;
+            index++;
+            continue;
+        }
+
+        if (ch === 0x3a) // ':'
+        {
+            const top = stack[stack.length - 1];
+            if (top?.kind === "object")
+                top.expectKey = false;
+            index++;
+            continue;
+        }
+
+        if (ch === 0x22) // '"'
+        {
+            const start = index++;
+            while (index < length)
+            {
+                const sc = rawJSON.charCodeAt(index);
+                if (sc === 0x5c) // '\\'
+                {
+                    index += 2;
+                    continue;
+                }
+                if (sc === 0x22) // '"'
+                {
+                    index++;
+                    break;
+                }
+                index++;
+            }
+
+            const top = stack[stack.length - 1];
+            if (top?.kind === "object" && top.expectKey)
+            {
+                const decodedKey = JSON.parse(rawJSON.slice(start, index)) as string;
+                if (top.keys.has(decodedKey))
+                    throw new SyntaxError(`Duplicate JSON property key: ${decodedKey}`);
+                top.keys.add(decodedKey);
+                top.expectKey = false;
+            }
+            continue;
+        }
+
+        index++;
+    }
+
+    return parsed;
 
 }

@@ -1,7 +1,7 @@
 {
   "chargingSession": {
     "totalEnergy": {
-      "rule": [">", "500", "kWh"],
+      "rule": [">", "1500", "kWh"],
       "level": "low"
     }
   }

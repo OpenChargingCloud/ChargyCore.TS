@@ -29,8 +29,11 @@ import {
     readPublicKey,
     SAFEXML,
     secp224k1,
+    SetInt64D,
+    SetUInt64D,
     signJSONMessage,
     SignMessage,
+    WarningLevel,
     canonicalJSONBytes,
     canonicalJSONStringify,
     verifyDocumentSignatures,
@@ -1083,6 +1086,151 @@ describe("BuildMeasurementDetails and tampering branch coverage across all verif
         await assertDetailsForFixture("ptb.json",          fixtureBytes("PTBContainer/ptb-ocmf-testdata-01.json"),                       "application/json");
         await assertDetailsForFixture("chargepoint.chargy", fixtureBytes("ChargePoint/Testdata-2020-02/0024b1000002e300_2.chargy"),      "application/json");
         await assertDetailsForFixture("chargepoint.zip",   fixtureBytes("ChargePoint/Testdata-2020-02/0024b1000002e300_2_123017065_withPublicKey.zip"), "application/zip");
+    });
+
+});
+
+describe("PTB audit hardening regressions (64-bit bounds, energy plausibility, meter-key conflicts)", () => {
+
+    test("SetUInt64D and SetInt64D enforce disjoint 64-bit ranges and prevent -1 vs 2^64-1 collisions", async () => {
+        const dv = new DataView(new ArrayBuffer(8));
+
+        // Unsigned 64-bit: [0, 2^64 - 1]
+        expect(SetUInt64D(dv, new Decimal(0), 0, true)).toBe("0000000000000000");
+        expect(SetUInt64D(dv, new Decimal("18446744073709551615"), 0, true)).toBe("ffffffffffffffff");
+        expect(() => SetUInt64D(dv, new Decimal(-1), 0, true)).toThrow(RangeError);
+        expect(() => SetUInt64D(dv, new Decimal("18446744073709551616"), 0, true)).toThrow(RangeError);
+        expect(() => SetUInt64D(dv, new Decimal("1.5"), 0, true)).toThrow(RangeError);
+
+        // Signed 64-bit: [-2^63, 2^63 - 1]
+        expect(SetInt64D(dv, new Decimal(-1), 0, true)).toBe("ffffffffffffffff");
+        expect(SetInt64D(dv, new Decimal("-9223372036854775808"), 0, true)).toBe("0000000000000080");
+        expect(SetInt64D(dv, new Decimal("9223372036854775807"), 0, true)).toBe("ffffffffffffff7f");
+        expect(() => SetInt64D(dv, new Decimal("9223372036854775808"), 0, true)).toThrow(RangeError);
+        expect(() => SetInt64D(dv, new Decimal("18446744073709551615"), 0, true)).toThrow(RangeError);
+        expect(() => SetInt64D(dv, new Decimal("-9223372036854775809"), 0, true)).toThrow(RangeError);
+
+        // Alfen & EMH verifiers fail closed with InvalidMeasurement on out-of-range tampered values
+        const chargy = makeChargy();
+        const alfenParsed = await chargy.DetectAndConvertContentFormat([{
+            name: "alfen.xml",
+            type: "application/xml",
+            data: fixtureBytes("ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml")
+        }]);
+        expect(IsAChargeTransparencyRecord(alfenParsed)).toBe(true);
+        if (IsAChargeTransparencyRecord(alfenParsed))
+        {
+            const alfenVal = alfenParsed.chargingSessions?.[0]?.measurements?.[0]?.values[0] as IAlfenMeasurementValue | undefined;
+            expect(alfenVal).toBeDefined();
+            if (alfenVal !== undefined)
+            {
+                const res = await new AlfenCrypt01(chargy).VerifyMeasurement({
+                    ...alfenVal,
+                    value: new Decimal("18446744073709551615")
+                });
+                expect(res.status).toBe(VerificationResult.InvalidMeasurement);
+            }
+        }
+
+        const emhParsed = await chargy.DetectAndConvertContentFormat([{
+            name: "emh.chargy",
+            type: "application/json",
+            data: fixtureBytes("chargeIT/chargeIT-Testdata-02.chargy")
+        }]);
+        expect(IsAChargeTransparencyRecord(emhParsed)).toBe(true);
+        if (IsAChargeTransparencyRecord(emhParsed))
+        {
+            const emhVal = emhParsed.chargingSessions?.[0]?.measurements?.[0]?.values[0] as IEMHMeasurementValue | undefined;
+            expect(emhVal).toBeDefined();
+            if (emhVal !== undefined)
+            {
+                const res = await new EMHCrypt01(chargy).VerifyMeasurement({
+                    ...emhVal,
+                    value: new Decimal(-1)
+                });
+                expect(res.status).toBe(VerificationResult.InvalidMeasurement);
+            }
+        }
+    });
+
+    test("default validationRules allow e-truck charging up to 1500 kWh and apply plausibility to BSM sessions", async () => {
+        const defaultChargy = new Chargy(coreI18n, ["en"]);
+        expect(defaultChargy.validationRules.chargingSession?.totalEnergy?.rule).toEqual([">", "1500", "kWh"]);
+
+        // BSM session must be evaluated by the shared total-energy plausibility check
+        const strictBSMChargy = new Chargy(coreI18n, ["en"], {
+            chargingSession: { totalEnergy: { rule: [">", "1", "Wh"], level: WarningLevel.low } }
+        });
+        const bsmResult = await strictBSMChargy.DetectAndConvertContentFormat([{
+            name: "bsm-ws36a-good.json",
+            type: "application/json",
+            data: fixtureBytes("chargeIT/bsm/bsm-ws36a-good.json")
+        }]);
+        expect(IsAChargeTransparencyRecord(bsmResult)).toBe(true);
+        if (IsAChargeTransparencyRecord(bsmResult))
+            expect(bsmResult.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.InplausibleMeasurement);
+
+        // Relaxed rule lets the same BSM session pass
+        const normalBSMResult = await defaultChargy.DetectAndConvertContentFormat([{
+            name: "bsm-ws36a-good.json",
+            type: "application/json",
+            data: fixtureBytes("chargeIT/bsm/bsm-ws36a-good.json")
+        }]);
+        expect(IsAChargeTransparencyRecord(normalBSMResult)).toBe(true);
+        if (IsAChargeTransparencyRecord(normalBSMResult))
+            expect(normalBSMResult.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+    });
+
+    test("flags negative total energy deltas as implausible even when signatures verify", async () => {
+        const chargy = makeChargy();
+        const lines  = fixtureText("ALFEN/signed-negative-scale.alfen").trim().split(/\r?\n/);
+        expect(lines.length).toBe(2);
+
+        // Parse raw Alfen CTR (9007199254740992 -> 9007199254740993, scale -1), then reverse values -> -0.1 Wh delta
+        const rawCTR = new Alfen(chargy).TryToParseALFENFormat(lines, {});
+        expect(IsAChargeTransparencyRecord(rawCTR)).toBe(true);
+        if (IsAChargeTransparencyRecord(rawCTR))
+        {
+            const values = rawCTR.chargingSessions?.[0]?.measurements?.[0]?.values;
+            expect(values?.length).toBe(2);
+            values?.reverse();
+
+            const rechecked = await chargy.DetectAndConvertContentFormat([{
+                name: "reversed.chargy",
+                type: "application/json",
+                data: new TextEncoder().encode(JSON.stringify(rawCTR))
+            }]);
+            expect(IsAChargeTransparencyRecord(rechecked)).toBe(true);
+            if (IsAChargeTransparencyRecord(rechecked))
+                expect(rechecked.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.InplausibleMeasurement);
+        }
+    });
+
+    test("fails closed when two merged CTRs claim the same energyMeterId with conflicting public keys", async () => {
+        const chargy    = makeChargy();
+        const firstRaw  = fixtureText("chargeIT/chargeIT-Testdata-02.chargy");
+        const secondObj = JSON.parse(firstRaw) as {
+            signedMeterValues?: Array<{ meterInfo?: { publicKey?: string } }>;
+        };
+        const entries = secondObj.signedMeterValues ?? [];
+        expect(entries.length).toBeGreaterThan(0);
+        for (const entry of entries)
+        {
+            if (entry.meterInfo !== undefined)
+                entry.meterInfo.publicKey = "04" + "ff".repeat(48);
+        }
+
+        const conflictResult = await chargy.DetectAndConvertContentFormat([
+            { name: "first.chargy",  type: "application/json", data: new TextEncoder().encode(firstRaw)                  },
+            { name: "second.chargy", type: "application/json", data: new TextEncoder().encode(JSON.stringify(secondObj)) }
+        ]);
+        expect(IsAChargeTransparencyRecord(conflictResult)).toBe(true);
+        if (IsAChargeTransparencyRecord(conflictResult))
+        {
+            expect(conflictResult.errors?.length ?? 0).toBeGreaterThan(0);
+            for (const session of conflictResult.chargingSessions ?? [])
+                expect(session.verificationResult?.status).not.toBe(SessionVerificationResult.ValidSignature);
+        }
     });
 
 });
