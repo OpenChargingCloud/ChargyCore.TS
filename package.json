@@ -19,7 +19,8 @@
     "CHANGELOG.md",
     "LICENSE",
     "SECURITY.md",
-    "documentation/AUDIT.md"
+    "documentation/AUDIT.md",
+    "documentation/AUDIT.de.md"
   ],
   "exports": {
     ".": {

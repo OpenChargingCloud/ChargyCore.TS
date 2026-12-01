@@ -2,7 +2,7 @@
 
 Chargy is a transparency software family for secure and transparent e-mobility charging processes, as defined by the German *Eichrecht* (MessEG / MessEV, EU MID 2014/32/EU, WELMEC 7.2, PTB-A 50.7). It allows end users to verify the cryptographic signatures of energy measurements within charge detail records and provides structured metadata extensions to simplify the entire verification workflow for drivers and operators.
 
-For the detailed PTB / EU MID & EU CRA audit guide, layer boundaries, traceability matrix, cryptographic inventory, SBOM and reproducible-build procedures, see [`AUDIT.md`](AUDIT.md).
+For the detailed PTB / EU MID, EU CRA, and EU NIS2 audit guide, threat model, layer boundaries, traceability matrix, cryptographic inventory, SBOM and cross-OS reproducible-build procedures, see [`AUDIT.md`](AUDIT.md) (English) or [`AUDIT.de.md`](AUDIT.de.md) (Deutsch).
 
 ## Introduction and Goals
 

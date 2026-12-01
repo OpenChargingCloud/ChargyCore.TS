@@ -119,7 +119,8 @@ describe("conditional build artifacts", () => {
         }
       }));
 
-      const okOut = execFileSync(process.execPath, [comparator, linuxPath, windowsPath, macosPath, "--out-dir", outDir], { encoding: "utf8" });
+      const isolatedEnv = { ...process.env, GITHUB_STEP_SUMMARY: "" };
+      const okOut = execFileSync(process.execPath, [comparator, linuxPath, windowsPath, macosPath, "--out-dir", outDir], { encoding: "utf8", env: isolatedEnv });
       expect(okOut).toContain("PASSED across 3 platforms");
       const report = JSON.parse(readFileSync(join(outDir, "cross-os-reproducibility-report.json"), "utf8"));
       expect(report.status).toBe("PASSED");
@@ -129,7 +130,7 @@ describe("conditional build artifacts", () => {
 
       let failed = false;
       try {
-        execFileSync(process.execPath, [comparator, linuxPath, badPath], { stdio: "pipe" });
+        execFileSync(process.execPath, [comparator, linuxPath, badPath], { stdio: "pipe", env: isolatedEnv });
       } catch {
         failed = true;
       }

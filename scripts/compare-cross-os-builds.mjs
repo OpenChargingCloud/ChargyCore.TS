@@ -20,6 +20,7 @@ const args = process.argv.slice(2);
 const manifestPaths = [];
 let outDir = null;
 let allowCrossArchGzip = false;
+let writeGithubSummary = false;
 
 for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -27,13 +28,15 @@ for (let i = 0; i < args.length; i++) {
         outDir = args[++i] ?? null;
     } else if (arg === "--allow-cross-arch-gzip") {
         allowCrossArchGzip = true;
+    } else if (arg === "--github-summary") {
+        writeGithubSummary = true;
     } else if (!arg.startsWith("--")) {
         manifestPaths.push(arg);
     }
 }
 
 if (manifestPaths.length < 2) {
-    console.error("Usage: node scripts/compare-cross-os-builds.mjs <manifest1.json> <manifest2.json> [manifest3.json ...] [--out-dir <dir>] [--allow-cross-arch-gzip]");
+    console.error("Usage: node scripts/compare-cross-os-builds.mjs <manifest1.json> <manifest2.json> [manifest3.json ...] [--out-dir <dir>] [--allow-cross-arch-gzip] [--github-summary]");
     process.exit(1);
 }
 
@@ -138,15 +141,28 @@ const report = {
     files:                fileComparisons
 };
 
+const statusIcon = report.status === "PASSED" ? "✅" : "❌";
+const platformList = report.platforms.map(p => `\`${p.platform}/${p.arch}\``).join(", ");
+const refIntegrity = reference.data.tarball?.tgz?.integrity ?? "-";
+const commitSha = process.env.GITHUB_SHA ?? null;
+
 const mdLines = [
-    `## Cross-OS Reproducible Build Verification (${report.status})`,
+    `## ${statusIcon} Cross-OS Reproducible Build Verification — ${report.status}`,
+    "",
+    report.status === "PASSED"
+        ? `> Independent clean builds on ${platformList} (each verified across two clean passes with locked dependencies) produced **100 % byte-for-byte identical** published files and \`npm pack\` archives.`
+        : `> **Verification failed:** One or more build outputs differed across ${platformList}. See the Errors section below.`,
     "",
     `- **Package:** \`${report.package}@${report.version}\``,
-    `- **Published files matched byte-for-byte:** ${report.publishedFilesMatch ? "YES" : "NO"} (${report.publishedFilesCount}/${report.publishedFilesCount})`,
-    `- **Uncompressed \`.tar\` archive matched byte-for-byte:** ${report.unpackedTarMatch ? "YES" : "NO"}`,
-    `- **Compressed \`.tgz\` tarball matched byte-for-byte:** ${report.compressedTgzMatch ? "YES" : "NO"}`,
+    ...(commitSha ? [`- **Git Commit:** \`${commitSha}\``] : []),
+    `- **Published files matched byte-for-byte:** ${report.publishedFilesMatch ? "✅ YES" : "❌ NO"} (${fileComparisons.filter(f => f.identical).length}/${report.publishedFilesCount})`,
+    `- **Uncompressed \`.tar\` archive matched byte-for-byte:** ${report.unpackedTarMatch ? "✅ YES" : "❌ NO"}`,
+    `- **Compressed \`.tgz\` tarball matched byte-for-byte:** ${report.compressedTgzMatch ? "✅ YES" : "❌ NO"}`,
+    `- **Tarball SRI (\`npm\` integrity):** \`${refIntegrity}\``,
     "",
     "### Platforms & Tarball Digests",
+    "",
+    "All rows below must show identical `.tar` and `.tgz` SHA-256 digests across every operating system and CPU architecture:",
     "",
     "| Platform | Arch | Node | Files | `.tar` SHA-256 | `.tgz` SHA-256 |",
     "|---|---|---|---:|---|---|"
@@ -161,14 +177,14 @@ for (const p of report.platforms) {
 
 mdLines.push(
     "",
-    "### Published Artifacts (Identical Across All Platforms)",
+    "### Published Artifacts (Byte-for-Byte Comparison Across All Platforms)",
     "",
-    "| File | Bytes | SHA-256 | Match |",
+    "| File | Bytes | SHA-256 | Status |",
     "|---|---:|---|---|"
 );
 
 for (const f of fileComparisons) {
-    mdLines.push(`| \`${f.file}\` | ${f.bytes ?? "-"} | \`${f.sha256 ?? "-"}\` | ${f.identical ? "OK" : "MISMATCH"} |`);
+    mdLines.push(`| \`${f.file}\` | ${f.bytes ?? "-"} | \`${f.sha256 ?? "-"}\` | ${f.identical ? "✅ Identical" : "❌ Mismatch"} |`);
 }
 
 if (warnings.length > 0) {
@@ -186,7 +202,7 @@ if (outDir) {
     writeFileSync(path.join(outDir, "cross-os-reproducibility-report.md"), markdown, "utf8");
 }
 
-if (process.env.GITHUB_STEP_SUMMARY) {
+if (writeGithubSummary && process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown, "utf8");
 }
 

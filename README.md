@@ -101,7 +101,7 @@ Following the strict software separation requirements of WELMEC 7.2 and PTB-A 50
 - [Chargy Desktop App](https://github.com/OpenChargingCloud/ChargyDesktopApp/) (Electron)
 - [Chargy Mobile Apps](https://github.com/OpenChargingCloud/ChargyMobileApp/) (Android/iOS)
 
-For PTB / EU MID and EU CRA audit guidance (software separation, traceability matrix, cryptographic inventory, SBOM and reproducible builds), see [`documentation/AUDIT.md`](documentation/AUDIT.md) and [`SECURITY.md`](SECURITY.md).
+For PTB / EU MID, EU CRA, and EU NIS2 audit guidance (software separation, threat model, traceability matrix, cryptographic inventory, SBOM and cross-OS reproducible builds), see [`documentation/AUDIT.md`](documentation/AUDIT.md) (English), [`documentation/AUDIT.de.md`](documentation/AUDIT.de.md) (Deutsch), and [`SECURITY.md`](SECURITY.md).
 
 
 ## Usage

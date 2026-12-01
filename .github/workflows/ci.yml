@@ -261,7 +261,8 @@ jobs:
             artifacts/cross-os/reproducible-build-linux/build-manifest.json \
             artifacts/cross-os/reproducible-build-windows/build-manifest.json \
             artifacts/cross-os/reproducible-build-macos/build-manifest.json \
-            --out-dir artifacts/cross-os-report
+            --out-dir artifacts/cross-os-report \
+            --github-summary
 
       - name: Upload cross-OS reproducibility report
         if: ${{ !cancelled() }}

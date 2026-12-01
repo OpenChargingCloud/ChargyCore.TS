@@ -66,9 +66,10 @@ and PDF/A-3 attachments — are summarized in the
 
 ## Architecture & Audit
 
-- [AUDIT.md](AUDIT.md) — PTB (EU MID / WELMEC 7.2 / PTB-A 50.7) & EU CRA audit
-  guide, layer separation, traceability matrix, cryptographic inventory, SBOM
-  and reproducible-build verification.
+- [AUDIT.md](AUDIT.md) (English) / [AUDIT.de.md](AUDIT.de.md) (Deutsch) — PTB
+  (EU MID / WELMEC 7.2 / PTB-A 50.7), EU CRA, and EU NIS2 audit guide, threat
+  model, layer separation, traceability matrix, cryptographic inventory, SBOM,
+  and cross-OS reproducible-build verification.
 - [SoftwareArchitecture.md](SoftwareArchitecture.md) — overall library
   architecture (also available as `SoftwareArchitecture.svg` / `.pdf`).
 - Data flow overview: `DataFlow.svg` / `DataFlow.png` / `DataFlow.pdf`.
