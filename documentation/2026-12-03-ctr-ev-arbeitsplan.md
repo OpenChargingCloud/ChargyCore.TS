@@ -58,16 +58,16 @@ Bilanzgleichungen (exakt in Joule vor Ausgaberundung über das gemeinsame beobac
 
 ## 6. mCBOR-Drahtformat und COSE absichern
 
-- [ ] Die Tag-44252-Zuordnung nach Objekttyp und Schemapfad festlegen. Unter anderem Messwerte, Zeitintervalle, SoC und relative Unsicherheit aufnehmen. Freitext, IDs, Schlüssel und Signaturbytes bewahren. Ungültige metrologische Pflichtfelder am konkreten Pfad melden. Für Felder mit mehreren erlaubten Darstellungen, etwa Uptime, jede Variante ausdrücklich spezifizieren.
-- [ ] Den Vertrag für bereits JCS-signierte JSON-Daten definieren. Wenn mCBOR die ursprüngliche lexikalische Form verändert, muss eine weiterhin als prüfbar ausgewiesene JCS-Signatur auf die ursprünglichen Bytes zurückführbar sein. Andernfalls die Konvertierung mit einem eindeutigen Ergebnis beenden.
-- [ ] Beim COSE-Lesen auch verzögert ausgewertete Header und Gegensignaturen in die strukturierte Fehlerbehandlung einbeziehen. Den tatsächlich verifizierten eingebetteten oder separat mitgelieferten Payload durch denselben mCBOR-Dekoder und die passende Objektprüfung führen. Primärsignatur und jede relevante Gegenzeichnung getrennt ausweisen.
+- [x] Die Tag-44252-Zuordnung nach Objekttyp und Schemapfad festlegen. Unter anderem Messwerte, Zeitintervalle, SoC und relative Unsicherheit aufnehmen. Freitext, IDs, Schlüssel und Signaturbytes bewahren. Ungültige metrologische Pflichtfelder am konkreten Pfad melden. Für Felder mit mehreren erlaubten Darstellungen, etwa Uptime, jede Variante ausdrücklich spezifizieren.
+- [x] Den Vertrag für bereits JCS-signierte JSON-Daten definieren. Wenn mCBOR die ursprüngliche lexikalische Form verändert, muss eine weiterhin als prüfbar ausgewiesene JCS-Signatur auf die ursprünglichen Bytes zurückführbar sein. Andernfalls die Konvertierung mit einem eindeutigen Ergebnis beenden.
+- [x] Beim COSE-Lesen auch verzögert ausgewertete Header und Gegensignaturen in die strukturierte Fehlerbehandlung einbeziehen. Den tatsächlich verifizierten eingebetteten oder separat mitgelieferten Payload durch denselben mCBOR-Dekoder und die passende Objektprüfung führen. Primärsignatur und jede relevante Gegenzeichnung getrennt ausweisen.
 - **Abnahme:** Feste Bytevektoren mit dokumentierter, vom Chargy-Encoder unabhängiger Herkunft für Tag 44252, COSE_Sign1 und Stationsgegenzeichnung. Am Schemapfad den tatsächlichen CBOR-Typ prüfen. Gegenproben umfassen einen als Text codierten Pflichtmesswert, metrologisch aussehenden Freitext, nichtkanonische JCS-Eingabe, Detached Payload und fehlerhafte Gegenzeichnungsheader.
 
 ## 7. SBOM und Freigabe prüfen
 
-- [ ] Laufzeitabhängigkeiten einschließlich optionaler Pakete ausgehend vom Root-Paket und Lockfile auflösen. Für `pngjs` sowohl die Komponente als auch ihre Beziehung zum Root-Paket prüfen. Hashbezeichner getrennt nach SPDX und CycloneDX ausgeben. Beide Artefakte gegen das jeweilige Schema validieren und den bestehenden Determinismusvergleich beibehalten.
-- [ ] Nach den fachlichen Regressionstests die Branch-Coverage der EV-Module erneut messen. Für Merge, mCBOR/COSE, Einheiten- und Statusentscheidungen die noch fehlenden Zweige einzeln bewerten und erreichte Mindestwerte in CI festhalten.
-- [ ] `documentation/AUDIT.md` und `documentation/AUDIT.de.md` um die neuen EV-/mCBOR-Module, das CTR-EV-JCS-Profil v1 und die zusätzlichen Coverage-Gates nachführen.
+- [x] Laufzeitabhängigkeiten einschließlich optionaler Pakete ausgehend vom Root-Paket und Lockfile auflösen. Für `pngjs` sowohl die Komponente als auch ihre Beziehung zum Root-Paket prüfen. Hashbezeichner getrennt nach SPDX und CycloneDX ausgeben. Beide Artefakte gegen das jeweilige Schema validieren und den bestehenden Determinismusvergleich beibehalten.
+- [x] Nach den fachlichen Regressionstests die Branch-Coverage der EV-Module erneut messen. Für Merge, mCBOR/COSE, Einheiten- und Statusentscheidungen die noch fehlenden Zweige einzeln bewerten und erreichte Mindestwerte in CI festhalten.
+- [x] `documentation/AUDIT.md` und `documentation/AUDIT.de.md` um die neuen EV-/mCBOR-Module, das CTR-EV-JCS-Profil v1 und die zusätzlichen Coverage-Gates nachführen.
 - **Freigabe:** `npm run verify`, `npm run test:coverage`, die bisherigen Reproduzierbarkeitsprüfungen und die neuen SBOM-Prüfungen bestehen. Der gepackte Node- und Browser-Consumer importiert mindestens einen signierten CTR‑EV über den öffentlichen Dateieinstieg. Die Ausgabe belegt Signierer, Messwertbindung und fachliches Urteil anhand derselben Fixture.
 
 ## Reihenfolge

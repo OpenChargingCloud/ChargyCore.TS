@@ -140,4 +140,96 @@ describe("conditional build artifacts", () => {
     }
   });
 
+  test("SBOM generator produces valid deterministic CycloneDX 1.6 and SPDX 2.3 documents including optional pngjs", () => {
+    const artifactsRoot = join(projectRoot, "artifacts");
+    mkdirSync(artifactsRoot, { recursive: true });
+    const tmpDir = mkdtempSync(join(artifactsRoot, "sbom-test-"));
+    try {
+      const sbomScript = join(projectRoot, "scripts", "generate-sbom.mjs");
+      const outA = join(tmpDir, "run-a");
+      const outB = join(tmpDir, "run-b");
+      const env = { ...process.env, SOURCE_DATE_EPOCH: "1764796800" };
+
+      execFileSync(process.execPath, [sbomScript, "--out-dir", outA], { encoding: "utf8", env });
+      execFileSync(process.execPath, [sbomScript, "--out-dir", outB], { encoding: "utf8", env });
+
+      const cdxRawA  = readFileSync(join(outA, "sbom.cdx.json"),  "utf8");
+      const cdxRawB  = readFileSync(join(outB, "sbom.cdx.json"),  "utf8");
+      const spdxRawA = readFileSync(join(outA, "sbom.spdx.json"), "utf8");
+      const spdxRawB = readFileSync(join(outB, "sbom.spdx.json"), "utf8");
+
+      // Deterministic under SOURCE_DATE_EPOCH
+      expect(cdxRawA).toBe(cdxRawB);
+      expect(spdxRawA).toBe(spdxRawB);
+
+      const cdx  = JSON.parse(cdxRawA);
+      const spdx = JSON.parse(spdxRawA);
+
+      // CycloneDX 1.6 structural & enum validation
+      expect(cdx.bomFormat).toBe("CycloneDX");
+      expect(cdx.specVersion).toBe("1.6");
+      expect(cdx.serialNumber).toMatch(/^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(cdx.metadata.timestamp).toBe("2025-12-03T21:20:00.000Z");
+
+      const validCdxAlgs = new Set(["SHA-256", "SHA-384", "SHA-512"]);
+      const cdxRefs = new Set([cdx.metadata.component["bom-ref"]]);
+      for (const comp of cdx.components) {
+        expect(comp.type).toBe("library");
+        expect(typeof comp["bom-ref"]).toBe("string");
+        expect(["required", "optional"]).toContain(comp.scope);
+        cdxRefs.add(comp["bom-ref"]);
+        for (const h of comp.hashes ?? []) {
+          expect(validCdxAlgs.has(h.alg), `Invalid CycloneDX hash alg: ${h.alg}`).toBe(true);
+          expect(h.content).toMatch(/^[0-9a-f]+$/);
+        }
+      }
+      for (const depEntry of cdx.dependencies) {
+        expect(cdxRefs.has(depEntry.ref), `Unknown CycloneDX dep ref: ${depEntry.ref}`).toBe(true);
+        for (const target of depEntry.dependsOn ?? []) {
+          expect(cdxRefs.has(target), `Unknown CycloneDX dependsOn target: ${target}`).toBe(true);
+        }
+      }
+
+      // Optional runtime dependency `pngjs` must be present AND linked from root in CycloneDX
+      const cdxPngjs = cdx.components.find(c => c.name === "pngjs");
+      expect(cdxPngjs, "pngjs must be included in CycloneDX components").toBeDefined();
+      expect(cdxPngjs.scope).toBe("optional");
+      const cdxRootDeps = cdx.dependencies.find(d => d.ref === cdx.metadata.component["bom-ref"]);
+      expect(cdxRootDeps.dependsOn).toContain(cdxPngjs["bom-ref"]);
+
+      // SPDX 2.3 structural & enum validation
+      expect(spdx.spdxVersion).toBe("SPDX-2.3");
+      expect(spdx.dataLicense).toBe("CC0-1.0");
+      expect(spdx.SPDXID).toBe("SPDXRef-DOCUMENT");
+      expect(spdx.creationInfo.created).toBe("2025-12-03T21:20:00.000Z");
+
+      const validSpdxAlgs = new Set(["SHA256", "SHA384", "SHA512"]);
+      const spdxIds = new Set(["SPDXRef-DOCUMENT"]);
+      for (const p of spdx.packages) {
+        expect(p.SPDXID).toMatch(/^SPDXRef-[A-Za-z0-9.-]+$/);
+        spdxIds.add(p.SPDXID);
+        for (const c of p.checksums ?? []) {
+          expect(validSpdxAlgs.has(c.algorithm), `Invalid SPDX 2.3 checksum algorithm: ${c.algorithm}`).toBe(true);
+          expect(c.checksumValue).toMatch(/^[0-9a-f]+$/);
+        }
+      }
+      for (const rel of spdx.relationships) {
+        expect(spdxIds.has(rel.spdxElementId), `Unknown SPDX element: ${rel.spdxElementId}`).toBe(true);
+        expect(spdxIds.has(rel.relatedSpdxElement), `Unknown related SPDX element: ${rel.relatedSpdxElement}`).toBe(true);
+      }
+
+      // Optional runtime dependency `pngjs` must be present AND linked to root as OPTIONAL_DEPENDENCY_OF in SPDX
+      const spdxRoot  = spdx.packages[0];
+      const spdxPngjs = spdx.packages.find(p => p.name === "pngjs");
+      expect(spdxPngjs, "pngjs must be included in SPDX packages").toBeDefined();
+      expect(spdx.relationships).toContainEqual({
+        spdxElementId:      spdxPngjs.SPDXID,
+        relationshipType:   "OPTIONAL_DEPENDENCY_OF",
+        relatedSpdxElement: spdxRoot.SPDXID
+      });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
 });
