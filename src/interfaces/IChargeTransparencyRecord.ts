@@ -158,6 +158,7 @@ export interface IMeasurement
 {
     "@context"?:                  chargyInterfaces.LinkedDataContext| Array<chargyInterfaces.LinkedDataContext> | undefined;
     chargingSession?:             IChargingSession                 | undefined;
+    clockId?:                      string | undefined;
     energyMeterId:                string;
     phenomena?:                   unknown[]                        | undefined;
     name:                         string;
@@ -188,6 +189,10 @@ export interface IMeasurementValue
     method?:                      ACrypt                                          | undefined;
     previousValue?:               IMeasurementValue                               | undefined;
 
+    /** Absolute uncertainty of this scaled energy register reading (e.g. "1 Wh"). */
+    measurementUncertainty?:      string | undefined;
+    trigger?:                     string | undefined;
+    scheduledRequestId?:          string | undefined;
     timestamp:                    chargyInterfaces.Timestamp;
     value:                        chargyInterfaces.MeasurementMagnitude;
     value_displayPrefix?:         chargyInterfaces.DisplayPrefixes                | undefined;

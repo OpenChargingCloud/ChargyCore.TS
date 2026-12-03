@@ -18,6 +18,7 @@
 import type * as chargyInterfaces          from './chargyInterfaces';
 import type * as chargyLib                 from './chargyLib';
 import type * as publicKeyInfo             from './IPublicKeyInfo';
+import type { IDocumentSignaturesResult }  from '../DocumentSignatures';
 import type { IEVSignaturesResult, IEVSignatureContext } from '../EVSignaturePolicy';
 
 
@@ -484,6 +485,7 @@ export interface ICPStateEventRecord {
     eventId?:                       string                    | undefined;
     issuerRole:                     "electricVehicle" | "chargingStation" | "unknown";
     timestamp:                      chargyInterfaces.Timestamp;
+    peerClockId?:                   string | undefined;
     alignedTimestamp?:              chargyInterfaces.Timestamp | undefined;
     previousState?:                 string                    | undefined;
     currentState?:                  string                    | undefined;
@@ -513,6 +515,11 @@ export interface IEVDirectionReconciliationVerification {
     evEnergy?:                      chargyInterfaces.WattHour | undefined;
     evAuxiliaryEnergy?:             chargyInterfaces.WattHour | undefined;
     difference?:                    chargyInterfaces.WattHour | undefined;
+    interval?: { begin: string; end: string } | undefined;
+    residual?: chargyInterfaces.WattHour | undefined;
+    uncertaintyBound?: chargyInterfaces.WattHour | undefined;
+    verdict?: "withinTolerance" | "deviation" | "unknown" | undefined;
+    declaredVerdict?: IEVReconciliationDirectionSummary["verdict"];
     declaredResidual?:              chargyInterfaces.WattHour | undefined;
     independentOfEVSE:              boolean;
     calibrated:                     boolean;
@@ -530,6 +537,8 @@ export interface IEVReconciliationVerificationResult {
 
 export interface IDualCTRSessionComparison {
     sessionId:                      string;
+    status?: EVVerificationStatus;
+    confirmationConflicts?: Array<{ confirmationId: string; station: IEVConfirmation[]; vehicle: IEVConfirmation[] }>;
     matchedInBoth:                  boolean;
     omittedConfirmationIds:         Array<string>;
     omittedRejectionIds:            Array<string>;
@@ -539,6 +548,10 @@ export interface IDualCTRSessionComparison {
 
 export interface IDualCTRMergeResult {
     status:                         EVVerificationStatus;
+    originals?: Record<"station" | "vehicle", {
+        document: IDocumentSignaturesResult;
+        sessions: Array<{ sessionId: string; verification?: IEVSessionVerificationResult | undefined }>;
+    }>;
     mergedCTR:                      unknown;
     sessionComparisons:             Array<IDualCTRSessionComparison>;
     findings:                       Array<IEVFinding>;

@@ -459,8 +459,10 @@ export function verifySessionEVData(
         return result;
     });
 
-    const controllerSeries = session.clockComparisons?.find(s => s.peerRole === "stationController");
-    const meterSeries      = session.clockComparisons?.find(s => s.peerRole === "energyMeter");
+    const controllers = session.clockComparisons?.filter(s => s.peerRole === "stationController");
+    const meters = session.clockComparisons?.filter(s => s.peerRole === "energyMeter");
+    const controllerSeries = controllers?.length === 1 ? controllers[0] : undefined;
+    const meterSeries = meters?.length === 1 ? meters[0] : undefined;
     const stationToMeterOffset = controllerSeries !== undefined && meterSeries !== undefined
         ? computeStationToMeterOffset(controllerSeries, meterSeries) ?? undefined
         : undefined;
@@ -485,7 +487,7 @@ export function verifySessionEVData(
               session.scheduledReadingRequests ?? [],
               session,
               docAsJSON,
-              options.publicKeys !== undefined ? { publicKeys: options.publicKeys } : {}
+              { publicKeys: options.publicKeys, clockStepThreshold: options.clockOptions?.clockStepThreshold }
           )
         : undefined;
 

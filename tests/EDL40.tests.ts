@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { verifyEVConfirmations } from "../src/EVConfirmationVerification";
+import type { IEDL40MeasurementValue } from "../src/EDL40";
 import { readFileSync } from "node:fs";
 import { DOMParser } from "@oozcitak/dom";
 import { describe, expect, test, vi } from "vitest";
@@ -108,6 +111,16 @@ describe("EDL40/ISA Chargy integration", () => {
 
         if (IsAChargeTransparencyRecord(result))
         {
+            const session = result.chargingSessions?.[0];
+            const measurement = session?.measurements?.[0];
+            const value = measurement?.values[0] as IEDL40MeasurementValue | undefined;
+            if (!session || !measurement || !value) throw new Error("Missing EDL40 sample");
+            const hash = createHash("sha256").update(Buffer.from(value.edl40Document.signedData, "hex")).digest("hex");
+            const [confirmation] = verifyEVConfirmations([{ "@id": "confirmation", timestamp: value.timestamp, decision: "accepted",
+                stationReadingRef: { energyMeterId: measurement.energyMeterId, timestamp: value.timestamp, obis: measurement.obis,
+                    paginationId: value.paginationId, reading: value.value.toString() + " kWh", rawPayloadFormat: "EDL40", rawPayloadHash: "sha256:" + hash }
+            }], session, {});
+            expect(confirmation?.stationReadingMatched).toBe(true);
             expect(result.chargingSessions).toHaveLength(1);
             expect(result.chargingSessions?.[0]?.["@context"]).toBe("https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json");
             expect(result.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);

@@ -152,6 +152,23 @@ export function parseMetrologicalDurationToMs(text: string): Decimal | null {
 
 }
 
+/** Absolute uncertainty in the same time unit and prefix as the offset. */
+export function offsetUncertaintyMs(text: string): Decimal | null {
+    const parsed = parseMetrologicalMeasurement(text);
+    if (!parsed) return null;
+    const mv = parsed.metrologicalValue;
+    if (!mv.uncertainty) return new Decimal(0);
+    const magnitude = mv.uncertainty.magnitude;
+    const value = new Decimal(`${mantissaOf(magnitude).toString()}e${exponentOf(magnitude) + mv.prefix}`);
+    switch (parsed.unitId) {
+        case Units.Second: return value.times(1000);
+        case Units.Minute: return value.times(60000);
+        case Units.Hour: return value.times(3600000);
+        case Units.Day: return value.times(86400000);
+        default: return null;
+    }
+}
+
 /**
  * Parses a Metrological Text energy quantity (e.g. `"68.420 kWh"`, `"48210 Wh"`,
  * `"(68.420 ±0.310) kWh, k=2"`, `"1.2 MWh"`) into kilowatt-hours (recurring results use 34 significant digits, half-even) (`Decimal`).
@@ -164,6 +181,16 @@ export function parseMetrologicalEnergyToKWh(text: string): Decimal | null {
 
 export function parseMetrologicalEnergyToJoules(text: string): Decimal | null {
     return parseMetrologicalMeasurement(text)?.energyJoules ?? null;
+}
+
+/** Absolute stated energy uncertainty, preserving the prefix and reported coverage. */
+export function energyUncertaintyJoules(text: string): Decimal | null {
+    const parsed = parseMetrologicalMeasurement(text);
+    const mv = parsed?.metrologicalValue;
+    if (!mv?.uncertainty || parsed?.energyJoules == null) return null;
+    const u = mv.uncertainty.magnitude;
+    const amount = new Decimal(`${mantissaOf(u).toString()}e${exponentOf(u) + mv.prefix}`);
+    return parsed.unitId === Units.WattHour ? wattHoursToJoules(amount) : amount;
 }
 
 /** Parsed metrological measurement with exact base-unit magnitude and optional kWh conversion. */

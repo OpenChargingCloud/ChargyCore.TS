@@ -16,8 +16,13 @@
  */
 
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
-import { stationReadingJoules } from './EnergyQuantities';
-import type * as chargyLib from './interfaces/chargyLib';
+import { stationEnergyJoules, stationReadingJoules } from './EnergyQuantities';
+import { sha256, sha384, sha512 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { EDL40_OBIS, parseEDL40, type IEDL40MeasurementValue } from './EDL40';
+import { PCDF_PREFIX, parsePCDFDocument, validatePCDFFields, type IPCDFMeasurementValue } from './PCDF';
+import type { IOCMFMeasurementValue } from './OCMF';
+import * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {
     EVVerificationStatus,
@@ -45,69 +50,128 @@ const confirmationHashExcludedProperties: ReadonlyArray<string> = [
     "warnings"
 ];
 
-function matchStationReading(confirmation: IEVConfirmation, session: IChargingSession): boolean | undefined {
+function sameTime(left: string, right: string): boolean {
+    const tz = /(Z|[+-]\d{2}:?\d{2})$/i;
+    if (!tz.test(left) || !tz.test(right))
+        return false;
+    const fraction = (value: string): string => (/\.(\d+)/.exec(value)?.[1] ?? "").slice(3).replace(/0+$/, "");
+    return Date.parse(left) === Date.parse(right) && fraction(left) === fraction(right);
+}
 
-    const measurements = session.measurements;
-    if (!Array.isArray(measurements) || measurements.length === 0)
+function matchStationReading(confirmation: IEVConfirmation, session: IChargingSession, findings: IEVFinding[]): boolean | undefined {
+    if (session.measurements === undefined || session.measurements.length === 0) {
+        findings.push({ code: "EV_CONFIRMATION_ORIGINAL_UNAVAILABLE", severity: "warning", details: "This original contains no station readings." });
         return undefined;
-
+    }
     const ref = confirmation.stationReadingRef;
-    const expectedJoules = parseMetrologicalEnergyToJoules(ref.reading);
-    for (const measurement of measurements) {
-        if (measurement.energyMeterId !== ref.energyMeterId)
+    const expected = parseMetrologicalEnergyToJoules(ref.reading);
+    const matches = [];
+    for (const measurement of session.measurements ?? []) {
+        if (measurement.energyMeterId !== ref.energyMeterId || (ref.obis !== undefined && measurement.obis !== ref.obis))
             continue;
-
         for (const value of measurement.values) {
-            const paginationMatches = ref.paginationId !== undefined &&
-                                      value.paginationId !== undefined &&
-                                      String(value.paginationId) === String(ref.paginationId);
-            const actualJoules = stationReadingJoules(session, measurement, value);
-            const valueMatches = expectedJoules !== null && actualJoules !== null && expectedJoules.eq(actualJoules);
-
-            if (paginationMatches && valueMatches)
-                return true;
-
-            if (ref.paginationId === undefined && value.timestamp === ref.timestamp && valueMatches)
-                return true;
+            const original = value as Partial<IOCMFMeasurementValue & IEDL40MeasurementValue & IPCDFMeasurementValue>;
+            const pagination = value.paginationId ?? chargyLib.asString(chargyLib.asJSONObject(original.ocmfDocument?.payload)?.["PG"]) ?? original.pagination;
+            const actual = stationReadingJoules(session, measurement, value);
+            if (sameTime(ref.timestamp, value.timestamp) && expected !== null && actual !== null && expected.eq(actual) &&
+                (ref.paginationId === undefined || String(ref.paginationId) === String(pagination)) &&
+                (ref.trigger === undefined || ref.trigger === (value.trigger ?? original.transaction)))
+                matches.push({ original, measurement });
         }
     }
 
-    return false;
-
+    const match = matches[0];
+    if (!match || matches.length !== 1) return false;
+    const [algorithm, digest] = (typeof ref.rawPayloadHash === "string" ? ref.rawPayloadHash : "").toLowerCase().split(":");
+    const hash = algorithm === "sha256" ? sha256 : algorithm === "sha384" ? sha384 : algorithm === "sha512" ? sha512 : undefined;
+    if (hash === undefined) {
+        findings.push({ code: "EV_CONFIRMATION_HASH_UNSUPPORTED", severity: "warning", details: "Unsupported original-payload hash algorithm." });
+        return undefined;
+    }
+    const documents = match.original;
+    const formats = [documents.ocmfDocument && "OCMF", documents.edl40Document && "EDL40", documents.pcdfDocument && "PCDF"].filter(Boolean);
+    const format = ref.rawPayloadFormat?.toUpperCase() ?? (formats.length === 1 ? formats[0] : undefined);
+    const checkHash = (bytes: Uint8Array): boolean => {
+        if (ref.rawPayloadHash.split(":").length === 2 && bytesToHex(hash(bytes)) === digest) return true;
+        findings.push({ code: "EV_CONFIRMATION_HASH_MISMATCH", severity: "error", details: "The original bytes disagree with rawPayloadHash." });
+        return false;
+    };
+    if (format !== undefined && !["OCMF", "OCMF-PAYLOAD", "PCDF", "EDL40"].includes(format)) {
+        findings.push({ code: "EV_CONFIRMATION_FORMAT_UNSUPPORTED", severity: "warning", details: `Unsupported original-payload format '${format}'.` });
+        return undefined;
+    }
+    try {
+        if (format === "EDL40" && documents.edl40Document?.raw !== undefined) {
+            const decoded = parseEDL40(documents.edl40Document.raw);
+            if (!checkHash(decoded.signedData) || bytesToHex(decoded.serverId) !== ref.energyMeterId ||
+                match.measurement.obis !== EDL40_OBIS || ref.trigger !== undefined ||
+                (ref.paginationId !== undefined && String(decoded.pagination) !== String(ref.paginationId))) return false;
+            const readings: [Date, bigint, number][] = decoded.variant === "ISA_EDL_40_P"
+                ? [[decoded.startEcDate, decoded.startEcValue, decoded.startEcScaler], [decoded.actualEcDate, decoded.actualEcValue, decoded.actualEcScaler]]
+                : [[decoded.meterDate, decoded.meterValue, decoded.scaler]];
+            return readings.filter(([date, value, scale]) => {
+                const energy = stationEnergyJoules(value.toString(), "Wh", scale);
+                return sameTime(date.toISOString(), ref.timestamp) && energy !== null && expected?.eq(energy) === true;
+            }).length === 1;
+        }
+        if (format === "PCDF" && documents.pcdfDocument?.raw !== undefined) {
+            const decoded = parsePCDFDocument(documents.pcdfDocument.raw);
+            if (!checkHash(new TextEncoder().encode(decoded.signedPayload))) return false;
+            const data = validatePCDFFields(decoded.fields);
+            const energy = stationEnergyJoules(data.readingValue, data.readingUnit, 0);
+            return data.hardwareSerial === ref.energyMeterId && match.measurement.obis === PCDF_PREFIX &&
+                   sameTime(data.stopTime, ref.timestamp) && ref.trigger === undefined && ref.paginationId === undefined &&
+                   energy !== null && expected?.eq(energy) === true;
+        }
+        const doc = documents.ocmfDocument;
+        const raw = doc?.raw;
+        const payload = doc?.rawPayload;
+        if ((format !== "OCMF" && format !== "OCMF-PAYLOAD") || raw === undefined || payload === undefined || !raw.startsWith(`OCMF|${payload}|`)) {
+            findings.push({ code: "EV_CONFIRMATION_ORIGINAL_UNAVAILABLE", severity: "warning", details: "Original bytes for the referenced format are unavailable." });
+            return undefined;
+        }
+        if (!checkHash(new TextEncoder().encode(format === "OCMF-PAYLOAD" ? payload : raw))) return false;
+        chargyLib.parseJSONWithoutDuplicateKeys(payload);
+        // Keep the numeric token from the hashed bytes, including values beyond binary64 precision.
+        const original = chargyLib.asJSONObject(JSON.parse(payload, (key: string, value: unknown, context?: { source?: string }) =>
+            key === "RV" && typeof value === "number" ? context?.source : value));
+        if (!original || (original["MS"] ?? original["GS"]) !== ref.energyMeterId ||
+            (ref.paginationId !== undefined && String(original["PG"]) !== String(ref.paginationId)) ||
+            !Array.isArray(original["RD"])) return false;
+        let reading: chargyLib.JSONObject = {};
+        let count = 0;
+        for (const item of original["RD"]) {
+            reading = { ...reading, ...chargyLib.asJSONObject(item) };
+            const time = String(reading["TM"]).split(" ")[0]?.replace(",", ".").replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+            const magnitude = reading["RV"];
+            const unit = reading["RU"];
+            if (time === undefined || !sameTime(time, ref.timestamp) || (reading["RI"] ?? "?") !== match.measurement.obis ||
+                (ref.trigger !== undefined && reading["TX"] !== ref.trigger) || typeof unit !== "string" ||
+                (typeof magnitude !== "string" && typeof magnitude !== "number")) continue;
+            const energy = stationEnergyJoules(magnitude, unit, 0);
+            if (energy !== null && expected?.eq(energy) === true) count++;
+        }
+        return count === 1;
+    } catch {
+        return false;
+    }
 }
 
 function matchEVReading(confirmation: IEVConfirmation, session: IChargingSession): boolean | undefined {
-
     const ref = confirmation.evReadingRef;
-    if (ref === undefined)
-        return undefined;
-
-    const evMeasurements = session.evMeasurements;
-    if (!Array.isArray(evMeasurements) || evMeasurements.length === 0)
-        return false;
-
-    const refJoules = parseMetrologicalEnergyToJoules(ref.reading);
-    for (const measurement of evMeasurements) {
-        if (measurement.energyMeterId !== ref.energyMeterId)
-            continue;
-
-        for (const value of measurement.values) {
-            const paginationMatches = ref.paginationId !== undefined &&
-                                      value.paginationId !== undefined &&
-                                      String(value.paginationId) === String(ref.paginationId);
-            const valJoules            = parseMetrologicalEnergyToJoules(value.value);
-            const valueMatches      = refJoules !== null && valJoules !== null && refJoules.eq(valJoules);
-
-            if (paginationMatches && valueMatches)
-                return true;
-
-            if (ref.paginationId === undefined && value.timestamp === ref.timestamp && valueMatches)
-                return true;
+    if (ref === undefined) return undefined;
+    const expected = parseMetrologicalEnergyToJoules(ref.reading);
+    let count = 0;
+    for (const series of session.evMeasurements ?? []) {
+        if (series.energyMeterId !== ref.energyMeterId || (series.electricVehicleId !== undefined &&
+            confirmation.electricVehicleId !== undefined && series.electricVehicleId !== confirmation.electricVehicleId)) continue;
+        for (const value of series.values) {
+            const actual = parseMetrologicalEnergyToJoules(value.value);
+            if (sameTime(ref.timestamp, value.timestamp) && (ref.paginationId === undefined || String(ref.paginationId) === String(value.paginationId)) &&
+                actual !== null && expected?.eq(actual) === true) count++;
         }
     }
-
-    return false;
-
+    return count === 1;
 }
 
 /**
@@ -206,8 +270,14 @@ export function verifyEVConfirmations(
 
         previousHash = computeCanonicalObjectHash(entryAsJSON, confirmationHashExcludedProperties);
 
+        if (confirmation.clockComparisonSeriesId !== undefined) {
+            const clocks = session.clockComparisons?.filter(s => s["@id"] === confirmation.clockComparisonSeriesId &&
+                (confirmation.clockId === undefined || s.evClock.clockId === confirmation.clockId));
+            if (clocks?.length !== 1)
+                findings.push({ code: "EV_CONFIRMATION_CLOCK_UNRESOLVED", severity: "warning", details: "Referenced clock comparison does not uniquely identify the confirmation clock." });
+        }
         // Reading reference checks
-        const stationReadingMatched = matchStationReading(confirmation, session);
+        const stationReadingMatched = matchStationReading(confirmation, session, findings);
         if (stationReadingMatched === false) {
             hasError = true;
             findings.push({

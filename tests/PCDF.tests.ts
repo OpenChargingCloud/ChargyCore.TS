@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { createSign, generateKeyPairSync } from "node:crypto";
+import { verifyEVConfirmations } from "../src/EVConfirmationVerification";
+import type { IPCDFMeasurementValue } from "../src/PCDF";
+import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 import { DOMParser } from "@oozcitak/dom";
 import { describe, expect, test, vi } from 'vitest';
 import { Chargy } from '@open-charging-cloud/chargy-core';
@@ -268,12 +270,22 @@ describe('PCDF Chargy integration', () => {
         const session = result.chargingSessions?.[0];
         const value   = session?.measurements?.[0]?.values[0];
 
-        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
-        expect(session?.begin).toBe("2025-04-15T08:30:15.000Z");
-        expect(session?.end).toBe("2025-04-15T09:17:45.000Z");
-        expect(session?.authorizationStart?.["@id"]).toBe("DE");
-        expect(value?.value.toString()).toBe("12.345");
-        expect(value?.result?.status).toBe(VerificationResult.ValidSignature);
+        const measurement = session?.measurements?.[0];
+        const original = (value as IPCDFMeasurementValue | undefined)?.pcdfDocument;
+        if (!session || !measurement || !value || !original) throw new Error("Missing PCDF sample");
+        const hash = createHash("sha256").update(original.signedPayload).digest("hex");
+        const [confirmation] = verifyEVConfirmations([{ "@id": "confirmation", timestamp: value.timestamp, decision: "accepted",
+            stationReadingRef: { energyMeterId: measurement.energyMeterId, timestamp: value.timestamp, obis: measurement.obis,
+                reading: "12.345 kWh", rawPayloadFormat: "PCDF", rawPayloadHash: "sha256:" + hash }
+        }], session, {});
+        expect(confirmation?.stationReadingMatched).toBe(true);
+
+        expect(session.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+        expect(session.begin).toBe("2025-04-15T08:30:15.000Z");
+        expect(session.end).toBe("2025-04-15T09:17:45.000Z");
+        expect(session.authorizationStart?.["@id"]).toBe("DE");
+        expect(value.value.toString()).toBe("12.345");
+        expect(value.result?.status).toBe(VerificationResult.ValidSignature);
 
     });
 

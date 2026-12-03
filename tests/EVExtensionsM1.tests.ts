@@ -639,7 +639,7 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
 
         // Station controller vs energy meter offset: 120 - (-310) = 430 ms
         const stationToMeter = computeStationToMeterOffset(controllerSeries, meterSeries, "2026-12-01T21:44:58.420Z");
-        expect(stationToMeter).toBe("430 ms");
+        expect(stationToMeter).toBeNull(); // Meter series ends 110 ms before the target.
 
         // Mid-session clock step detection: wall offset jumps by -1700 ms while uptimes match!
         const steppedSeries: IClockComparisonSeries = {

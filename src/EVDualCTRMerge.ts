@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { stationReadingJoules } from './EnergyQuantities';
+import { computeCanonicalObjectHash, verifyDocumentSignatures, verifyDocumentSignaturesWithKeys, type IDocumentPublicKey } from './DocumentSignatures';
+import type { JSONObject } from './interfaces/chargyLib';
 import type {
     IChargeTransparencyRecord,
     IChargingSession
@@ -28,36 +29,35 @@ import type {
 } from './interfaces/IChargeTransparencyRecordEV';
 import { CloneCTR } from './interfaces/IChargeTransparencyRecord';
 import { verifySessionEVData } from './EVMeasurementVerification';
-import { parseMetrologicalEnergyToJoules } from './EVMetrologicalCBOR';
+import { verifyEVConfirmations } from './EVConfirmationVerification';
 
 
-function findMatchingSession(
+import { worstStatus } from './EVReconciliation';
+
+function findMatchingSessions(
     vehicleSession:  IChargingSession,
     stationSessions: readonly IChargingSession[]
-): IChargingSession | undefined {
+): IChargingSession[] {
 
     // 1. Exact @id match
-    const byId = stationSessions.find(s => s["@id"] === vehicleSession["@id"]);
-    if (byId !== undefined)
+    const byId = stationSessions.filter(s => vehicleSession["@id"] !== "" && s["@id"] === vehicleSession["@id"]);
+    if (byId.length)
         return byId;
 
     // 2. Fallback: matching EVSEId + overlapping begin/end interval
     if (vehicleSession.EVSEId === undefined)
-        return undefined;
+        return [];
 
     const vBegin = vehicleSession.begin !== undefined ? Date.parse(vehicleSession.begin) : NaN;
     const vEnd   = vehicleSession.end   !== undefined ? Date.parse(vehicleSession.end)   : NaN;
 
-    return stationSessions.find(s => {
+    return stationSessions.filter(s => {
         if (s.EVSEId !== vehicleSession.EVSEId)
             return false;
         const sBegin = s.begin !== undefined ? Date.parse(s.begin) : NaN;
         const sEnd   = s.end   !== undefined ? Date.parse(s.end)   : NaN;
-        if (!Number.isFinite(vBegin) || !Number.isFinite(sBegin))
-            return true;
-        if (Number.isFinite(vEnd) && Number.isFinite(sEnd))
-            return sBegin <= vEnd && vBegin <= sEnd;
-        return Math.abs(sBegin - vBegin) <= 300_000;
+        return [vBegin, sBegin, vEnd, sEnd].every(Number.isFinite) &&
+               sBegin <= sEnd && vBegin <= vEnd && sBegin <= vEnd && vBegin <= sEnd;
     });
 
 }
@@ -75,9 +75,20 @@ function findMatchingSession(
  */
 export function reconcileDualCTRs(
     stationCTR: IChargeTransparencyRecord,
-    vehicleCTR: IChargeTransparencyRecord
+    vehicleCTR: IChargeTransparencyRecord,
+    options: { publicKeys?: readonly IDocumentPublicKey[] | undefined } = {}
 ): IDualCTRMergeResult {
 
+    function inspect(original: IChargeTransparencyRecord): NonNullable<IDualCTRMergeResult["originals"]>["vehicle"] {
+        const document = options.publicKeys === undefined ? verifyDocumentSignatures(original) :
+                         verifyDocumentSignaturesWithKeys(original, options.publicKeys);
+        const copy = CloneCTR(original);
+        const sessions = (copy.chargingSessions ?? []).map(session => ({
+            sessionId: session["@id"], verification: verifySessionEVData(session, original, options)
+        }));
+        return { document, sessions };
+    }
+    const originals = { station: inspect(stationCTR), vehicle: inspect(vehicleCTR) };
     const merged = CloneCTR(stationCTR);
     const topFindings        = new Array<IEVFinding>();
     const sessionComparisons = new Array<IDualCTRSessionComparison>();
@@ -102,26 +113,33 @@ export function reconcileDualCTRs(
 
     merged.chargingSessions ??= [];
     let overallStatus: EVVerificationStatus = "valid";
+    for (const source of Object.values(originals)) {
+        const signature = source.document.status;
+        overallStatus = worstStatus(overallStatus, signature === "unsigned" ? "unsigned" : signature === "allValid" ?
+            (options.publicKeys === undefined ? "warning" : "valid") : "invalid");
+        for (const item of source.sessions) overallStatus = worstStatus(overallStatus, item.verification?.status ?? "unsigned");
+    }
+    const vehicles = vehicleCTR.chargingSessions ?? [];
+    const candidates = vehicles.map(session => findMatchingSessions(session, merged.chargingSessions ?? []));
+    const assigned = new Set<IChargingSession>();
 
-    for (const vehicleSession of vehicleCTR.chargingSessions ?? []) {
+    for (const [index, vehicleSession] of vehicles.entries()) {
 
         const sessionFindings            = new Array<IEVFinding>();
         const omittedConfirmationIds     = new Array<string>();
         const omittedRejectionIds        = new Array<string>();
         const conflictingStationReadings = new Array<string>();
 
-        const matchedStationSession = findMatchingSession(vehicleSession, merged.chargingSessions);
-
-        if (matchedStationSession === undefined) {
-            overallStatus = overallStatus === "invalid" ? "invalid" : "warning";
-            sessionFindings.push({
-                code:     "DUAL_CTR_SESSION_MISSING_IN_STATION_CTR",
-                severity: "warning",
-                details:  `Vehicle session '${vehicleSession["@id"]}' was not found in the station CTR.`
-            });
+        const matches = candidates[index] ?? [];
+        const matchedStationSession = matches.length === 1 ? matches[0] : undefined;
+        const ambiguous = matches.length > 1 || (matchedStationSession !== undefined && candidates.filter(list => list.includes(matchedStationSession)).length > 1);
+        if (!matchedStationSession || ambiguous) {
+            overallStatus = worstStatus(overallStatus, "warning");
+            sessionFindings.push({ code: ambiguous ? "DUAL_CTR_SESSION_AMBIGUOUS" : "DUAL_CTR_SESSION_MISSING_IN_STATION_CTR",
+                severity: "warning", details: `Vehicle session '${vehicleSession["@id"]}' has no unique station counterpart.` });
             sessionComparisons.push({
                 sessionId: vehicleSession["@id"],
-                matchedInBoth: false,
+                matchedInBoth: false, status: "warning",
                 omittedConfirmationIds,
                 omittedRejectionIds,
                 conflictingStationReadings,
@@ -130,21 +148,29 @@ export function reconcileDualCTRs(
             continue;
         }
 
+        assigned.add(matchedStationSession);
+        const confirmationConflicts: NonNullable<IDualCTRSessionComparison["confirmationConflicts"]> = [];
+        const stationIndex = merged.chargingSessions.indexOf(matchedStationSession);
+        let status = worstStatus(originals.vehicle.sessions[index]?.verification?.status ?? "unsigned",
+                           originals.station.sessions[stationIndex]?.verification?.status ?? "unsigned");
+        const stationOriginal = stationCTR.chargingSessions?.[stationIndex];
+        const vehicleResults = originals.vehicle.sessions[index]?.verification?.evConfirmationResults;
         // Check for omitted confirmations (especially omitted rejections!)
         const stationConfirmIds = new Set(
             (matchedStationSession.evConfirmations ?? []).map(c => c["@id"])
         );
 
-        for (const evConfirm of vehicleSession.evConfirmations ?? []) {
+        for (const [receiptIndex, evConfirm] of (vehicleSession.evConfirmations ?? []).entries()) {
             if (!stationConfirmIds.has(evConfirm["@id"])) {
                 omittedConfirmationIds.push(evConfirm["@id"]);
                 if (evConfirm.decision === "rejected") {
                     omittedRejectionIds.push(evConfirm["@id"]);
-                    overallStatus = "invalid";
+                    const signed = vehicleResults?.[receiptIndex]?.signatureVerification;
+                    const authorized = signed?.status === "allValid" && signed.assessments.some(a => a.authorization === "authorized");
                     sessionFindings.push({
-                        code:     "DUAL_CTR_OMITTED_REJECTION",
-                        severity: "error",
-                        details:  `Vehicle signed a 'rejected' confirmation ('${evConfirm["@id"]}', errorCode='${evConfirm.errorCode ?? ""}') that is absent from the station CTR.`
+                        code:     authorized ? "DUAL_CTR_OMITTED_REJECTION" : "DUAL_CTR_OMITTED_REJECTION_UNPROVEN",
+                        severity: authorized ? "error" : "warning",
+                        details:  `Vehicle CTR contains a 'rejected' confirmation ('${evConfirm["@id"]}', errorCode='${evConfirm.errorCode ?? ""}') that is absent from the station CTR.`
                     });
                 } else {
                     if (overallStatus !== "invalid")
@@ -157,28 +183,12 @@ export function reconcileDualCTRs(
                 }
             }
 
-            // Cross-check stationReadingRef against stationCTR measurements
-            const ref = evConfirm.stationReadingRef;
-            const expectedJoules = parseMetrologicalEnergyToJoules(ref.reading);
-            for (const m of matchedStationSession.measurements ?? []) {
-                if (m.energyMeterId !== ref.energyMeterId)
-                    continue;
-                for (const val of m.values) {
-                    const samePagination = ref.paginationId !== undefined &&
-                                           val.paginationId !== undefined &&
-                                           String(val.paginationId) === String(ref.paginationId);
-                    if (!samePagination) continue;
-                    const actualJoules = stationReadingJoules(matchedStationSession, m, val);
-                    if (expectedJoules === null || actualJoules === null || !expectedJoules.eq(actualJoules)) {
-                        overallStatus = "invalid";
-                        const label = `${ref.energyMeterId}#${String(ref.paginationId)}`;
-                        conflictingStationReadings.push(label);
-                        sessionFindings.push({
-                            code:     "DUAL_CTR_STATION_READING_CONFLICT",
-                            severity: "error",
-                            details:  `Station CTR reading ${label} (${val.value.toString()} ${m.unit ?? ""}) disagrees with value signed by vehicle (${ref.reading}).`
-                        });
-                    }
+            if (stationOriginal && (stationOriginal.measurements?.length ?? 0) > 0) {
+                const reference = verifyEVConfirmations([evConfirm], stationOriginal, stationCTR, options)[0];
+                if (reference?.stationReadingMatched === false) {
+                    conflictingStationReadings.push(evConfirm.stationReadingRef.energyMeterId);
+                    sessionFindings.push({ code: "DUAL_CTR_STATION_READING_CONFLICT", severity: "error",
+                        details: `Station evidence contradicts confirmation '${evConfirm["@id"]}'.` });
                 }
             }
         }
@@ -208,9 +218,26 @@ export function reconcileDualCTRs(
 
         if (vehicleSession.evConfirmations !== undefined && vehicleSession.evConfirmations.length > 0) {
             matchedStationSession.evConfirmations ??= [];
-            for (const confirm of vehicleSession.evConfirmations) {
-                if (!matchedStationSession.evConfirmations.some(c => c["@id"] === confirm["@id"]))
-                    matchedStationSession.evConfirmations.push(JSON.parse(JSON.stringify(confirm)) as typeof confirm);
+            for (const id of new Set(vehicleSession.evConfirmations.map(c => c["@id"]))) {
+                const fromVehicle = vehicleSession.evConfirmations.filter(c => c["@id"] === id);
+                const fromStation = matchedStationSession.evConfirmations.filter(c => c["@id"] === id);
+                const v = fromVehicle[0];
+                const st = fromStation[0];
+                if (!v) continue;
+                const digest = (obj: object): string => computeCanonicalObjectHash(obj as JSONObject, ["stationCountersignatures", "verificationResult"]);
+                if (fromVehicle.length > 1 || fromStation.length > 1 || (st && digest(v) !== digest(st))) {
+                    confirmationConflicts.push({ confirmationId: id, station: structuredClone(fromStation), vehicle: structuredClone(fromVehicle) });
+                    sessionFindings.push({ code: "DUAL_CTR_CONFIRMATION_CONFLICT", severity: "error", details: `Conflicting or duplicated confirmation '${id}'.` });
+                } else if (!st) {
+                    matchedStationSession.evConfirmations.push(structuredClone(v));
+                } else if (v.stationCountersignatures !== undefined && v.stationCountersignatures.length > 0) {
+                    st.stationCountersignatures ??= [];
+                    for (const signature of v.stationCountersignatures) {
+                        const hash = computeCanonicalObjectHash(signature as unknown as JSONObject, []);
+                        if (!st.stationCountersignatures.some(other => computeCanonicalObjectHash(other as unknown as JSONObject, []) === hash))
+                            st.stationCountersignatures.push(structuredClone(signature));
+                    }
+                }
             }
         }
 
@@ -238,18 +265,17 @@ export function reconcileDualCTRs(
         if (matchedStationSession.evReconciliation === undefined && vehicleSession.evReconciliation !== undefined)
             matchedStationSession.evReconciliation = JSON.parse(JSON.stringify(vehicleSession.evReconciliation)) as typeof vehicleSession.evReconciliation;
 
-        const verifiedEV = verifySessionEVData(matchedStationSession, merged);
+        const verifiedEV = verifySessionEVData(matchedStationSession, merged, options);
         if (verifiedEV !== undefined) {
             matchedStationSession.evVerificationResult = verifiedEV;
-            if (verifiedEV.status === "invalid")
-                overallStatus = "invalid";
-            else if (verifiedEV.status === "warning" && overallStatus !== "invalid")
-                overallStatus = "warning";
+            status = worstStatus(status, verifiedEV.status);
         }
+        for (const finding of sessionFindings) status = worstStatus(status, finding.severity === "error" ? "invalid" : "warning");
+        overallStatus = worstStatus(overallStatus, status);
 
         sessionComparisons.push({
             sessionId: matchedStationSession["@id"],
-            matchedInBoth: true,
+            matchedInBoth: true, status, confirmationConflicts,
             omittedConfirmationIds,
             omittedRejectionIds,
             conflictingStationReadings,
@@ -258,9 +284,17 @@ export function reconcileDualCTRs(
 
     }
 
+    for (const session of merged.chargingSessions) {
+        if (assigned.has(session)) continue;
+        topFindings.push({ code: "DUAL_CTR_SESSION_MISSING_IN_VEHICLE_CTR", severity: "warning",
+            details: `Station session '${session["@id"]}' has no unique vehicle counterpart.` });
+        overallStatus = worstStatus(overallStatus, "warning");
+    }
+    if (!vehicles.length && !merged.chargingSessions.length) overallStatus = worstStatus(overallStatus, "warning");
+
     return {
         status: overallStatus,
-        mergedCTR: merged,
+        mergedCTR: merged, originals,
         sessionComparisons,
         findings: topFindings
     };

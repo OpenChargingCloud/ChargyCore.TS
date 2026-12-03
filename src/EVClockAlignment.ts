@@ -21,7 +21,7 @@ import type * as chargyInterfaces from './interfaces/chargyInterfaces';
 import type * as chargyLib from './interfaces/chargyLib';
 import type {
     EVVerificationStatus,
-    IClockComparisonSeries,
+    IClockComparisonSeries, IClockComparisonValue,
     IClockComparisonSeriesVerificationResult,
     IClockComparisonValueVerificationResult,
     IClockStepDetection,
@@ -32,7 +32,7 @@ import {
     type IDocumentPublicKey
 } from './DocumentSignatures';
 import {
-    formatMsAsMetrologicalText,
+    formatMsAsMetrologicalText, offsetUncertaintyMs,
     parseMetrologicalDurationToMs
 } from './EVMetrologicalCBOR';
 
@@ -108,7 +108,7 @@ export function verifyClockComparisonSeries(
 
     const toleranceMs = series.tolerance !== undefined ? parseMetrologicalDurationToMs(series.tolerance) : null;
 
-    if (series.tolerance !== undefined && toleranceMs === null) {
+    if (series.tolerance !== undefined && (toleranceMs === null || toleranceMs.lt(0))) {
         seriesFindings.push({
             code:     "CLOCK_SERIES_INVALID_TOLERANCE",
             severity: "warning",
@@ -228,11 +228,19 @@ export function verifyClockComparisonSeries(
         }
 
         // Tolerance check
-        let withinTolerance: boolean | undefined = sample.withinTolerance;
-        if (offsetMs !== undefined && toleranceMs !== null) {
-            const computedWithin = offsetMs.abs().lte(toleranceMs);
+        let withinTolerance: boolean | undefined;
+        if (offsetMs !== undefined && toleranceMs?.gte(0) === true) {
+            const explicit = parseMetrologicalDurationToMs(sample.measurementUncertainty ?? "0 ms");
+            const inline = offsetUncertaintyMs(sample.offset);
+            const bound = inline && explicit && !explicit.isNegative() ? Decimal.max(inline, explicit) : null;
+            const computedWithin = bound === null ? undefined : offsetMs.abs().plus(bound).lte(toleranceMs) ? true :
+                                   offsetMs.abs().minus(bound).gt(toleranceMs) ? false : undefined;
+            if (computedWithin === undefined) {
+                hasWarning = true;
+                findings.push({ code: "CLOCK_TOLERANCE_UNRESOLVED", severity: "warning", details: "Clock uncertainty prevents a tolerance verdict." });
+            }
             withinTolerance = computedWithin;
-            if (!computedWithin) {
+            if (computedWithin === false) {
                 hasWarning = true;
                 findings.push({
                     code:     "CLOCK_OFFSET_EXCEEDED",
@@ -240,7 +248,7 @@ export function verifyClockComparisonSeries(
                     details:  `Clock offset (${formatMsAsMetrologicalText(offsetMs)}) exceeds tolerance (±${formatMsAsMetrologicalText(toleranceMs)}).`
                 });
             }
-            if (sample.withinTolerance !== undefined && sample.withinTolerance !== computedWithin) {
+            if (computedWithin !== undefined && sample.withinTolerance !== undefined && sample.withinTolerance !== computedWithin) {
                 hasError = true;
                 findings.push({
                     code:     "CLOCK_TOLERANCE_CLAIM_MISMATCH",
@@ -432,57 +440,54 @@ export function verifyClockComparisonSeries(
  * using piecewise linear interpolation over a clock-offset time series.
  */
 export function interpolateClockOffset(
-    series:          IClockComparisonSeries,
-    targetTimestamp: string
-): { offset: chargyInterfaces.Second; offsetMs: Decimal; interpolated: boolean } | null {
-
-    const targetMs = parseTimestampMs(targetTimestamp);
-    if (targetMs === null || series.values.length === 0)
-        return null;
-
-    const points = new Array<{ tsMs: number; offsetMs: Decimal }>();
+    series: IClockComparisonSeries, targetTimestamp: string, clockStepThresholdMs: Decimal = new Decimal(500),
+    peerTimestamp?: string
+): { offset: string; offsetMs: Decimal; uncertaintyMs: Decimal; interpolated: boolean } | null {
+    const target = Date.parse(targetTimestamp);
+    const peerTarget = peerTimestamp === undefined ? undefined : Date.parse(peerTimestamp);
+    let previous: { time: number; offset: Decimal; uncertainty: Decimal; sample: IClockComparisonValue } | undefined;
+    let segment = 0;
+    let evSegment: number | undefined;
+    const peerSegments = new Set<number>();
+    let result: ReturnType<typeof interpolateClockOffset> = null;
     for (const sample of series.values) {
-        const tsMs = parseTimestampMs(sample.timestamp);
-        if (tsMs === null)
-            continue;
-        const parsedOffset = parseMetrologicalDurationToMs(sample.offset);
-        if (parsedOffset !== null)
-            points.push({ tsMs, offsetMs: parsedOffset });
-    }
-
-    if (points.length === 0)
-        return null;
-
-    points.sort((a, b) => a.tsMs - b.tsMs);
-
-    const first = points[0];
-    const last  = points[points.length - 1];
-    if (first === undefined || last === undefined)
-        return null;
-
-    if (points.length === 1 || targetMs <= first.tsMs)
-        return { offset: formatMsAsMetrologicalText(first.offsetMs), offsetMs: first.offsetMs, interpolated: false };
-
-    if (targetMs >= last.tsMs)
-        return { offset: formatMsAsMetrologicalText(last.offsetMs), offsetMs: last.offsetMs, interpolated: false };
-
-    for (let i = 0; i < points.length - 1; i++) {
-        const p0 = points[i];
-        const p1 = points[i + 1];
-        if (p0 === undefined || p1 === undefined)
-            continue;
-        if (targetMs >= p0.tsMs && targetMs <= p1.tsMs) {
-            const span = p1.tsMs - p0.tsMs;
-            if (span === 0)
-                return { offset: formatMsAsMetrologicalText(p0.offsetMs), offsetMs: p0.offsetMs, interpolated: false };
-            const fraction = new Decimal(targetMs - p0.tsMs).div(span);
-            const offsetMs = p0.offsetMs.plus(p1.offsetMs.minus(p0.offsetMs).mul(fraction));
-            return { offset: formatMsAsMetrologicalText(offsetMs), offsetMs, interpolated: true };
+        const time = Date.parse(sample.timestamp);
+        const offset = parseMetrologicalDurationToMs(sample.offset);
+        const inline = offsetUncertaintyMs(sample.offset);
+        const explicit = parseMetrologicalDurationToMs(sample.measurementUncertainty ?? "0 ms");
+        if (!Number.isFinite(time) || (previous !== undefined && time <= previous.time) || offset === null ||
+            inline === null || explicit === null || explicit.lt(0)) return null;
+        const uncertainty = Decimal.max(inline, explicit);
+        const peerTime = offset.plus(time);
+        if (previous !== undefined) {
+            const ev0 = parseMetrologicalDurationToMs(previous.sample.evSystemUptime ?? "");
+            const ev1 = parseMetrologicalDurationToMs(sample.evSystemUptime ?? "");
+            const peer0 = parseMetrologicalDurationToMs(previous.sample.peerSystemUptime ?? "");
+            const peer1 = parseMetrologicalDurationToMs(sample.peerSystemUptime ?? "");
+            const change = offset.minus(previous.offset);
+            const previousPeer = previous.offset.plus(previous.time);
+            if (peerTime.lte(previousPeer) || (ev0 && ev1 && peer0 && peer1 && (ev1.lt(ev0) || peer1.lt(peer0) ||
+                change.minus(peer1.minus(peer0)).plus(ev1.minus(ev0)).abs().gte(clockStepThresholdMs)))) {
+                segment++;
+            } else {
+                if (peerTarget !== undefined && previousPeer.lt(peerTarget) && peerTime.gt(peerTarget)) peerSegments.add(segment);
+                if (previous.time < target && target < time) {
+                    const aligned = previous.offset.plus(change.times(target - previous.time).div(time - previous.time));
+                    evSegment = segment;
+                    result = { offset: formatMsAsMetrologicalText(aligned), offsetMs: aligned,
+                               uncertaintyMs: Decimal.max(previous.uncertainty, uncertainty), interpolated: true };
+                }
+            }
         }
+        if (time === target) {
+            evSegment = segment;
+            result = { offset: formatMsAsMetrologicalText(offset), offsetMs: offset, uncertaintyMs: uncertainty, interpolated: false };
+        }
+        if (peerTarget !== undefined && peerTime.eq(peerTarget)) peerSegments.add(segment);
+        previous = { time, offset, uncertainty, sample };
     }
-
-    return { offset: formatMsAsMetrologicalText(last.offsetMs), offsetMs: last.offsetMs, interpolated: false };
-
+    if (peerTarget !== undefined && (evSegment === undefined || peerSegments.size !== 1 || !peerSegments.has(evSegment))) return null;
+    return result;
 }
 
 /**
@@ -502,8 +507,8 @@ export function alignEVTimestampToPeer(
     if (interp === null)
         return null;
 
-    const alignedMs = Math.round(evMs + interp.offsetMs.toNumber());
-    return new Date(alignedMs).toISOString();
+    const alignedMs = new Date(Math.round(evMs + interp.offsetMs.toNumber()));
+    return Number.isFinite(alignedMs.getTime()) ? alignedMs.toISOString() : null;
 
 }
 
@@ -518,6 +523,7 @@ export function computeStationToMeterOffset(
     atTimestamp?:     string
 ): chargyInterfaces.Second | null {
 
+    if (controllerSeries.evClock.clockId !== meterSeries.evClock.clockId || controllerSeries.peerRole !== "stationController" || meterSeries.peerRole !== "energyMeter") return null;
     const refTs = atTimestamp ?? controllerSeries.values[0]?.timestamp ?? meterSeries.values[0]?.timestamp;
     if (refTs === undefined)
         return null;

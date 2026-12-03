@@ -16,15 +16,13 @@
  */
 
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
-import { importedEnergyPhenomenon, joulesToKWh, stationDeltaJoules, subtractQuantities } from './EnergyQuantities';
-import { MAX_DECIMAL_EXPONENT, MAX_MANTISSA_DIGITS } from '@vanaheimr/metrological-cbor';
+import { importedEnergyPhenomenon, joulesToKWh, stationDeltaJoules, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
 import Decimal from 'decimal.js';
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {
     ControlPilotMilestone,
     EVVerificationStatus,
-    IClockComparisonSeries,
     ICPMilestoneComparison,
     ICPSessionEventsVerificationResult,
     ICPStateEventRecord,
@@ -34,11 +32,11 @@ import type {
     IEVReconciliationVerificationResult
 } from './interfaces/IChargeTransparencyRecordEV';
 import type { IDocumentPublicKey } from './DocumentSignatures';
-import { alignEVTimestampToPeer } from './EVClockAlignment';
+import { alignEVTimestampToPeer, interpolateClockOffset, verifyClockComparisonSeries } from './EVClockAlignment';
 import {
     formatKWhAsMetrologicalText,
     formatMsAsMetrologicalText,
-    parseMetrologicalEnergyToJoules, parseMetrologicalEnergyToKWh
+    energyUncertaintyJoules, parseMetrologicalEnergyToJoules, parseMetrologicalEnergyToKWh
 } from './EVMetrologicalCBOR';
 
 
@@ -56,186 +54,196 @@ const knownMilestones: ReadonlySet<string> = new Set([
     "fault"
 ]);
 
-function worstStatus(current: EVVerificationStatus, next: EVVerificationStatus): EVVerificationStatus {
-
-    const rank: Readonly<Record<EVVerificationStatus, number>> = {
-        "valid":    0,
-        "unsigned": 1,
-        "warning":  2,
-        "invalid":  3
-    };
-
-    return rank[next] > rank[current] ? next : current;
-
+export function worstStatus(...statuses: EVVerificationStatus[]): EVVerificationStatus {
+    for (const status of ["invalid", "warning", "unsigned"] as const)
+        if (statuses.includes(status)) return status;
+    return "valid";
 }
 
-function findStationEnergyDeltaJoules(session: IChargingSession, direction: "charge" | "discharge"): Decimal | undefined {
+interface EnergyPoint { time: string; energy: Decimal | null; uncertainty: Decimal | null; }
 
-    for (const m of session.measurements ?? []) {
-        const isCharge    = direction === "charge" &&
-                            (m.obis.includes("1.8.0") || m.name === "ENERGY_TOTAL" || m.name === "ENERGY_CHARGED" || importedEnergyPhenomenon(m) !== undefined);
-        const isDischarge = direction === "discharge" &&
-                            (m.obis.includes("2.8.0") || m.name === "ENERGY_DISCHARGED" || m.name === "BPT_ENERGY_DISCHARGED");
-
-        if (isCharge || isDischarge) {
-            const delta = stationDeltaJoules(session, m);
-            if (delta !== null)
-                return delta;
-        }
+function orderedPoints(points: EnergyPoint[]): Map<number, EnergyPoint> {
+    const indexed = new Map<number, EnergyPoint>();
+    let lastTime = -Infinity;
+    let lastValue: Decimal | undefined;
+    for (const point of points) {
+        const time = Date.parse(point.time);
+        // Millisecond alignment must not collapse distinct sub-millisecond instants.
+        if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(point.time) || /\.\d{3}\d*[1-9]\d*/.test(point.time) ||
+            !Number.isFinite(time) || time <= lastTime || point.energy === null || point.energy.lt(0) ||
+            (lastValue !== undefined && point.energy.lt(lastValue))) return new Map();
+        indexed.set(time, point);
+        lastTime = time;
+        lastValue = point.energy;
     }
-
-    return undefined;
-
+    return indexed;
 }
 
-function pickPrimaryEVResult(
-    evResults: readonly IEVMeasurementSeriesVerificationResult[],
-    direction: "charge" | "discharge"
-): IEVMeasurementSeriesVerificationResult | undefined {
+function unique<T>(items: readonly T[]): T | undefined { return items.length === 1 ? items[0] : undefined; }
 
-    const matching = evResults.filter(r => r.direction === direction);
-    if (matching.length === 0)
-        return undefined;
-
-    // Prefer closest measuring point to the transfer point: referenceMeter > inlet > obcInput > bms
-    const priority: ReadonlyArray<string> = [ "referenceMeter", "inlet", "obcInput", "bms" ];
-    for (const point of priority) {
-        const found = matching.find(r => r.measuringPoint === point);
-        if (found !== undefined)
-            return found;
-    }
-
-    return matching[0];
-
+function difference(points: Map<number, EnergyPoint>, begin: number, end: number): { energy: Decimal; uncertainty: Decimal | null } | undefined {
+    const a = points.get(begin), b = points.get(end);
+    if (!a?.energy || !b?.energy) return undefined;
+    return { energy: subtractQuantities(b.energy, a.energy),
+             uncertainty: a.uncertainty && b.uncertainty && !a.uncertainty.lt(0) && !b.uncertainty.lt(0)
+                ? subtractQuantities(a.uncertainty, b.uncertainty.neg()) : null };
 }
 
-function resultDeltaJoules(result: IEVMeasurementSeriesVerificationResult | undefined): Decimal | null {
-    if (result?.deltaJoules === undefined)
-        return result?.delta === undefined ? null : parseMetrologicalEnergyToJoules(result.delta);
-    try {
-        const joules = new Decimal(result.deltaJoules);
-        return joules.isFinite() && Math.abs(joules.e) <= MAX_DECIMAL_EXPONENT + MAX_MANTISSA_DIGITS + 64 ? joules : null;
-    } catch {
-        return null;
-    }
-}
+function energyText(value: Decimal): string { return formatKWhAsMetrologicalText(joulesToKWh(value)); }
 
 /**
- * Reconciles station energy registers against EV measurement series separately
- * per direction (`charge` and `discharge` for V2G) and tracks `EV_ENERGY_AUXILIARY`.
- * Non-calibrated consumer EV sensors are reported honestly without overriding
- * legally verified station meters.
+ * Reconciles cumulative station, EV primary, and optional EV auxiliary energy
+ * registers over their shared observed endpoint interval `[begin, end]`.
+ *
+ * Balance equations (evaluated in exact Joules before display rounding):
+ * - Charge (`direction === "charge"`):
+ *   `residual = (E_station - E_ev) - E_aux (BMS only) - E_cableLoss (unless referenceMeter) - E_obcLoss (BMS only)`
+ * - Discharge / V2G (`direction === "discharge"`):
+ *   `residual = (E_ev - E_station) - E_aux (BMS only) - E_cableLoss (unless referenceMeter) - E_obcLoss (BMS only)`
+ *
+ * A verdict of `"withinTolerance"` requires `|residual| <= uncertaintyBound`
+ * where `uncertaintyBound` is the conservative sum of endpoint and loss
+ * uncertainties; `"deviation"` is reported when `|residual| > uncertaintyBound`,
+ * and `"unknown"` whenever any required register, common interval, loss term,
+ * or uncertainty is missing.
  */
-export function verifyEVReconciliation(
-    session:              IChargingSession,
-    evMeasurementResults: readonly IEVMeasurementSeriesVerificationResult[]
-): IEVReconciliationVerificationResult | undefined {
+export function verifyEVReconciliation(session: IChargingSession, evResults: readonly IEVMeasurementSeriesVerificationResult[]): IEVReconciliationVerificationResult | undefined {
+    const model = session.evReconciliation;
+    if (!model && (evResults.length === 0 || (session.measurements?.length ?? 0) === 0)) return undefined;
+    const series = session.evMeasurements ?? [];
+    const select = (direction: string, id?: string): IEVMeasurementSeriesVerificationResult | undefined =>
+        unique(evResults.filter(r => r.direction === direction && (id === undefined || r.energyMeterId === id)));
+    const aux = select("auxiliary", model?.evAuxiliaryEnergyMeterId);
+    const auxTotal = aux?.delta !== undefined ? parseMetrologicalEnergyToKWh(aux.delta) : null;
 
-    if (evMeasurementResults.length === 0 && session.evReconciliation === undefined)
-        return undefined;
+    function build(direction: "charge" | "discharge"): IEVDirectionReconciliationVerification | undefined {
+        const declared = model?.directions[direction];
+        if (!declared && !evResults.some(r => r.direction === direction)) return undefined;
+        const ev = select(direction, model?.evPrimaryEnergyMeterId);
+        const station = unique((session.measurements ?? []).filter(m => {
+            if (model && m.energyMeterId !== model.stationEnergyMeterId) return false;
+            if (/(?:^|:)2\.8\.0(?:\*|$)/.test(m.obis)) return direction === "discharge";
+            if (/(?:^|:)1\.8\.0(?:\*|$)/.test(m.obis)) return direction === "charge";
+            return direction === "charge" ? ["ENERGY_TOTAL", "ENERGY_CHARGED"].includes(m.name) || importedEnergyPhenomenon(m) !== undefined :
+                                            ["ENERGY_DISCHARGED", "BPT_ENERGY_DISCHARGED"].includes(m.name);
+        }));
+        const findings: IEVFinding[] = [];
+        const unresolved = (details: string): void => { findings.push({ code: "RECONCILIATION_UNRESOLVED", severity: "warning", details }); };
+        const independent = ev?.independentOfEVSE === true;
+        const result: IEVDirectionReconciliationVerification = {
+            direction, status: worstStatus("unsigned", ev?.status ?? "warning"), independentOfEVSE: independent,
+            calibrated: ev?.calibrated === true, verdict: "unknown", findings
+        };
+        if (declared?.verdict) result.declaredVerdict = declared.verdict;
+        if (declared?.residual !== undefined) result.declaredResidual = declared.residual;
+        if (!independent) unresolved("EV measurement independence is unproven.");
+        if (!result.calibrated) findings.push({ code: "RECONCILIATION_EV_UNCALIBRATED", severity: "informational", details: "EV calibration is unproven." });
+        if (!station) unresolved("Station register missing or ambiguous: " + (model?.stationEnergyMeterId ?? direction));
+        if (!ev) unresolved("EV primary register missing or ambiguous: " + (model?.evPrimaryEnergyMeterId ?? direction));
+        const fullStation = station ? stationDeltaJoules(session, station) : null;
+        if (fullStation) result.stationEnergy = energyText(fullStation);
+        if (ev?.delta !== undefined) result.evEnergy = ev.delta;
 
-    const findings = new Array<IEVFinding>();
-
-    const auxResult = evMeasurementResults.find(r => r.direction === "auxiliary");
-    const auxiliaryJoules = resultDeltaJoules(auxResult);
-    const auxiliaryEnergyKWh = auxiliaryJoules === null ? undefined : joulesToKWh(auxiliaryJoules);
-
-    const buildDirection = (direction: "charge" | "discharge"): IEVDirectionReconciliationVerification | undefined => {
-
-        const evRes       = pickPrimaryEVResult(evMeasurementResults, direction);
-        const stationJoules = findStationEnergyDeltaJoules(session, direction);
-        const declaredDir = session.evReconciliation?.directions[direction];
-
-        if (evRes === undefined && declaredDir === undefined)
-            return undefined;
-
-        const dirFindings = new Array<IEVFinding>();
-        const evJoules = resultDeltaJoules(evRes);
-        const evEnergyKWh = evJoules === null ? undefined : joulesToKWh(evJoules);
-        const stationKWh = stationJoules === undefined ? undefined : joulesToKWh(stationJoules);
-        const differenceKWh = stationJoules !== undefined && evJoules !== null
-                            ? joulesToKWh(subtractQuantities(stationJoules, evJoules)) : undefined;
-
-        const independentOfEVSE = evRes?.independentOfEVSE ?? false;
-        const calibrated        = evRes?.calibrated === true;
-
-        let status: EVVerificationStatus = evRes?.status ?? "unsigned";
-
-        if (!independentOfEVSE) {
-            status = worstStatus(status, "warning");
-            dirFindings.push({
-                code:     "RECONCILIATION_NOT_INDEPENDENT",
-                severity: "warning",
-                details:  `EV ${direction} measurement is not fully independent of the station (independentOfEVSE=false).`
-            });
-        }
-
-        if (!calibrated) {
-            dirFindings.push({
-                code:     "RECONCILIATION_EV_UNCALIBRATED",
-                severity: "informational",
-                details:  `EV ${direction} sensor is not a legally verified measuring instrument; comparison is corroborating evidence only.`
-            });
-        }
-
-        let declaredResidual: string | undefined = undefined;
-        if (declaredDir?.residual !== undefined) {
-            const parsedRes = parseMetrologicalEnergyToKWh(declaredDir.residual);
-            if (parsedRes !== null) {
-                declaredResidual = formatKWhAsMetrologicalText(parsedRes);
-            } else {
-                dirFindings.push({
-                    code:     "RECONCILIATION_INVALID_RESIDUAL",
-                    severity: "warning",
-                    details:  `Could not parse declared residual '${declaredDir.residual}'.`
-                });
+        const stationPoints = orderedPoints((station?.values ?? []).map(v => ({ time: v.timestamp,
+            energy: station ? stationReadingJoules(session, station, v) : null,
+            uncertainty: v.measurementUncertainty === undefined ? null : parseMetrologicalEnergyToJoules(v.measurementUncertainty) })));
+        const vehiclePoints = (r?: IEVMeasurementSeriesVerificationResult): Map<number, EnergyPoint> => {
+            const m = unique(series.filter(v => v.direction === r?.direction && v.energyMeterId === r.energyMeterId && v.name === r.name));
+            if (!m || r?.status === "invalid" || r?.monotonicValid !== true) return new Map();
+            const clockIds = model?.clockComparisonSeriesIds;
+            const clocks = session.clockComparisons?.filter(c => c.peerRole === "energyMeter" && c.evClock.clockId === m.clockId &&
+                c.peerClockId === station?.clockId && (clockIds === undefined || clockIds.includes(c["@id"]))) ?? [];
+            const clock = unique(clocks);
+            return orderedPoints(m.values.map(v => {
+                let time = v.timestamp;
+                if (m.clockId !== station?.clockId || (clockIds?.length ?? 0) > 0) {
+                    const offset = clock ? interpolateClockOffset(clock, time) : null;
+                    const aligned = offset?.offsetMs.plus(Date.parse(time));
+                    if (offset !== null && aligned !== undefined && Math.abs(aligned.toNumber()) <= 8.64e15) {
+                        if (offset.uncertaintyMs.isZero() && aligned.isInteger()) {
+                            time = new Date(aligned.toNumber()).toISOString();
+                        } else {
+                            // With non-zero clock uncertainty, snap to a unique station endpoint inside ±uncertaintyMs.
+                            const matchingStationTimes = [...stationPoints.keys()].filter(stMs =>
+                                aligned.minus(stMs).abs().lte(offset.uncertaintyMs)
+                            );
+                            time = matchingStationTimes.length === 1 && matchingStationTimes[0] !== undefined
+                                ? new Date(matchingStationTimes[0]).toISOString()
+                                : "";
+                        }
+                    } else {
+                        time = "";
+                    }
+                }
+                return { time, energy: parseMetrologicalEnergyToJoules(v.value), uncertainty: energyUncertaintyJoules(v.value) };
+            }));
+        };
+        const primary = vehiclePoints(ev);
+        const needsAux = ev?.measuringPoint === "bms";
+        const auxiliary = needsAux ? vehiclePoints(aux) : undefined;
+        const common = [...stationPoints.keys()].filter(time => primary.has(time) && (!auxiliary || auxiliary.has(time)));
+        const begin = common[0], end = common.at(-1);
+        if (begin === undefined || end === undefined || end <= begin) {
+            unresolved(needsAux && !aux ? "BMS balance requires a unique auxiliary register." : "No common pair of observed, clock-aligned register endpoints.");
+        } else {
+            const st = difference(stationPoints, begin, end), car = difference(primary, begin, end);
+            const load = auxiliary ? difference(auxiliary, begin, end) : undefined;
+            if (st && car) {
+                result.interval = { begin: new Date(begin).toISOString(), end: new Date(end).toISOString() };
+                result.stationEnergy = energyText(st.energy);
+                result.evEnergy = energyText(car.energy);
+                const diff = subtractQuantities(st.energy, car.energy);
+                result.difference = energyText(diff);
+                let residual = direction === "charge" ? diff : diff.neg();
+                let bound = st.uncertainty && car.uncertainty ? subtractQuantities(st.uncertainty, car.uncertainty.neg()) : null;
+                if (load) {
+                    result.evAuxiliaryEnergy = energyText(load.energy);
+                    residual = subtractQuantities(residual, load.energy);
+                    bound = bound && load.uncertainty ? subtractQuantities(bound, load.uncertainty.neg()) : null;
+                    result.status = worstStatus(result.status, aux?.status ?? "warning");
+                }
+                let complete = true;
+                const losses = ev?.measuringPoint === "referenceMeter" ? [] : ["estimatedCableLoss" as const];
+                const terms: ("estimatedCableLoss" | "estimatedObcLoss")[] = [...losses];
+                if (needsAux) terms.push("estimatedObcLoss");
+                for (const term of terms) {
+                    const text = declared?.[term];
+                    const loss = text === undefined ? null : parseMetrologicalEnergyToJoules(text);
+                    if (!loss || loss.lt(0)) { unresolved("Missing or invalid interval estimate: " + term); complete = false; continue; }
+                    residual = subtractQuantities(residual, loss);
+                    const uncertainty = energyUncertaintyJoules(text ?? "");
+                    bound = bound && uncertainty ? subtractQuantities(bound, uncertainty.neg()) : null;
+                }
+                if (complete) {
+                    result.residual = energyText(residual);
+                    if (bound) {
+                        result.uncertaintyBound = energyText(bound);
+                        result.verdict = residual.abs().lte(bound) ? "withinTolerance" : "deviation";
+                        if (result.verdict === "deviation") findings.push({ code: "RECONCILIATION_DEVIATION", severity: "warning", details: "Residual exceeds the sum of stated endpoint and loss uncertainties." });
+                    } else unresolved("Absolute uncertainty missing for an interval endpoint or loss estimate.");
+                }
             }
         }
-
-        if (declaredDir?.verdict === "deviation") {
-            status = worstStatus(status, "warning");
-            dirFindings.push({
-                code:     "RECONCILIATION_DEVIATION_REPORTED",
-                severity: "warning",
-                details:  `Vehicle reconciliation reported a '${direction}' deviation beyond the uncertainty band.`
+        if (declared?.verdict !== undefined && declared.verdict !== result.verdict) {
+            const directContradiction =
+                (declared.verdict === "withinTolerance" && result.verdict === "deviation") ||
+                (declared.verdict === "deviation" && result.verdict === "withinTolerance");
+            findings.push({
+                code:     "RECONCILIATION_VERDICT_MISMATCH",
+                severity: directContradiction ? "error" : "warning",
+                details:  `Declared ${declared.verdict}, calculated ${result.verdict ?? "unknown"}.`
             });
         }
+        if (findings.some(f => f.severity === "error")) result.status = worstStatus(result.status, "invalid");
+        else if (findings.some(f => f.severity === "warning")) result.status = worstStatus(result.status, "warning");
+        return result;
+    }
 
-        return {
-            direction,
-            ...(stationKWh         !== undefined ? { stationEnergy: formatKWhAsMetrologicalText(stationKWh) }              : {}),
-            ...(evEnergyKWh        !== undefined ? { evEnergy: formatKWhAsMetrologicalText(evEnergyKWh) }                  : {}),
-            ...(auxiliaryEnergyKWh !== undefined ? { evAuxiliaryEnergy: formatKWhAsMetrologicalText(auxiliaryEnergyKWh) }  : {}),
-            ...(differenceKWh      !== undefined ? { difference: formatKWhAsMetrologicalText(differenceKWh) }              : {}),
-            ...(declaredResidual   !== undefined ? { declaredResidual }                                                    : {}),
-            independentOfEVSE,
-            calibrated,
-            status,
-            findings: dirFindings
-        };
-
-    };
-
-    const charge    = buildDirection("charge");
-    const discharge = buildDirection("discharge");
-
-    if (charge === undefined && discharge === undefined && auxiliaryEnergyKWh === undefined)
-        return undefined;
-
-    let status: EVVerificationStatus = "valid";
-    if (charge !== undefined)
-        status = worstStatus(status, charge.status);
-    if (discharge !== undefined)
-        status = worstStatus(status, discharge.status);
-
-    return {
-        status,
-        ...(charge             !== undefined ? { charge }                                                             : {}),
-        ...(discharge          !== undefined ? { discharge }                                                          : {}),
-        ...(auxiliaryEnergyKWh !== undefined ? { auxiliaryEnergy: formatKWhAsMetrologicalText(auxiliaryEnergyKWh) }   : {}),
-        findings
-    };
-
+    const charge = build("charge"), discharge = build("discharge");
+    if (!charge && !discharge && !aux && !model) return undefined;
+    return { status: worstStatus(charge?.status ?? "valid", discharge?.status ?? "valid", aux?.status ?? "valid",
+                           !charge && !discharge && !aux ? "warning" : "valid"),
+             charge, discharge, ...(auxTotal ? { auxiliaryEnergy: formatKWhAsMetrologicalText(auxTotal) } : {}), findings: [] };
 }
 
 /**
@@ -256,10 +264,8 @@ export function verifyControlPilotEvents(
     if (cpMessages.length === 0)
         return undefined;
 
-    const clockSeries: IClockComparisonSeries | undefined =
-        session.clockComparisons?.find(s => s.peerRole === "stationController") ??
-        session.clockComparisons?.find(s => s.peerRole === "energyMeter");
-
+    const invalidClocks = new Set((session.clockComparisons ?? []).filter(series =>
+        verifyClockComparisonSeries(series, enclosingDocument, { publicKeys: options.publicKeys, session }).status === "invalid"));
     const events   = new Array<ICPStateEventRecord>();
     const findings = new Array<IEVFinding>();
     let overallStatus: EVVerificationStatus = "valid";
@@ -309,10 +315,18 @@ export function verifyControlPilotEvents(
             if (assessment.authorization === "unproven") overallStatus = worstStatus(overallStatus, "warning");
         }
 
-        const alignedTimestamp = issuerRole === "electricVehicle" && clockSeries !== undefined
+        const clocks = session.clockComparisons?.filter(s => s.peerRole === "stationController" &&
+            (data["clockComparisonSeriesId"] === undefined || s["@id"] === data["clockComparisonSeriesId"]) &&
+            (data["clockId"] === undefined || s.evClock.clockId === data["clockId"])) ?? [];
+        const clockSeries = clocks.length === 1 ? clocks[0] : undefined;
+        const alignedTimestamp = issuerRole === "electricVehicle" && clockSeries !== undefined && !invalidClocks.has(clockSeries)
                                      ? alignEVTimestampToPeer(msg.timestamp, clockSeries) ?? undefined
                                      : undefined;
 
+        if (issuerRole === "electricVehicle" && alignedTimestamp === undefined) {
+            findings.push({ code: "CP_CLOCK_UNRESOLVED", severity: "warning", details: "No unambiguous clock comparison covers the EV event." });
+            overallStatus = worstStatus(overallStatus, "warning");
+        }
         const eventId       = typeof msgAsJSON["@id"] === "string" ? msgAsJSON["@id"] : undefined;
         const previousState = typeof data["previousState"] === "string" ? data["previousState"] : undefined;
         const currentState  = typeof data["currentState"]  === "string" ? data["currentState"]  : undefined;
@@ -322,7 +336,7 @@ export function verifyControlPilotEvents(
             ...(eventId          !== undefined ? { eventId }          : {}),
             issuerRole,
             timestamp:           msg.timestamp,
-            ...(alignedTimestamp !== undefined ? { alignedTimestamp } : {}),
+            ...(alignedTimestamp !== undefined ? { alignedTimestamp, peerClockId: clockSeries?.peerClockId } : {}),
             ...(previousState    !== undefined ? { previousState }    : {}),
             ...(currentState     !== undefined ? { currentState }     : {}),
             ...(milestone        !== undefined ? { milestone }        : {}),
@@ -352,11 +366,15 @@ export function verifyControlPilotEvents(
             continue;
 
         let differenceMs: Decimal | undefined = undefined;
-        if (stationEvent !== undefined && evEvent !== undefined) {
+        if (stationEvent !== undefined && evEvent?.alignedTimestamp !== undefined &&
+            (stationEvent.clockId === undefined || stationEvent.clockId === evEvent.peerClockId)) {
             const stMs = Date.parse(stationEvent.timestamp);
-            const evMs = Date.parse(evEvent.alignedTimestamp ?? evEvent.timestamp);
+            const evMs = Date.parse(evEvent.alignedTimestamp);
             if (Number.isFinite(stMs) && Number.isFinite(evMs))
                 differenceMs = new Decimal(stMs - evMs);
+        } else if (stationEvent && evEvent?.alignedTimestamp !== undefined) {
+            overallStatus = worstStatus(overallStatus, "warning");
+            findings.push({ code: "CP_CLOCK_UNRESOLVED", severity: "warning", details: "The station event uses a different peer clock." });
         }
 
         milestoneComparisons.push({

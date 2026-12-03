@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { describe, expect, it } from 'vitest';
 import {
@@ -29,10 +30,13 @@ import {
     reconcileDualCTRs,
     verifyControlPilotEvents,
     verifyEVConfirmations,
+    verifyEVMeasurementSeries,
+    verifyEVReconciliation,
     verifyScheduledReadingRequests,
     verifySessionEVData,
     type IChargeTransparencyRecord,
     type IChargingSession,
+    type IClockComparisonSeries,
     type IDocumentSignature,
     type IEVConfirmation,
     type IScheduledReadingRequest,
@@ -224,7 +228,8 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(results).toHaveLength(2);
         expect(results[0]?.status).toBe("warning");
         expect(results[0]?.decision).toBe("accepted");
-        expect(results[0]?.stationReadingMatched).toBe(true);
+        expect(results[0]?.stationReadingMatched).toBeUndefined();
+        expect(results[0]?.findings.some(f => f.code === "EV_CONFIRMATION_ORIGINAL_UNAVAILABLE")).toBe(true);
         expect(results[0]?.evReadingMatched).toBe(true);
         expect(results[0]?.chainValid).toBe(true);
         expect(results[0]?.countersignatureVerification?.status).toBe("allValid");
@@ -233,6 +238,12 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(results[1]?.decision).toBe("rejected");
         expect(results[1]?.errorCode).toBe("METERING_DEVIATION_EXCEEDED");
         expect(results[1]?.chainValid).toBe(true);
+
+        for (const mismatch of [{ paginationId: "EV3" }, { timestamp: "2026-12-01T22:00:00.013Z" }, { energyMeterId: "other" }]) {
+            if (!confirm1.evReadingRef) throw new Error("Missing test reference");
+            const [checked] = verifyEVConfirmations([{ ...confirm1, evReadingRef: { ...confirm1.evReadingRef, ...mismatch } }], session, doc);
+            expect(checked?.evReadingMatched).toBe(false);
+        }
 
         const boundSession = { ...session, electricVehicleId: "urn:ev:m2" };
         const boundConfirmation = { ...confirm1, stationCountersignatures: [],
@@ -275,6 +286,83 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
 
     });
 
+    it.each(["original", "payload", "wrong hash", "unknown algorithm", "missing bytes", "wrong register", "wrong timestamp",
+             "wrong trigger", "wrong pagination", "wrong meter", "changed projection", "duplicate"])("binds the OCMF reading to its original bytes (%s)", scenario => {
+        const timestamp = "2026-12-01T22:00:00.005Z";
+        const obis = "1-0:1.8.0*255";
+        const payload = JSON.stringify({ MS: "meter", PG: "T2", RD: [{ TM: "2026-12-01T22:00:00,005+0000 S",
+            TX: "T", RI: obis, RV: scenario === "changed projection" ? 11 : 10, RU: "Wh" }] });
+        const raw = `OCMF|${payload}|{"SD":"01"}`;
+        const value = { timestamp, value: new Decimal(10), paginationId: "T2", trigger: "T",
+            ...(scenario === "missing bytes" ? {} : { ocmfDocument: { raw, rawPayload: payload } }) };
+        const session: IChargingSession = { "@id": "session", measurements: [{ energyMeterId: "meter", obis, name: "ENERGY_TOTAL",
+            unit: "Wh", scale: 0, values: scenario === "duplicate" ? [value, value] : [value] }] };
+        const digest = createHash("sha256").update(scenario === "payload" ? payload : raw).digest("hex");
+        const confirmation: IEVConfirmation = { "@id": "receipt", decision: "accepted", timestamp, stationReadingRef: {
+            timestamp: scenario === "wrong timestamp" ? "2026-12-01T22:00:00.006Z" : timestamp,
+            energyMeterId: scenario === "wrong meter" ? "other" : "meter", reading: "0.010 kWh",
+            trigger: scenario === "wrong trigger" ? "E" : "T", obis: scenario === "wrong register" ? "2.8.0" : obis,
+            paginationId: scenario === "wrong pagination" ? "T1" : "T2", rawPayloadFormat: scenario === "payload" ? "OCMF-PAYLOAD" : "OCMF",
+            rawPayloadHash: scenario === "unknown algorithm" ? "other:" + digest : "sha256:" + (scenario === "wrong hash" ? "0".repeat(64) : digest)
+        } };
+        const result = verifyEVConfirmations([confirmation], session, {})[0];
+        expect(result?.stationReadingMatched).toBe(["original", "payload"].includes(scenario) ? true :
+            ["unknown algorithm", "missing bytes"].includes(scenario) ? undefined : false);
+        if (scenario === "wrong hash") expect(result?.findings.map(f => f.code)).toContain("EV_CONFIRMATION_HASH_MISMATCH");
+        if (scenario === "unknown algorithm") expect(result?.findings.map(f => f.code)).toContain("EV_CONFIRMATION_HASH_UNSUPPORTED");
+    });
+
+    it.each(["below", "boundary", "above", "wrong page", "wrong request", "wrong series", "wrong clock", "no coverage", "clock step",
+             "overlap", "anonymous miss"])("resolves scheduled reading evidence (%s)", scenario => {
+        const at = (ms: number): string => new Date(Date.UTC(2026, 11, 1) + ms).toISOString();
+        const req: IScheduledReadingRequest = { "@id": "r", issuedAt: at(0), targetTimestamp: at(5000), reason: "TariffChange",
+            clockReference: "meter", maxTimeDeviation: "100 ms", issuerRole: "chargingStation", targetRole: "electricVehicle",
+            clockComparisonSeriesId: scenario === "wrong series" ? "missing" : "clocks",
+            ...(scenario === "wrong page" ? { fulfillment: { status: "Fulfilled", evMeasurementPaginationId: "other" } } : {}) };
+        const requests = scenario === "overlap" ? [req, { ...req, "@id": "other" }] : [req];
+        const session: IChargingSession = { "@id": "session", clockComparisons: [{ "@id": "clocks", name: "offset", method: "four-timestamp-exchange",
+            evClock: { clockId: "ev-clock" }, peerClockId: "meter-clock", peerRole: "energyMeter", values: [
+                { timestamp: at(0), offset: "(0 ±10) ms", phase: "sessionStart", evSystemUptime: "0 s", peerSystemUptime: "0 s" },
+                { timestamp: at(scenario === "no coverage" ? 4000 : 10000), offset: scenario === "clock step" ? "1 s" : "(0 ±10) ms",
+                  phase: "sessionEnd", evSystemUptime: "10 s", peerSystemUptime: "10 s" }
+            ] }], evMeasurements: [{ energyMeterId: "em", independentOfEVSE: true, name: "EV_ENERGY_CHARGED", direction: "charge", measuringPoint: "inlet",
+                obis: "1.8.0", clockId: scenario === "wrong clock" ? "other" : "ev-clock",
+                values: [{ timestamp: at(scenario === "below" ? 5089 : scenario === "above" ? 5091 : 5090), value: "1 Wh", paginationId: "v",
+                           scheduledRequestId: scenario === "wrong request" ? "other" : undefined }]
+            }], legallyRelevantLogMessages: [{ code: "SCHEDULED_READING_MISSED", timestamp: at(6000), data: {} }] };
+        const results = verifyScheduledReadingRequests(requests, session, {});
+        expect(results[0]?.evFulfilled).toBe(["below", "boundary", "anonymous miss"].includes(scenario));
+        expect(results[0]?.missedLogEventFound).toBe(false);
+        if (scenario === "overlap") expect(results.every(r => !r.evFulfilled && r.findings.some(f => f.code === "SCHEDULED_READING_AMBIGUOUS"))).toBe(true);
+        if (["wrong series", "wrong clock", "no coverage", "clock step", "above"].includes(scenario))
+            expect(results[0]?.findings.map(f => f.code)).toContain("SCHEDULED_READING_TIME_UNRESOLVED");
+    });
+
+    it.each([
+        { reference: "ev", expectedEV: true, expectedStation: true, offset: "100 ms" },
+        { reference: "evse", expectedEV: true, expectedStation: true, offset: "100 ms" },
+        { reference: "meter", expectedEV: false, expectedStation: false, offset: "100 ms" },
+        { reference: "utc", expectedEV: true, expectedStation: true, offset: "100 ms" },
+        { reference: "utc", expectedEV: false, expectedStation: false, offset: "100 ms", unsynchronized: true }
+    ] as const)("uses the requested $reference clock and peer identity", vector => {
+        const at = (ms: number): string => new Date(Date.UTC(2026, 11, 1) + ms).toISOString();
+        const request: IScheduledReadingRequest = { "@id": "request", issuedAt: at(0), targetTimestamp: at(vector.reference === "evse" ? 1100 : 1000),
+            clockReference: vector.reference, clockComparisonSeriesId: "link", issuerRole: "electricVehicle", targetRole: "chargingStation",
+            reason: "TariffChange", maxTimeDeviation: "5 ms" };
+        const session: IChargingSession = { "@id": "s", clockComparisons: [{ "@id": "link", name: "controller",
+            evClock: { clockId: "ev-clock", synchronized: !("unsynchronized" in vector), estimatedUncertainty: "2 ms" },
+            peerClockId: "controller-clock", peerRole: "stationController", method: "four-timestamp-exchange", values: [
+                { timestamp: at(0), offset: vector.offset, measurementUncertainty: "2 ms", phase: "sessionStart" },
+                { timestamp: at(2000), offset: vector.offset, measurementUncertainty: "2 ms", phase: "sessionEnd" }
+            ] }], measurements: [{ name: "energy", energyMeterId: "station", obis: "1.8.0", clockId: "controller-clock", scale: 0,
+                values: [{ timestamp: at(1100), value: new Decimal(1) }] }],
+            evMeasurements: [{ name: "energy", energyMeterId: "ev", obis: "1.8.0", clockId: "ev-clock", direction: "charge", measuringPoint: "inlet",
+                independentOfEVSE: true, values: [{ timestamp: at(1000), value: "1 Wh" }] }] };
+        expect(verifyScheduledReadingRequests([request], session, {})[0]).toMatchObject({
+            stationFulfilled: vector.expectedStation, evFulfilled: vector.expectedEV
+        });
+    });
+
     it("verifies scheduled signed meter reading requests with clock-offset alignment and missed-reading detection", () => {
 
         const stationKeyPair = getSignatureSuite("ECDSA-P256").generateKeyPair();
@@ -288,7 +376,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
             reason:                  "TariffChange",
             triggerCode:             "T",
             targetTimestamp:         "2026-12-01T22:00:00.000Z",
-            clockReference:          "utc",
+            clockReference:          "meter",
             clockComparisonSeriesId: "urn:clock-cmp:4711:sc",
             maxTimeDeviation:        "1000 ms",
             acknowledgement: {
@@ -309,21 +397,23 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
                     name:        "CLOCK_OFFSET_STATION_CONTROLLER",
                     method:      "four-timestamp-exchange",
                     evClock:     { clockId: "urn:clock:ev:1" },
-                    peerRole:    "stationController",
+                    peerRole:    "energyMeter",
                     peerClockId: "urn:clock:sc:1",
                     values: [
                         {
-                            timestamp:              "2026-12-01T21:45:00.000Z",
+                            timestamp:              "2026-12-01T21:59:54.000Z",
                             offset:                 "5 s",
                             phase:                  "sessionStart",
                             measurementUncertainty: "25 ms"
-                        }
+                        },
+                        { timestamp: "2026-12-01T21:59:56.000Z", offset: "5 s", phase: "sessionEnd", measurementUncertainty: "25 ms" }
                     ]
                 }
             ],
             measurements: [
                 {
                     energyMeterId: "urn:meter:1",
+                    clockId: "urn:clock:sc:1",
                     name:          "ENERGY_TOTAL",
                     obis:          "1-0:1.8.0*255",
                     unit:          "kWh",
@@ -337,6 +427,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
             evMeasurements: [
                 {
                     energyMeterId:     "urn:ev-meter:1",
+                    clockId: "urn:clock:ev:1",
                     measuringPoint:    "inlet",
                     direction:         "charge",
                     independentOfEVSE: true,
@@ -442,7 +533,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
                     peerClockId: "urn:clock:sc:cp",
                     values: [
                         {
-                            timestamp:              "2026-12-01T21:44:40.000Z",
+                            timestamp:              "2026-12-01T21:44:45.000Z",
                             offset:                 "200 ms",
                             phase:                  "sessionStart",
                             measurementUncertainty: "20 ms"
@@ -525,12 +616,12 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
             "@id": "session",
             measurements: [{
                 name: "ENERGY_TOTAL", obis: "1-0:1.8.0*255", unit: "J", scale: 0, energyMeterId: "station",
-                values: [0n, base + 2n].map(n => ({ timestamp, value: new Decimal(n.toString()) }))
+                values: [0n, base + 2n].map((n, i) => ({ timestamp: i === 0 ? timestamp : "2026-12-01T11:00:00Z", value: new Decimal(n.toString()) }))
             }],
             evMeasurements: [{
                 name: "EV_ENERGY_CHARGED", obis: "1-0:1.8.0*255", energyMeterId: "ev",
                 direction: "charge", measuringPoint: "inlet", independentOfEVSE: true,
-                values: [0n, base + 1n].map(n => ({ timestamp, value: `${n.toString()} J` }))
+                values: [0n, base + 1n].map((n, i) => ({ timestamp: i === 0 ? timestamp : "2026-12-01T11:00:00Z", value: `${n.toString()} J` }))
             }]
         };
         const charge = verifySessionEVData(session, {})?.reconciliationResult?.charge;
@@ -657,9 +748,9 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
 
         const mergeResult = reconcileDualCTRs(stationCTR, vehicleCTR);
         expect(mergeResult.sessionComparisons[0]?.conflictingStationReadings).toEqual([]);
-        expect(mergeResult.status).toBe("invalid");
+        expect(mergeResult.status).toBe("warning");
         expect(mergeResult.sessionComparisons[0]?.omittedRejectionIds).toEqual([ "urn:ev-confirm:dual:reject-1" ]);
-        expect(mergeResult.sessionComparisons[0]?.findings.some(f => f.code === "DUAL_CTR_OMITTED_REJECTION")).toBe(true);
+        expect(mergeResult.sessionComparisons[0]?.findings.some(f => f.code === "DUAL_CTR_OMITTED_REJECTION_UNPROVEN")).toBe(true);
 
         const mergedCTR = mergeResult.mergedCTR as IChargeTransparencyRecord;
         const mergedSession = mergedCTR.chargingSessions?.[0];
@@ -671,7 +762,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(evVerif).toBeDefined();
         if (evVerif === undefined)
             throw new Error("Expected EV session verification result.");
-        expect(evVerif.evConfirmationResults?.[0]?.stationReadingMatched).toBe(true);
+        expect(evVerif.evConfirmationResults?.[0]?.stationReadingMatched).toBeUndefined();
         expect(evVerif.reconciliationResult?.charge?.stationEnergy).toBe("73.62 kWh");
         expect(evVerif.reconciliationResult?.charge?.evEnergy).toBe("66 kWh");
         expect(evVerif.reconciliationResult?.charge?.difference).toBe("7.62 kWh");
@@ -680,6 +771,246 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         const summary = buildEVSessionDetailSummary(evVerif);
         expect(summary.rejectedConfirmations).toBe(1);
         expect(summary.evSeriesCount).toBe(2);
+
+    });
+
+    it("detects conflicting independently signed confirmations (accepted vs rejected) and preserves both originals, while merging identical confirmations with extra countersignatures", () => {
+
+        const evKeyPair = getSignatureSuite("ECDSA-P256").generateKeyPair();
+        const stKeyPair = getSignatureSuite("ECDSA-P256").generateKeyPair();
+        const evKey = {
+            id: "ev-p5", subject: "urn:ev:p5", certificateRole: "iso15118-20-vehicle",
+            algorithm: "ECDSA-secp256r1", encodings: ["SubjectPublicKeyInfo", "DER", "base64"],
+            value: bytesToBase64(requirePublicKey(evKeyPair.publicKey)), keyUsage: ["signEVConfirmations"]
+        };
+        const stKey = {
+            id: "st-p5", subject: "urn:station:p5", certificateRole: "station",
+            algorithm: "ECDSA-secp256r1", encodings: ["SubjectPublicKeyInfo", "DER", "base64"],
+            value: bytesToBase64(requirePublicKey(stKeyPair.publicKey)), keyUsage: ["countersignEV"]
+        };
+        const sessionId = "urn:session:p5-conflict";
+        const ctx = createEVSignatureContext("confirmation", { "@id": sessionId, electricVehicleId: "urn:ev:p5", chargingStationId: "urn:station:p5" });
+
+        const acceptedConfirm: IEVConfirmation = {
+            "@id": "urn:confirm:same-id",
+            timestamp: "2026-12-01T22:00:00Z",
+            decision: "accepted",
+            signatureContext: ctx,
+            stationReadingRef: { energyMeterId: "M1", timestamp: "2026-12-01T22:00:00Z", reading: "10 kWh", rawPayloadHash: "sha256:" + "00".repeat(32) }
+        };
+        acceptedConfirm.signatures = [signJCS(acceptedConfirm as unknown as JSONObject, "ev-p5", "ECDSA-secp256r1-SHA256", evKeyPair.privateKey, ["signatures", "stationCountersignatures", "result"], "electricVehicle", "iso15118-20-vehicle")];
+
+        const rejectedConfirm: IEVConfirmation = {
+            "@id": "urn:confirm:same-id",
+            timestamp: "2026-12-01T22:00:00Z",
+            decision: "rejected",
+            errorCode: "ENERGY_MISMATCH",
+            signatureContext: ctx,
+            stationReadingRef: { energyMeterId: "M1", timestamp: "2026-12-01T22:00:00Z", reading: "10 kWh", rawPayloadHash: "sha256:" + "00".repeat(32) }
+        };
+        rejectedConfirm.signatures = [signJCS(rejectedConfirm as unknown as JSONObject, "ev-p5", "ECDSA-secp256r1-SHA256", evKeyPair.privateKey, ["signatures", "stationCountersignatures", "result"], "electricVehicle", "iso15118-20-vehicle")];
+
+        const sharedConfirm: IEVConfirmation = {
+            "@id": "urn:confirm:shared",
+            timestamp: "2026-12-01T21:50:00Z",
+            decision: "accepted",
+            signatureContext: ctx,
+            stationReadingRef: { energyMeterId: "M1", timestamp: "2026-12-01T21:50:00Z", reading: "5 kWh", rawPayloadHash: "sha256:" + "00".repeat(32) }
+        };
+        sharedConfirm.signatures = [signJCS(sharedConfirm as unknown as JSONObject, "ev-p5", "ECDSA-secp256r1-SHA256", evKeyPair.privateKey, ["signatures", "stationCountersignatures", "result"], "electricVehicle", "iso15118-20-vehicle")];
+        const sharedWithCounter: IEVConfirmation = structuredClone(sharedConfirm);
+        sharedWithCounter.stationCountersignatures = [
+            signJCS(sharedWithCounter as unknown as JSONObject, "st-p5", "ECDSA-secp256r1-SHA256", stKeyPair.privateKey, ["stationCountersignatures", "result"], "chargingStation", "station")
+        ];
+
+        const stationCTR: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:st-p5", "@context": ["https://open.charging.cloud/contexts/CTR+json", CTREVExtensionContext],
+            begin: "2026-12-01T21:45:00Z", end: "2026-12-01T22:15:00Z", certainty: 1,
+            chargingSessions: [{
+                "@id": sessionId, chargingStationId: "urn:station:p5", electricVehicleId: "urn:ev:p5",
+                evConfirmations: [acceptedConfirm, sharedConfirm]
+            }]
+        };
+        const vehicleCTR: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:ev-p5", "@context": ["https://open.charging.cloud/contexts/CTR+json", CTREVExtensionContext],
+            begin: "2026-12-01T21:45:00Z", end: "2026-12-01T22:15:00Z", certainty: 1,
+            chargingSessions: [{
+                "@id": sessionId, chargingStationId: "urn:station:p5", electricVehicleId: "urn:ev:p5",
+                evConfirmations: [rejectedConfirm, sharedWithCounter]
+            }]
+        };
+
+        const res = reconcileDualCTRs(stationCTR, vehicleCTR, { publicKeys: [evKey, stKey] });
+        expect(res.status).toBe("invalid");
+        const comp = res.sessionComparisons[0];
+        expect(comp?.status).toBe("invalid");
+        expect(comp?.findings.some(f => f.code === "DUAL_CTR_CONFIRMATION_CONFLICT")).toBe(true);
+        expect(comp?.confirmationConflicts).toHaveLength(1);
+        expect(comp?.confirmationConflicts?.[0]?.confirmationId).toBe("urn:confirm:same-id");
+        expect(comp?.confirmationConflicts?.[0]?.station[0]?.decision).toBe("accepted");
+        expect(comp?.confirmationConflicts?.[0]?.vehicle[0]?.decision).toBe("rejected");
+
+        const mergedShared = (res.mergedCTR as IChargeTransparencyRecord).chargingSessions?.[0]?.evConfirmations?.find(c => c["@id"] === "urn:confirm:shared");
+        expect(mergedShared?.stationCountersignatures).toHaveLength(1);
+
+    });
+
+    it("reports ambiguous EVSE session matching and propagates unsigned-only Dual-CTR status", () => {
+
+        const ambiguousStation: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:ambig-st", "@context": "https://open.charging.cloud/contexts/CTR+json",
+            begin: "2026-12-01T10:00:00Z", end: "2026-12-01T11:00:00Z", certainty: 1,
+            chargingSessions: [
+                { "@id": "s-a", EVSEId: "DE*TEST*E1", begin: "2026-12-01T10:00:00Z", end: "2026-12-01T10:40:00Z" },
+                { "@id": "s-b", EVSEId: "DE*TEST*E1", begin: "2026-12-01T10:20:00Z", end: "2026-12-01T11:00:00Z" }
+            ]
+        };
+        const vehicleWithOverlap: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:ambig-ev", "@context": ["https://open.charging.cloud/contexts/CTR+json", CTREVExtensionContext],
+            begin: "2026-12-01T10:00:00Z", end: "2026-12-01T11:00:00Z", certainty: 1,
+            chargingSessions: [
+                { "@id": "ev-only-id", EVSEId: "DE*TEST*E1", begin: "2026-12-01T10:15:00Z", end: "2026-12-01T10:45:00Z" }
+            ]
+        };
+        const ambigRes = reconcileDualCTRs(ambiguousStation, vehicleWithOverlap);
+        expect(ambigRes.status).toBe("warning");
+        expect(ambigRes.sessionComparisons[0]?.matchedInBoth).toBe(false);
+        expect(ambigRes.sessionComparisons[0]?.findings.some(f => f.code === "DUAL_CTR_SESSION_AMBIGUOUS")).toBe(true);
+
+        const unsignedStation: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:uns-st", "@context": "https://open.charging.cloud/contexts/CTR+json",
+            begin: "2026-12-01T10:00:00Z", end: "2026-12-01T11:00:00Z", certainty: 1,
+            chargingSessions: [{ "@id": "s-uns", EVSEId: "DE*TEST*E1" }]
+        };
+        const unsignedVehicle: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:uns-ev", "@context": ["https://open.charging.cloud/contexts/CTR+json", CTREVExtensionContext],
+            begin: "2026-12-01T10:00:00Z", end: "2026-12-01T11:00:00Z", certainty: 1,
+            chargingSessions: [{ "@id": "s-uns", EVSEId: "DE*TEST*E1" }]
+        };
+        const unsRes = reconcileDualCTRs(unsignedStation, unsignedVehicle);
+        expect(unsRes.status).toBe("unsigned");
+        expect(unsRes.sessionComparisons[0]?.status).toBe("unsigned");
+
+    });
+
+    it("reconciles BMS charge + auxiliary + V2G discharge with clock uncertainty, disambiguates two meters per direction, and flags falsely declared withinTolerance", () => {
+
+        const clockSeries: IClockComparisonSeries = {
+            "@id": "urn:clk:p5",
+            name: "CLOCK_OFFSET_ENERGY_METER",
+            protocol: "ISO15118-20",
+            method: "four-timestamp-exchange",
+            evClock: { clockId: "clk-ev", referenceSource: "GNSS", synchronized: true },
+            peerRole: "energyMeter",
+            peerClockId: "clk-meter",
+            values: [
+                { timestamp: "2026-12-01T10:00:00.000Z", offset: "(100 ±15) ms", phase: "sessionStart" },
+                { timestamp: "2026-12-01T10:30:00.000Z", offset: "(100 ±15) ms", phase: "sessionEnd" }
+            ]
+        };
+
+        const session: IChargingSession = {
+            "@id": "urn:session:p5-balance",
+            clockComparisons: [clockSeries],
+            measurements: [
+                {
+                    energyMeterId: "ST-CHARGE-1", clockId: "clk-meter", name: "ENERGY_TOTAL", obis: "1-b:1.8.0", unit: "kWh", scale: 0,
+                    values: [
+                        { timestamp: "2026-12-01T10:00:00.105Z", value: new Decimal("100.000"), measurementUncertainty: "0.050 kWh" },
+                        { timestamp: "2026-12-01T10:30:00.095Z", value: new Decimal("110.000"), measurementUncertainty: "0.050 kWh" }
+                    ]
+                },
+                {
+                    energyMeterId: "ST-CHARGE-2", clockId: "clk-meter", name: "ENERGY_TOTAL", obis: "1-b:1.8.0", unit: "kWh", scale: 0,
+                    values: [
+                        { timestamp: "2026-12-01T10:00:00.105Z", value: new Decimal("0.000"), measurementUncertainty: "0.050 kWh" },
+                        { timestamp: "2026-12-01T10:30:00.095Z", value: new Decimal("1.000"), measurementUncertainty: "0.050 kWh" }
+                    ]
+                },
+                {
+                    energyMeterId: "ST-CHARGE-1", clockId: "clk-meter", name: "ENERGY_DISCHARGED", obis: "1-b:2.8.0", unit: "kWh", scale: 0,
+                    values: [
+                        { timestamp: "2026-12-01T10:00:00.105Z", value: new Decimal("50.000"), measurementUncertainty: "0.050 kWh" },
+                        { timestamp: "2026-12-01T10:30:00.095Z", value: new Decimal("54.500"), measurementUncertainty: "0.050 kWh" }
+                    ]
+                }
+            ],
+            evMeasurements: [
+                {
+                    energyMeterId: "EV-BMS-1", clockId: "clk-ev", measuringPoint: "bms", direction: "charge",
+                    independentOfEVSE: true, name: "EV_ENERGY_CHARGED", obis: "1-0:1.8.0*255", valueType: "counter",
+                    values: [
+                        { timestamp: "2026-12-01T10:00:00.000Z", value: "(10.000 ±0.050) kWh, k=2" },
+                        { timestamp: "2026-12-01T10:30:00.000Z", value: "(19.000 ±0.050) kWh, k=2" }
+                    ]
+                },
+                {
+                    energyMeterId: "EV-BMS-2", clockId: "clk-ev", measuringPoint: "bms", direction: "charge",
+                    independentOfEVSE: true, name: "EV_ENERGY_CHARGED", obis: "1-0:1.8.0*255", valueType: "counter",
+                    values: [
+                        { timestamp: "2026-12-01T10:00:00.000Z", value: "(0.000 ±0.050) kWh, k=2" },
+                        { timestamp: "2026-12-01T10:30:00.000Z", value: "(1.000 ±0.050) kWh, k=2" }
+                    ]
+                },
+                {
+                    energyMeterId: "EV-AUX-1", clockId: "clk-ev", measuringPoint: "auxiliary", direction: "auxiliary",
+                    independentOfEVSE: true, name: "EV_ENERGY_AUXILIARY", obis: "1-0:1.8.0*255", valueType: "counter",
+                    values: [
+                        { timestamp: "2026-12-01T10:00:00.000Z", value: "(0.000 ±0.020) kWh, k=2" },
+                        { timestamp: "2026-12-01T10:30:00.000Z", value: "(0.500 ±0.020) kWh, k=2" }
+                    ]
+                },
+                {
+                    energyMeterId: "EV-BMS-1", clockId: "clk-ev", measuringPoint: "inlet", direction: "discharge",
+                    independentOfEVSE: true, name: "EV_ENERGY_DISCHARGED", obis: "1-0:2.8.0*255", valueType: "counter",
+                    values: [
+                        { timestamp: "2026-12-01T10:00:00.000Z", value: "(20.000 ±0.050) kWh, k=2" },
+                        { timestamp: "2026-12-01T10:30:00.000Z", value: "(25.000 ±0.050) kWh, k=2" }
+                    ]
+                }
+            ],
+            evReconciliation: {
+                stationEnergyMeterId: "ST-CHARGE-1",
+                evPrimaryEnergyMeterId: "EV-BMS-1",
+                evAuxiliaryEnergyMeterId: "EV-AUX-1",
+                clockComparisonSeriesIds: ["urn:clk:p5"],
+                directions: {
+                    // Charge: 10.0 - 9.0 - 0.5 (aux) - 0.2 (cable) - 0.3 (obc) = 0.0 kWh -> withinTolerance
+                    charge: {
+                        stationEnergy:      "10.000 kWh",
+                        evEnergy:           "9.000 kWh",
+                        estimatedCableLoss: "(0.200 ±0.050) kWh, k=2",
+                        estimatedObcLoss:   "(0.300 ±0.050) kWh, k=2",
+                        verdict:            "withinTolerance"
+                    },
+                    // Discharge: (5.0 - 4.5) - 0.05 (cable) = 0.45 kWh > bound (0.25 kWh) -> deviation, contradicting declared withinTolerance!
+                    discharge: {
+                        stationEnergy:      "4.500 kWh",
+                        evEnergy:           "5.000 kWh",
+                        estimatedCableLoss: "(0.050 ±0.050) kWh, k=2",
+                        verdict:            "withinTolerance"
+                    }
+                }
+            }
+        };
+
+        const evResults = (session.evMeasurements ?? []).map(s => verifyEVMeasurementSeries(s, {}));
+        const rec = verifyEVReconciliation(session, evResults);
+        expect(rec).toBeDefined();
+        expect(rec?.charge?.verdict).toBe("withinTolerance");
+        expect(rec?.charge?.residual).toBe("0 kWh");
+        expect(rec?.charge?.evAuxiliaryEnergy).toBe("0.5 kWh");
+
+        expect(rec?.discharge?.verdict).toBe("deviation");
+        expect(rec?.discharge?.declaredVerdict).toBe("withinTolerance");
+        expect(rec?.discharge?.status).toBe("invalid");
+        expect(rec?.discharge?.findings.some(f => f.code === "RECONCILIATION_VERDICT_MISMATCH" && f.severity === "error")).toBe(true);
+
+        // Without evReconciliation disambiguation, two charge meters on both sides must be reported as unresolved
+        const ambigSession: IChargingSession = { ...session, evReconciliation: undefined };
+        const ambigRec = verifyEVReconciliation(ambigSession, evResults);
+        expect(ambigRec?.charge?.verdict).toBe("unknown");
+        expect(ambigRec?.charge?.findings.some(f => f.code === "RECONCILIATION_UNRESOLVED")).toBe(true);
 
     });
 
