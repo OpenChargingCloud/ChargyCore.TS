@@ -58,14 +58,14 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
         "src/LiveSessionContinuity.ts":        { branches: 82 },
         // CTR-EV verification, energy arithmetic, and mCBOR/COSE gates
         "src/EVSignaturePolicy.ts":            { branches: 85 },
-        "src/ScheduledReadingVerification.ts": { branches: 83 },
+        "src/ScheduledReadingVerification.ts": { branches: 85 },
         "src/EnergyQuantities.ts":             { branches: 83 },
-        "src/EVConfirmationVerification.ts":   { branches: 80 },
-        "src/EVMeasurementVerification.ts":    { branches: 78 },
-        "src/EVReconciliation.ts":             { branches: 72 },
-        "src/EVClockAlignment.ts":             { branches: 72 },
-        "src/EVMetrologicalCBOR.ts":           { branches: 66 },
-        "src/EVDualCTRMerge.ts":               { branches: 63 }
+        "src/EVConfirmationVerification.ts":   { branches: 82 },
+        "src/EVMeasurementVerification.ts":    { branches: 80 },
+        "src/EVReconciliation.ts":             { branches: 75 },
+        "src/EVMetrologicalCBOR.ts":           { branches: 74 },
+        "src/EVDualCTRMerge.ts":               { branches: 73 },
+        "src/EVClockAlignment.ts":             { branches: 72 }
       }
     }
   }

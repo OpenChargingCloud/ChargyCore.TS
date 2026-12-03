@@ -1,0 +1,547 @@
+{
+  "@id": "urn:ctr:dual:vehicle:1",
+  "@context": [
+    "https://open.charging.cloud/contexts/CTR+json",
+    "https://open.charging.cloud/contexts/CTR-EV/v1+json"
+  ],
+  "begin": "2026-12-03T10:00:00.000Z",
+  "end": "2026-12-03T10:30:00.000Z",
+  "chargingStations": [
+    {
+      "@id": "urn:evse:fixture:1",
+      "publicKeys": [
+        {
+          "@id": "urn:key:station:fixture:1",
+          "subject": "urn:evse:fixture:1",
+          "certificateRole": "station",
+          "keyUsage": [
+            "countersignEV",
+            "scheduleReadings"
+          ],
+          "algorithm": "ECDSA-secp256r1",
+          "encodings": [
+            "raw",
+            "hex"
+          ],
+          "value": "04616e9cd5badbb986e3dd396c2443f65b955e07a23f5d4a3b2b0a47101960ef0f957a31b42cc4ea0ec55407a8b02e698cd769f918b13ba5d575166836cc1d7ddf"
+        }
+      ]
+    }
+  ],
+  "electricVehicles": [
+    {
+      "@id": "urn:ev:fixture:1",
+      "role": "consumerVehicle",
+      "clockId": "urn:clock:ev:fixture:1",
+      "energyMeters": [
+        {
+          "@id": "urn:meter:ev:fixture:1",
+          "measuringPoint": "inlet",
+          "calibrated": true,
+          "estimatedRelativeUncertainty": "0.4 %",
+          "publicKeyIds": [
+            "urn:key:ev:fixture:1"
+          ]
+        }
+      ],
+      "publicKeys": [
+        {
+          "@id": "urn:key:ev:fixture:1",
+          "subject": "urn:ev:fixture:1",
+          "certificateRole": "oem-measurement",
+          "keyUsage": [
+            "signEVMeasurements",
+            "signClockComparisons",
+            "signEVConfirmations"
+          ],
+          "algorithm": "ECDSA-secp256r1",
+          "encodings": [
+            "raw",
+            "hex"
+          ],
+          "value": "0433722147e2b1ac751bcda5630b9799c3323a5d85dfe902183bce4640e52ae12503d7566a889ae6b64bcebd5e74c61458ce9cd27a640e4fc7df67cbacfb5eebf4"
+        }
+      ]
+    }
+  ],
+  "chargingSessions": [
+    {
+      "@id": "urn:session:fixture:1",
+      "EVSEId": "DE*GDF*E00001",
+      "chargingStationId": "urn:evse:fixture:1",
+      "electricVehicleId": "urn:ev:fixture:1",
+      "clockComparisons": [
+        {
+          "@id": "urn:clk:fixture:1",
+          "name": "EV_STATION_CLOCK",
+          "method": "four-timestamp-exchange",
+          "tolerance": "2000 ms",
+          "verifyChain": true,
+          "evClock": {
+            "clockId": "urn:clock:ev:fixture:1",
+            "estimatedUncertainty": "10 ms"
+          },
+          "peerRole": "energyMeter",
+          "peerClockId": "urn:clock:station:fixture:1",
+          "values": [
+            {
+              "signatureContext": {
+                "version": 1,
+                "receipt": "clockComparison",
+                "sessionId": "urn:session:fixture:1",
+                "electricVehicleId": "urn:ev:fixture:1",
+                "chargingStationId": "urn:evse:fixture:1",
+                "seriesHash": "sha256:b85ff75c6f5d242bd80de0a2dd4e96dd7d5bac2c13a916144877430a25ec87fc"
+              },
+              "timestamp": "2026-12-03T10:00:00.000Z",
+              "offset": "(20 ±10) ms",
+              "phase": "sessionStart",
+              "trigger": "B",
+              "evSystemUptime": "10000 s",
+              "peerSystemUptime": "50000 s",
+              "roundTripDelay": "20 ms",
+              "measurementUncertainty": "10 ms",
+              "withinTolerance": true,
+              "previousValueHash": null,
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:fixture:1",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEQCICw0RrUOUan/9FYWanuyDH8Wb1yUDBNuKWFZY2xPYjT9AiA8imvm2D4dPp0ERJJlUC968u4Vs7NiY05laWFWqeK/1Q=="
+                }
+              ]
+            },
+            {
+              "signatureContext": {
+                "version": 1,
+                "receipt": "clockComparison",
+                "sessionId": "urn:session:fixture:1",
+                "electricVehicleId": "urn:ev:fixture:1",
+                "chargingStationId": "urn:evse:fixture:1",
+                "seriesHash": "sha256:b85ff75c6f5d242bd80de0a2dd4e96dd7d5bac2c13a916144877430a25ec87fc"
+              },
+              "timestamp": "2026-12-03T10:30:00.000Z",
+              "offset": "(24 ±10) ms",
+              "phase": "sessionEnd",
+              "trigger": "E",
+              "evSystemUptime": "11800 s",
+              "peerSystemUptime": "51800 s",
+              "roundTripDelay": "20 ms",
+              "measurementUncertainty": "10 ms",
+              "withinTolerance": true,
+              "previousValueHash": "sha256:d87872aa98f4afd2b0ff4f4c92e8648f3334f763a33dac0b23f3e7a9586fe228",
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:fixture:1",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEUCIQCR8s2Ckcn/+WXedKROHzvTmd9tZIGiWvy3HrfXBrwdnAIgMwIlVdJE+Z6LgpPDVEXXMM79NZRkSIpPihuXlqmJrDM="
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "evMeasurements": [
+        {
+          "energyMeterId": "urn:meter:ev:fixture:1",
+          "electricVehicleId": "urn:ev:fixture:1",
+          "name": "EV_ENERGY_CHARGED",
+          "obis": "1-0:1.8.0*255",
+          "valueType": "counter",
+          "measuringPoint": "inlet",
+          "direction": "charge",
+          "clockId": "urn:clock:ev:fixture:1",
+          "independentOfEVSE": true,
+          "verifyChain": true,
+          "values": [
+            {
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:fixture:1",
+                "electricVehicleId": "urn:ev:fixture:1",
+                "chargingStationId": "urn:evse:fixture:1",
+                "seriesHash": "sha256:b95eda118b2a24d4680a915d9d5208b9023eb731c49ed0bcb8e88d4655d6131f"
+              },
+              "timestamp": "2026-12-03T10:00:00.000Z",
+              "value": "(48000.000 ±0.100) kWh, k=2",
+              "uptime": "10000 s",
+              "statusMeter": "OK",
+              "paginationId": "EV1",
+              "trigger": "B",
+              "previousValueHash": null,
+              "contextTelemetry": {
+                "voltage": "400.0 V",
+                "current": "125.0 A",
+                "socPercent": "30.0 %",
+                "batteryTemperature": "298.15 K"
+              },
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:fixture:1",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEUCIQCej7vjaffZ3mlifgY1n50iBvWYSad8EGZmqhGjLIWXXgIgE6DHQJxSKMHxrTnMh0ixrEhM6PZK8fZACQDUN/8K/m8="
+                }
+              ],
+              "stationCountersignatures": [
+                {
+                  "keyId": "urn:key:station:fixture:1",
+                  "signerRole": "chargingStation",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEUCIQCMPkBSGhtIUevUmI5iOVlqbbHfZs9nb1BW1TQqY+y3TwIgPcVr+PR3N8NBBoq8fn7j5FXJRv10FSTyHQvOqcmNXpU="
+                }
+              ]
+            },
+            {
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:fixture:1",
+                "electricVehicleId": "urn:ev:fixture:1",
+                "chargingStationId": "urn:evse:fixture:1",
+                "seriesHash": "sha256:b95eda118b2a24d4680a915d9d5208b9023eb731c49ed0bcb8e88d4655d6131f"
+              },
+              "timestamp": "2026-12-03T10:30:00.000Z",
+              "value": "(48024.900 ±0.100) kWh, k=2",
+              "uptime": "11800 s",
+              "statusMeter": "OK",
+              "paginationId": "EV2",
+              "trigger": "E",
+              "previousValueHash": "sha256:d7b61e56ebcf11d1ed9bb4a32508d3822cb6e05f05dc45f806d91ac9be2c46e4",
+              "contextTelemetry": {
+                "voltage": "402.5 V",
+                "current": "120.0 A",
+                "socPercent": "62.5 %",
+                "batteryTemperature": "302.15 K"
+              },
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:fixture:1",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEUCIQDm1JYCmbQH2v3dsqTn3U/tswU7HxO9e8jx9gLBjr7sPAIgRbTP9E9xZTnMywaoMNRGKnBcPfTM2xncy/ccsIgJ9fw="
+                }
+              ],
+              "stationCountersignatures": [
+                {
+                  "keyId": "urn:key:station:fixture:1",
+                  "signerRole": "chargingStation",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEQCID6O8aIW8/BKIaWxe73KMf2NkBokI+uwh2mC3yOo62C0AiAi2WbvFnG22tPgD3/XdDS0cV0eICxv9KXD5Nx3+fFLuw=="
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "evConfirmations": [
+        {
+          "signatureContext": {
+            "version": 1,
+            "receipt": "confirmation",
+            "sessionId": "urn:session:fixture:1",
+            "electricVehicleId": "urn:ev:fixture:1",
+            "chargingStationId": "urn:evse:fixture:1"
+          },
+          "@id": "urn:ev-confirm:fixture:1",
+          "sequenceNumber": 1,
+          "previousConfirmationHash": null,
+          "timestamp": "2026-12-03T10:30:01.000Z",
+          "electricVehicleId": "urn:ev:fixture:1",
+          "protocol": "ISO15118-20",
+          "decision": "accepted",
+          "stationReadingRef": {
+            "energyMeterId": "urn:meter:station:fixture:1",
+            "paginationId": "ST2",
+            "trigger": "E",
+            "timestamp": "2026-12-03T10:30:00.024Z",
+            "reading": "1025.000 kWh",
+            "rawPayloadFormat": "OCMF",
+            "rawPayloadHash": "sha256:5ff78ee8156ba071dec7b199386630457662c455558caacc8bcad631d0aca17e"
+          },
+          "evReadingRef": {
+            "energyMeterId": "urn:meter:ev:fixture:1",
+            "paginationId": "EV2",
+            "timestamp": "2026-12-03T10:30:00.000Z",
+            "reading": "(48024.900 ±0.100) kWh, k=2"
+          },
+          "signatures": [
+            {
+              "keyId": "urn:key:ev:fixture:1",
+              "signerRole": "electricVehicle",
+              "certificateRole": "oem-measurement",
+              "algorithm": "ECDSA-secp256r1-SHA256",
+              "signedData": {
+                "excludedProperties": [
+                  "signatures",
+                  "stationCountersignatures",
+                  "verificationResult"
+                ],
+                "encodings": [
+                  "JSON",
+                  "JCS",
+                  "UTF-8"
+                ]
+              },
+              "encodings": [
+                "Ecdsa-Sig-Value",
+                "DER",
+                "base64"
+              ],
+              "value": "MEQCIFX/2uLIBXRcnlO4DaKka5oWoIsCVBZIT7xByM1s1MFTAiBpK1JiRt8JOCF5NrbLiaoH+ok7/rkfmGXhstnVfu4FDg=="
+            }
+          ],
+          "stationCountersignatures": [
+            {
+              "keyId": "urn:key:station:fixture:1",
+              "signerRole": "chargingStation",
+              "algorithm": "ECDSA-secp256r1-SHA256",
+              "signedData": {
+                "excludedProperties": [
+                  "stationCountersignatures",
+                  "verificationResult"
+                ],
+                "encodings": [
+                  "JSON",
+                  "JCS",
+                  "UTF-8"
+                ]
+              },
+              "encodings": [
+                "Ecdsa-Sig-Value",
+                "DER",
+                "base64"
+              ],
+              "value": "MEQCICOgqk5QVjC6f8A2OFMIELzaCYFebXxollBrDiXHM4eWAiBuKCgkEGuwoEQSxCGdTjdIxbxgud0bct+Hkz4geSpJXA=="
+            }
+          ]
+        },
+        {
+          "signatureContext": {
+            "version": 1,
+            "receipt": "confirmation",
+            "sessionId": "urn:session:fixture:1",
+            "electricVehicleId": "urn:ev:fixture:1",
+            "chargingStationId": "urn:evse:fixture:1"
+          },
+          "@id": "urn:ev-confirm:conflict:1",
+          "sequenceNumber": 2,
+          "timestamp": "2026-12-03T10:30:02.000Z",
+          "electricVehicleId": "urn:ev:fixture:1",
+          "decision": "rejected",
+          "errorCode": "METERING_DEVIATION_EXCEEDED",
+          "stationReadingRef": {
+            "energyMeterId": "urn:meter:station:fixture:1",
+            "paginationId": "ST2",
+            "trigger": "E",
+            "timestamp": "2026-12-03T10:30:00.024Z",
+            "reading": "1025.000 kWh",
+            "rawPayloadFormat": "OCMF",
+            "rawPayloadHash": "sha256:5ff78ee8156ba071dec7b199386630457662c455558caacc8bcad631d0aca17e"
+          },
+          "signatures": [
+            {
+              "keyId": "urn:key:ev:fixture:1",
+              "signerRole": "electricVehicle",
+              "certificateRole": "oem-measurement",
+              "algorithm": "ECDSA-secp256r1-SHA256",
+              "signedData": {
+                "excludedProperties": [
+                  "signatures",
+                  "stationCountersignatures",
+                  "verificationResult"
+                ],
+                "encodings": [
+                  "JSON",
+                  "JCS",
+                  "UTF-8"
+                ]
+              },
+              "encodings": [
+                "Ecdsa-Sig-Value",
+                "DER",
+                "base64"
+              ],
+              "value": "MEQCIAamYcxLkKbanZ15/dWwDHndD81RpuWDXEjloy9zMtqEAiAO/FyH0WZEurpP/9b1uIDBHwhniJsBLKslCVmiIDrn/A=="
+            }
+          ]
+        }
+      ],
+      "scheduledReadingRequests": [
+        {
+          "signatureContext": {
+            "version": 1,
+            "receipt": "scheduledReading",
+            "sessionId": "urn:session:fixture:1",
+            "electricVehicleId": "urn:ev:fixture:1",
+            "chargingStationId": "urn:evse:fixture:1"
+          },
+          "@id": "urn:sched-req:fixture:1",
+          "issuedAt": "2026-12-03T10:25:00.000Z",
+          "issuerRole": "chargingStation",
+          "targetRole": "electricVehicle",
+          "reason": "TariffChange",
+          "triggerCode": "E",
+          "targetTimestamp": "2026-12-03T10:30:00.024Z",
+          "clockReference": "meter",
+          "clockComparisonSeriesId": "urn:clk:fixture:1",
+          "maxTimeDeviation": "1000 ms",
+          "signatures": [
+            {
+              "keyId": "urn:key:station:fixture:1",
+              "signerRole": "chargingStation",
+              "algorithm": "ECDSA-secp256r1-SHA256",
+              "signedData": {
+                "excludedProperties": [
+                  "signatures"
+                ],
+                "encodings": [
+                  "JSON",
+                  "JCS",
+                  "UTF-8"
+                ]
+              },
+              "encodings": [
+                "Ecdsa-Sig-Value",
+                "DER",
+                "base64"
+              ],
+              "value": "MEUCIQDMCWVOKAFFWNSCsWQdcAoX/LFb6vYK4Mz2OPGTcrOKYQIgcoQ8gtJnmwVATbq9fmRo9SRXpOOlbFo+HwUIXdeLExU="
+            }
+          ]
+        }
+      ],
+      "legallyRelevantLogMessages": [
+        {
+          "@id": "urn:log:cp:1",
+          "timestamp": "2026-12-03T10:00:00.000Z",
+          "message": "CP_B_TO_C"
+        }
+      ],
+      "evReconciliation": {
+        "stationEnergyMeterId": "urn:meter:station:fixture:1",
+        "evPrimaryEnergyMeterId": "urn:meter:ev:fixture:1",
+        "clockComparisonSeriesIds": [
+          "urn:clk:fixture:1"
+        ],
+        "directions": {
+          "charge": {
+            "stationEnergy": "25.000 kWh",
+            "evEnergy": "24.900 kWh",
+            "estimatedCableLoss": "(0.100 ±0.050) kWh, k=2",
+            "residual": "0.000 kWh",
+            "combinedUncertainty": "0.200 kWh",
+            "verdict": "withinTolerance"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,11 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
 import { DOMParser } from "@oozcitak/dom";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { CoseKey } from "@vanaheimr/cose";
 import {
     Alfen,
     Chargy,
     decodeDERECDSASignature,
     decodeDERSubjectPublicKeyInfo,
+    decodeMcborToEVObject,
+    encodeEVObjectToMcbor,
     generateSignatureKeyPair,
     getSignatureSuite,
     IsAChargeTransparencyRecord,
@@ -14,7 +18,8 @@ import {
     parseJSONWithoutDuplicateKeys,
     PCDF,
     SessionVerificationResult,
-    VerificationResult
+    VerificationResult,
+    verifyEVObjectCose
 } from "@open-charging-cloud/chargy-core";
 import coreI18n from "../i18n.json";
 import { createTestChargy } from "./chargyTestRuntime";
@@ -365,6 +370,75 @@ describe("Adversarial security & parser hardening (EU CRA / PTB)", () => {
                                 expect(v.result?.status).not.toBe(VerificationResult.ValidSignature);
                 }
             }
+        });
+
+        test("150 seeded mutations of frozen CTR-EV COSE_Sign1 & mCBOR never crash or falsely verify, and prototype-pollution keys do not pollute Object.prototype", () => {
+            const rand = createMulberry32(0xc4a26103);
+            const goldenCose = new Uint8Array(
+                readFileSync(new URL("./fixtures/CTR-EV/confirmation-countersigned.cose", import.meta.url))
+            );
+            const keys = JSON.parse(fixtureText("CTR-EV/confirmation-countersigned.keys.json")) as {
+                evPublicKeyCborHex:      string;
+                stationPublicKeyCborHex: string;
+            };
+            const evPubKey = CoseKey.parse(hexToBytes(keys.evPublicKeyCborHex));
+            const stPubKey = CoseKey.parse(hexToBytes(keys.stationPublicKeyCborHex));
+
+            // Baseline golden fixture verifies cleanly
+            expect(verifyEVObjectCose(goldenCose, evPubKey, stPubKey).verified).toBe(true);
+
+            for (let i = 0; i < 150; i++)
+            {
+                const mutated = new Uint8Array(goldenCose);
+                const mode = i % 3;
+                if (mode === 0)
+                {
+                    // Flip 1..3 random bytes across headers/payload/signature
+                    const flips = 1 + Math.floor(rand() * 3);
+                    for (let f = 0; f < flips; f++)
+                    {
+                        const pos = Math.floor(rand() * mutated.length);
+                        mutated[pos] = (mutated[pos] ?? 0) ^ (1 + Math.floor(rand() * 255));
+                    }
+                }
+                else if (mode === 1)
+                {
+                    // Truncated prefix
+                    const cut = Math.floor(rand() * (mutated.length - 1));
+                    const res = verifyEVObjectCose(mutated.subarray(0, cut), evPubKey, stPubKey);
+                    expect(res.verified).toBe(false);
+                    continue;
+                }
+                else
+                {
+                    // Pure random CBOR/COSE bytes
+                    const len = Math.floor(rand() * 120);
+                    const noise = new Uint8Array(len);
+                    for (let b = 0; b < len; b++) noise[b] = Math.floor(rand() * 256);
+                    const res = verifyEVObjectCose(noise, evPubKey, stPubKey);
+                    expect(res.verified).toBe(false);
+                    try
+                    {
+                        decodeMcborToEVObject(noise);
+                    }
+                    catch (err)
+                    {
+                        expect(err).toBeInstanceOf(Error);
+                    }
+                    continue;
+                }
+
+                // Mutated COSE_Sign1 MUST never throw and MUST never verify with both primary & countersignature valid
+                const res = verifyEVObjectCose(mutated, evPubKey, stPubKey);
+                expect(res.verified && res.countersignatureVerified === true).toBe(false);
+            }
+
+            // Prototype-pollution keys in CTR-EV comparisonSummary must not pollute Object.prototype
+            const hostile = JSON.parse('{"timestamp":"2026-12-03T12:00:00Z","value":"1.000 kWh","comparisonSummary":{"__proto__":"0.100 kWh"}}') as unknown;
+            const encoded = encodeEVObjectToMcbor(hostile);
+            decodeMcborToEVObject(encoded);
+            expect(({} as Record<string, unknown>)["polluted"]).toBeUndefined();
+            expect(Object.prototype).not.toHaveProperty("polluted");
         });
 
     });

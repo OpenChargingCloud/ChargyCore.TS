@@ -1,0 +1,267 @@
+{
+  "@id": "urn:ctr:dual:station:1",
+  "@context": [
+    "https://open.charging.cloud/contexts/CTR+json",
+    "https://open.charging.cloud/contexts/CTR-EV/v1+json"
+  ],
+  "begin": "2026-12-03T10:00:00.000Z",
+  "end": "2026-12-03T10:30:00.000Z",
+  "chargingStations": [
+    {
+      "@id": "urn:evse:fixture:1",
+      "publicKeys": [
+        {
+          "@id": "urn:key:station:fixture:1",
+          "subject": "urn:evse:fixture:1",
+          "certificateRole": "station",
+          "keyUsage": [
+            "countersignEV",
+            "scheduleReadings"
+          ],
+          "algorithm": "ECDSA-secp256r1",
+          "encodings": [
+            "raw",
+            "hex"
+          ],
+          "value": "04616e9cd5badbb986e3dd396c2443f65b955e07a23f5d4a3b2b0a47101960ef0f957a31b42cc4ea0ec55407a8b02e698cd769f918b13ba5d575166836cc1d7ddf"
+        }
+      ]
+    }
+  ],
+  "electricVehicles": [
+    {
+      "@id": "urn:ev:fixture:1",
+      "role": "consumerVehicle",
+      "clockId": "urn:clock:ev:fixture:1",
+      "energyMeters": [
+        {
+          "@id": "urn:meter:ev:fixture:1",
+          "measuringPoint": "inlet",
+          "calibrated": true,
+          "estimatedRelativeUncertainty": "0.4 %",
+          "publicKeyIds": [
+            "urn:key:ev:fixture:1"
+          ]
+        }
+      ],
+      "publicKeys": [
+        {
+          "@id": "urn:key:ev:fixture:1",
+          "subject": "urn:ev:fixture:1",
+          "certificateRole": "oem-measurement",
+          "keyUsage": [
+            "signEVMeasurements",
+            "signClockComparisons",
+            "signEVConfirmations"
+          ],
+          "algorithm": "ECDSA-secp256r1",
+          "encodings": [
+            "raw",
+            "hex"
+          ],
+          "value": "0433722147e2b1ac751bcda5630b9799c3323a5d85dfe902183bce4640e52ae12503d7566a889ae6b64bcebd5e74c61458ce9cd27a640e4fc7df67cbacfb5eebf4"
+        }
+      ]
+    }
+  ],
+  "chargingSessions": [
+    {
+      "@id": "urn:session:fixture:1",
+      "EVSEId": "DE*GDF*E00001",
+      "chargingStationId": "urn:evse:fixture:1",
+      "measurements": [
+        {
+          "energyMeterId": "urn:meter:station:fixture:1",
+          "clockId": "urn:clock:station:fixture:1",
+          "name": "ActiveEnergyImport",
+          "obis": "1-b:1.8.0",
+          "unit": "kWh",
+          "alreadyScaled": true,
+          "values": [
+            {
+              "timestamp": "2026-12-03T10:00:00.020Z",
+              "value": "1000.000",
+              "measurementUncertainty": "0.050 kWh",
+              "paginationId": "ST1",
+              "trigger": "B",
+              "ocmfDocument": {
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST1\",\"RD\":[{\"TM\":\"2026-12-03T10:00:00,020+0000 S\",\"TX\":\"B\",\"RV\":1000.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}|{\"SD\":\"00\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST1\",\"RD\":[{\"TM\":\"2026-12-03T10:00:00,020+0000 S\",\"TX\":\"B\",\"RV\":1000.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}"
+              },
+              "result": {
+                "status": "ValidSignature"
+              }
+            },
+            {
+              "timestamp": "2026-12-03T10:30:00.024Z",
+              "value": "1025.000",
+              "measurementUncertainty": "0.050 kWh",
+              "paginationId": "ST2",
+              "trigger": "E",
+              "ocmfDocument": {
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST2\",\"RD\":[{\"TM\":\"2026-12-03T10:30:00,024+0000 S\",\"TX\":\"E\",\"RV\":1025.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}|{\"SD\":\"00\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST2\",\"RD\":[{\"TM\":\"2026-12-03T10:30:00,024+0000 S\",\"TX\":\"E\",\"RV\":1025.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}"
+              },
+              "result": {
+                "status": "ValidSignature"
+              }
+            }
+          ]
+        }
+      ],
+      "evConfirmations": [
+        {
+          "signatureContext": {
+            "version": 1,
+            "receipt": "confirmation",
+            "sessionId": "urn:session:fixture:1",
+            "electricVehicleId": "urn:ev:fixture:1",
+            "chargingStationId": "urn:evse:fixture:1"
+          },
+          "@id": "urn:ev-confirm:fixture:1",
+          "sequenceNumber": 1,
+          "previousConfirmationHash": null,
+          "timestamp": "2026-12-03T10:30:01.000Z",
+          "electricVehicleId": "urn:ev:fixture:1",
+          "protocol": "ISO15118-20",
+          "decision": "accepted",
+          "stationReadingRef": {
+            "energyMeterId": "urn:meter:station:fixture:1",
+            "paginationId": "ST2",
+            "trigger": "E",
+            "timestamp": "2026-12-03T10:30:00.024Z",
+            "reading": "1025.000 kWh",
+            "rawPayloadFormat": "OCMF",
+            "rawPayloadHash": "sha256:5ff78ee8156ba071dec7b199386630457662c455558caacc8bcad631d0aca17e"
+          },
+          "evReadingRef": {
+            "energyMeterId": "urn:meter:ev:fixture:1",
+            "paginationId": "EV2",
+            "timestamp": "2026-12-03T10:30:00.000Z",
+            "reading": "(48024.900 ±0.100) kWh, k=2"
+          },
+          "signatures": [
+            {
+              "keyId": "urn:key:ev:fixture:1",
+              "signerRole": "electricVehicle",
+              "certificateRole": "oem-measurement",
+              "algorithm": "ECDSA-secp256r1-SHA256",
+              "signedData": {
+                "excludedProperties": [
+                  "signatures",
+                  "stationCountersignatures",
+                  "verificationResult"
+                ],
+                "encodings": [
+                  "JSON",
+                  "JCS",
+                  "UTF-8"
+                ]
+              },
+              "encodings": [
+                "Ecdsa-Sig-Value",
+                "DER",
+                "base64"
+              ],
+              "value": "MEQCIFX/2uLIBXRcnlO4DaKka5oWoIsCVBZIT7xByM1s1MFTAiBpK1JiRt8JOCF5NrbLiaoH+ok7/rkfmGXhstnVfu4FDg=="
+            }
+          ]
+        },
+        {
+          "signatureContext": {
+            "version": 1,
+            "receipt": "confirmation",
+            "sessionId": "urn:session:fixture:1",
+            "electricVehicleId": "urn:ev:fixture:1",
+            "chargingStationId": "urn:evse:fixture:1"
+          },
+          "@id": "urn:ev-confirm:conflict:1",
+          "sequenceNumber": 2,
+          "timestamp": "2026-12-03T10:30:02.000Z",
+          "electricVehicleId": "urn:ev:fixture:1",
+          "decision": "accepted",
+          "stationReadingRef": {
+            "energyMeterId": "urn:meter:station:fixture:1",
+            "paginationId": "ST2",
+            "trigger": "E",
+            "timestamp": "2026-12-03T10:30:00.024Z",
+            "reading": "1025.000 kWh",
+            "rawPayloadFormat": "OCMF",
+            "rawPayloadHash": "sha256:5ff78ee8156ba071dec7b199386630457662c455558caacc8bcad631d0aca17e"
+          },
+          "signatures": [
+            {
+              "keyId": "urn:key:ev:fixture:1",
+              "signerRole": "electricVehicle",
+              "certificateRole": "oem-measurement",
+              "algorithm": "ECDSA-secp256r1-SHA256",
+              "signedData": {
+                "excludedProperties": [
+                  "signatures",
+                  "stationCountersignatures",
+                  "verificationResult"
+                ],
+                "encodings": [
+                  "JSON",
+                  "JCS",
+                  "UTF-8"
+                ]
+              },
+              "encodings": [
+                "Ecdsa-Sig-Value",
+                "DER",
+                "base64"
+              ],
+              "value": "MEUCIQDmxHhcxfPrrQERBKgTQbzl9flU6c1nwWjwYCHFsNUjVgIgMbysP3AtkQtDsOmmBfNzrRgErlFiv0y1ggtAs0W0aoM="
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "@id": "urn:session:station-only:2",
+      "EVSEId": "DE*GDF*E00002",
+      "chargingStationId": "urn:evse:fixture:1",
+      "measurements": [
+        {
+          "energyMeterId": "urn:meter:station:fixture:1",
+          "clockId": "urn:clock:station:fixture:1",
+          "name": "ActiveEnergyImport",
+          "obis": "1-b:1.8.0",
+          "unit": "kWh",
+          "alreadyScaled": true,
+          "values": [
+            {
+              "timestamp": "2026-12-03T10:00:00.020Z",
+              "value": "1000.000",
+              "measurementUncertainty": "0.050 kWh",
+              "paginationId": "ST1",
+              "trigger": "B",
+              "ocmfDocument": {
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST1\",\"RD\":[{\"TM\":\"2026-12-03T10:00:00,020+0000 S\",\"TX\":\"B\",\"RV\":1000.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}|{\"SD\":\"00\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST1\",\"RD\":[{\"TM\":\"2026-12-03T10:00:00,020+0000 S\",\"TX\":\"B\",\"RV\":1000.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}"
+              },
+              "result": {
+                "status": "ValidSignature"
+              }
+            },
+            {
+              "timestamp": "2026-12-03T10:30:00.024Z",
+              "value": "1025.000",
+              "measurementUncertainty": "0.050 kWh",
+              "paginationId": "ST2",
+              "trigger": "E",
+              "ocmfDocument": {
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST2\",\"RD\":[{\"TM\":\"2026-12-03T10:30:00,024+0000 S\",\"TX\":\"E\",\"RV\":1025.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}|{\"SD\":\"00\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"FixtureMeter\",\"MS\":\"urn:meter:station:fixture:1\",\"PG\":\"ST2\",\"RD\":[{\"TM\":\"2026-12-03T10:30:00,024+0000 S\",\"TX\":\"E\",\"RV\":1025.000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\"}]}"
+              },
+              "result": {
+                "status": "ValidSignature"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
