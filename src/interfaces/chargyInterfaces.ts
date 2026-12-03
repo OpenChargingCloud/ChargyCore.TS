@@ -203,10 +203,13 @@ export interface IDocumentSignature extends ISignature {
     algorithm:                  string;
     encodings:                  Array<string>;
     value:                      string;
+    signerRole?:                string        | undefined;
+    certificateRole?:           string        | undefined;
+    timestamp?:                 Timestamp     | undefined;
     signedData?: {
-        encodings?:             Array<string>;
-        excludedProperties?:    Array<string>;
-    };
+        encodings?:             Array<string> | undefined;
+        excludedProperties?:    Array<string> | undefined;
+    } | undefined;
 }
 
 export interface ISignatureRS extends ISignature

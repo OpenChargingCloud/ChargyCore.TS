@@ -46,6 +46,7 @@ import { createCompatibleCurve }            from './SignatureCrypto'
 import { decodeDERSubjectPublicKeyInfo }    from './ASN1'
 import * as documentSignatures              from './DocumentSignatures'
 import * as liveLinkPublicKeys              from './LiveLinkPublicKeys'
+import { verifySessionEVData }              from './EVMeasurementVerification'
 
 // PDF.js only fills 'content' when the bytes happen to be loaded already;
 // otherwise they have to be fetched via PDFDocumentProxy.getAttachmentContent().
@@ -2791,6 +2792,10 @@ export class Chargy {
                 {
                     chargingSession.ctr                = record;
                     chargingSession.verificationResult = await this.processChargingSession(chargingSession, getMeter);
+
+                    const evResult = verifySessionEVData(chargingSession, record);
+                    if (evResult !== undefined)
+                        chargingSession.evVerificationResult = evResult;
                 }
             }
 
@@ -3131,7 +3136,7 @@ export class Chargy {
 
         // Preserve all contributions, including conflicting contracts or key claims.
         for (const key of ["contracts", "chargingStationOperators", "chargingPools", "chargingStations",
-                           "chargingTariffs", "publicKeys", "chargingSessions", "eMobilityProviders",
+                           "electricVehicles", "chargingTariffs", "publicKeys", "chargingSessions", "eMobilityProviders",
                            "gridOperators", "mediationServices", "warnings", "errors", "invalidDataSets"] as const) {
             const items = source[key];
             if (items === undefined) continue;

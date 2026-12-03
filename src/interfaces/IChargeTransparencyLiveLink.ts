@@ -17,6 +17,7 @@
 
 import * as chargyInterfaces              from './chargyInterfaces'
 import * as chargyLib                     from './chargyLib'
+import type * as ctrEV                    from './IChargeTransparencyRecordEV'
 import type { IDocumentSignaturesResult } from '../DocumentSignatures'
 
 
@@ -77,6 +78,21 @@ export interface IChargeTransparencyLiveLink extends chargyLib.JSONObject {
 
     /** Signed metering values */
     signedMeterValues?:            ISignedMeterValues                                 | undefined;
+
+    /** Optional electric vehicle identity, measuring points, and keys (CTR-EV extension) */
+    electricVehicle?:              ctrEV.IElectricVehicle                             | undefined;
+
+    /** Optional clock-offset time series between EV and station/meter clocks */
+    clockComparisons?:             Array<ctrEV.IClockComparisonSeries>                | undefined;
+
+    /** Optional vehicle-side measurement series */
+    evMeasurements?:               Array<ctrEV.IEVMeasurement>                        | undefined;
+
+    /** Optional digitally signed EV confirmations */
+    evConfirmations?:              Array<ctrEV.IEVConfirmation>                       | undefined;
+
+    /** Optional bidirectional scheduled signed meter reading requests */
+    scheduledReadingRequests?:     Array<ctrEV.IScheduledReadingRequest>              | undefined;
 
     /** Charging periods define tariffs and costs. Start-/stop timestamps should match a signed metering value timestamp. */
     chargingPeriods?:              Array<chargyInterfaces.IChargingPeriod>            | undefined;

@@ -221,6 +221,12 @@ export interface IPublicKey extends chargyLib.JSONObject
     /** The ordered encoding procedure */
     encodings?:                   Array<string>                                 | undefined;
 
+    /** Optional certificate role (e.g. "iso15118-2-contract", "iso15118-20-vehicle", "oem-measurement") */
+    certificateRole?:             string                                        | undefined;
+
+    /** Optional base64-encoded X.509 certificate chain */
+    x509CertificateChain?:        Array<string>                                 | undefined;
+
 }
 
 // export interface IPublicKeyInfo extends chargyLib.JSONObject

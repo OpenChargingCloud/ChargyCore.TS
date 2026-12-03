@@ -27,6 +27,7 @@ export * from "./qrCodeReader";
 export * from "./interfaces/secp224k1";
 export * from "./interfaces/chargyInterfaces";
 export * from "./interfaces/IChargeTransparencyRecord";
+export * from "./interfaces/IChargeTransparencyRecordEV";
 export * from "./interfaces/IPublicKeyInfo";
 export {
     IsAURL,
@@ -55,9 +56,11 @@ export {
 } from "./interfaces/IChargeTransparencyLiveLink";
 export {
     collectDocumentPublicKeys,
+    computeCanonicalObjectHash,
     verifyDocumentSignatures,
     verifyDocumentSignaturesWithKeys,
     verifyEmbeddedSignatures,
+    verifyEmbeddedSignaturesWithProperty,
     type DocumentSignatureStatus,
     type DocumentSignaturesStatus,
     type IDocumentPublicKey,
@@ -80,3 +83,10 @@ export * as SimpleURL from "./interfaces/IURL";
 export * from "./MeterKeyVerification";
 export * from "./SessionPriceContext";
 export * from "./LiveSessionContinuity";
+export * from "./EVMetrologicalCBOR";
+export * from "./EVClockAlignment";
+export * from "./EVMeasurementVerification";
+export * from "./EVConfirmationVerification";
+export * from "./ScheduledReadingVerification";
+export * from "./EVReconciliation";
+export * from "./EVDualCTRMerge";

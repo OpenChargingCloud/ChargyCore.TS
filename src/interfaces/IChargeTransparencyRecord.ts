@@ -21,6 +21,7 @@ import type * as chargyInterfaces            from './chargyInterfaces'
 import type * as chargeTransparencyLiveLink  from './IChargeTransparencyLiveLink'
 import type * as simpleURL                    from './IURL'
 import type * as publicKeyInfo               from './IPublicKeyInfo';
+import type * as ctrEV                       from './IChargeTransparencyRecordEV';
 import      * as chargyLib                   from './chargyLib'
 import Decimal                               from 'decimal.js';
 
@@ -58,8 +59,10 @@ export interface IChargeTransparencyRecord extends chargyLib.JSONObject
     chargingStationOperators?:   Array<chargyInterfaces.IChargingStationOperator> | undefined;
     chargingPools?:              Array<chargyInterfaces.IChargingPool>            | undefined;
     chargingStations?:           Array<chargyInterfaces.IChargingStation>         | undefined;
+    electricVehicles?:           Array<ctrEV.IElectricVehicle>                    | undefined;
     chargingTariffs?:            Array<chargyInterfaces.IChargingTariff>          | undefined;
     publicKeys?:                 Array<publicKeyInfo.   IPublicKey>               | undefined;
+    keyIdGeneration?:            Array<string>                                    | undefined;
     chargingSessions?:           Array<IChargingSession>                          | undefined;
     eMobilityProviders?:         Array<chargyInterfaces.IEMobilityProvider>       | undefined;
 
@@ -134,6 +137,13 @@ export interface IChargingSession
     authorizationStop?:           chargyInterfaces.IAuthorization                    | undefined;
     product?:                     chargyInterfaces.IChargingProduct                  | undefined;
     measurements?:                Array<IMeasurement>                                | undefined;
+    electricVehicleId?:           string                                             | undefined;
+    clockComparisons?:            Array<ctrEV.IClockComparisonSeries>                | undefined;
+    scheduledReadingRequests?:    Array<ctrEV.IScheduledReadingRequest>              | undefined;
+    evMeasurements?:              Array<ctrEV.IEVMeasurement>                        | undefined;
+    evConfirmations?:             Array<ctrEV.IEVConfirmation>                       | undefined;
+    evReconciliation?:            ctrEV.IEVReconciliation                            | undefined;
+    evVerificationResult?:        ctrEV.IEVSessionVerificationResult                 | undefined;
     legallyRelevantLogMessages?:  Array<chargyInterfaces.ILegallyRelevantLogMessage> | undefined;
     parking?:                     Array<chargyInterfaces.IParking>                   | undefined;
     transparencyInfos?:           chargyInterfaces.ITransparencyInfos                | undefined;
@@ -226,6 +236,9 @@ export function CloneCTR(CTR: IChargeTransparencyRecord): IChargeTransparencyRec
                         value.value = new Decimal(value.value);
                 }
             }
+            // Note: session.evMeasurements[].values[].value is intentionally kept as
+            // its exact original decimal string so RFC 8785 JCS signatures over
+            // trailing-zero strings (e.g. "48210.000") remain verifiable after cloning.
         }
     }
 

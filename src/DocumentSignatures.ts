@@ -102,10 +102,12 @@ export interface IDocumentSignaturesResult {
 
 /** A public key as a document lists it. */
 export interface IDocumentPublicKey {
-    algorithm:  string;
-    encodings:  Array<string>;
-    value:      string;
-    keyUsage:   Array<string>;
+    id?:               string;
+    certificateRole?:  string;
+    algorithm:         string;
+    encodings:         Array<string>;
+    value:             string;
+    keyUsage:          Array<string>;
 }
 
 //#endregion
@@ -361,10 +363,12 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
             if (entry === undefined)
                 continue;
 
-            const algorithm  = chargyLib.asString(entry["algorithm"]);
-            const value      = chargyLib.asString(entry["value"]);
-            const encodings  = asStringArray(entry["encodings"]);
-            const keyUsage   = asStringArray(entry["keyUsage"]) ?? [];
+            const id              = chargyLib.asString(entry["@id"]);
+            const certificateRole = chargyLib.asString(entry["certificateRole"]);
+            const algorithm       = chargyLib.asString(entry["algorithm"]);
+            const value           = chargyLib.asString(entry["value"]);
+            const encodings       = asStringArray(entry["encodings"]);
+            const keyUsage        = asStringArray(entry["keyUsage"]) ?? [];
 
             if (algorithm === undefined || algorithm === "" ||
                 value     === undefined || value     === "" ||
@@ -373,8 +377,42 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
                 continue;
             }
 
-            publicKeys.push({ algorithm, encodings, value, keyUsage });
+            publicKeys.push({
+                ...(id              !== undefined && id              !== "" ? { id }              : {}),
+                ...(certificateRole !== undefined && certificateRole !== "" ? { certificateRole } : {}),
+                algorithm,
+                encodings,
+                value,
+                keyUsage
+            });
 
+        }
+
+    };
+
+    const collectFromEntities = (entities: unknown): void => {
+
+        if (!Array.isArray(entities))
+            return;
+
+        for (const entity of entities)
+        {
+            const entityObj = chargyLib.asJSONObject(entity);
+            if (entityObj === undefined)
+                continue;
+
+            collectFrom(entityObj["publicKeys"]);
+
+            const evses = entityObj["EVSEs"];
+            if (Array.isArray(evses))
+            {
+                for (const evseEntry of evses)
+                {
+                    const evseObj = chargyLib.asJSONObject(evseEntry);
+                    collectFrom(evseObj?.["publicKeys"]);
+                    collectFrom(chargyLib.asJSONObject(evseObj?.["energyMeter"])?.["publicKeys"]);
+                }
+            }
         }
 
     };
@@ -382,9 +420,15 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
     const chargingStation = chargyLib.asJSONObject(Document["chargingStation"]);
     const evse            = chargyLib.asJSONObject(chargingStation?.["EVSE"]);
 
+    collectFrom(Document["publicKeys"]);
     collectFrom(chargyLib.asJSONObject(Document["chargingStationOperator"])?.["publicKeys"]);
+    collectFrom(chargingStation?.["publicKeys"]);
     collectFrom(chargyLib.asJSONObject(evse?.["energyMeter"])?.["publicKeys"]);
     collectFrom(chargyLib.asJSONObject(Document["gridOperator"])?.["publicKeys"]);
+    collectFrom(chargyLib.asJSONObject(Document["electricVehicle"])?.["publicKeys"]);
+    collectFromEntities(Document["electricVehicles"]);
+    collectFromEntities(Document["chargingStations"]);
+    collectFromEntities(Document["chargingStationOperators"]);
 
     return publicKeys;
 
@@ -395,11 +439,12 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
 
 //#region Verifying
 
-function verifyDocumentSignature(Document:         chargyLib.JSONObject,
-                                 Signature:        unknown,
-                                 Index:            number,
-                                 PublicKeys:       Array<IDocumentPublicKey>,
-                                 KeyIdGeneration:  Array<string>): IDocumentSignatureResult
+function verifyDocumentSignature(Document:              chargyLib.JSONObject,
+                                 Signature:             unknown,
+                                 Index:                 number,
+                                 PublicKeys:            Array<IDocumentPublicKey>,
+                                 KeyIdGeneration:       Array<string>,
+                                 SignaturePropertyName: string = "signatures"): IDocumentSignatureResult
 {
 
     const entry = chargyLib.asJSONObject(Signature);
@@ -445,14 +490,17 @@ function verifyDocumentSignature(Document:         chargyLib.JSONObject,
                          "Only [ " + canonicalJSONEncodings.join(", ") + " ] signed data is understood here.");
     }
 
-    const rawExcludedProperties = asStringArray(signedData?.["excludedProperties"]) ?? defaultExcludedProperties;
+    const fallbackExcluded      = SignaturePropertyName === "signatures"
+                                      ? defaultExcludedProperties
+                                      : [ SignaturePropertyName ];
+    const rawExcludedProperties = asStringArray(signedData?.["excludedProperties"]) ?? fallbackExcluded;
 
     // The signature can never cover itself, so a document that forgets to say so
     // is still read the only way it could have been signed — without mutating
     // the caller's parsed JSON document.
-    excludedProperties = rawExcludedProperties.includes("signatures")
+    excludedProperties = rawExcludedProperties.includes(SignaturePropertyName)
                              ? [ ...rawExcludedProperties ]
-                             : [ ...rawExcludedProperties, "signatures" ];
+                             : [ ...rawExcludedProperties, SignaturePropertyName ];
 
     const activeExcludedProperties = excludedProperties;
 
@@ -483,11 +531,14 @@ function verifyDocumentSignature(Document:         chargyLib.JSONObject,
     if (suiteAlgorithm === null)
         return described("unsupportedAlgorithm", "Unsupported signature algorithm: " + algorithm);
 
-    // Which key signed follows from the id alone. Comparing case-insensitively
-    // costs nothing and spares every writer of a document the question whether
-    // hexadecimal ids are upper or lower case.
+    // Which key signed follows from the id alone: either an explicit "@id" on
+    // the key entry (e.g. URN in CTR-EV) or the computed key id pipeline.
+    // Comparing case-insensitively spares writers upper/lower-case hex issues.
     const wantedKeyId = keyId.toUpperCase();
-    const publicKey   = PublicKeys.find(candidate => computeKeyId(candidate, KeyIdGeneration)?.toUpperCase() === wantedKeyId);
+    const publicKey   = PublicKeys.find(candidate =>
+                            candidate.id?.toUpperCase() === wantedKeyId ||
+                            computeKeyId(candidate, KeyIdGeneration)?.toUpperCase() === wantedKeyId
+                        );
 
     if (publicKey === undefined)
         return described("unknownPublicKey", "No public key of this document has the key id " + keyId + ".");
@@ -576,29 +627,74 @@ export function verifyEmbeddedSignatures(Embedded:           chargyLib.JSONObjec
                                          EnclosingDocument:  chargyLib.JSONObject): IDocumentSignaturesResult
 {
 
-    const signatures = Embedded["signatures"];
+    return verifyEmbeddedSignaturesWithProperty(Embedded, EnclosingDocument, "signatures");
+
+}
+
+
+/**
+ * Verifies signatures stored under an arbitrary property name (such as
+ * "signatures" or "stationCountersignatures") on an embedded object, using
+ * keys collected from the enclosing document or explicitly provided by the
+ * caller. When verifying "stationCountersignatures", the "signatures" property
+ * remains part of the canonical payload unless explicitly excluded by the
+ * signature entry.
+ */
+export function verifyEmbeddedSignaturesWithProperty(Embedded:               chargyLib.JSONObject,
+                                                     EnclosingDocument:      chargyLib.JSONObject,
+                                                     SignaturePropertyName:  string = "signatures",
+                                                     PublicKeys?:            readonly IDocumentPublicKey[]): IDocumentSignaturesResult
+{
+
+    const signatures = Embedded[SignaturePropertyName];
 
     if (!Array.isArray(signatures) || signatures.length === 0)
         return { status: "unsigned", signatures: [], validCount: 0 };
 
     return verifySignaturesOf(Embedded,
                               signatures,
-                              collectDocumentPublicKeys(EnclosingDocument),
-                              asStringArray(EnclosingDocument["keyIdGeneration"]) ?? defaultKeyIdGeneration);
+                              PublicKeys !== undefined ? [ ...PublicKeys ] : collectDocumentPublicKeys(EnclosingDocument),
+                              asStringArray(EnclosingDocument["keyIdGeneration"]) ?? defaultKeyIdGeneration,
+                              SignaturePropertyName);
+
+}
+
+
+const defaultHashExcludedProperties: ReadonlyArray<string> = [ "result", "errors", "warnings", "verificationResult" ];
+
+/**
+ * Computes the canonical RFC 8785 (JCS) SHA-256 hash of a JSON object as
+ * "sha256:<lowercase-hex>", used for hash-chained EV measurement values,
+ * clock-offset samples, and confirmations. Derived verifier fields are
+ * excluded by default, while "signatures" is preserved so the chain commits
+ * to the signed entry.
+ */
+export function computeCanonicalObjectHash(Value:               chargyLib.JSONObject,
+                                           ExcludedProperties:  ReadonlyArray<string> = defaultHashExcludedProperties): string
+{
+
+    const filtered = Object.fromEntries(
+        Object.entries(Value).
+            filter(([ property, val ]) => val !== undefined && !ExcludedProperties.includes(property))
+    );
+
+    const bytes = canonicalJSONBytes(filtered);
+    return "sha256:" + chargyLib.bytesToHex(sha256(bytes)).toLowerCase();
 
 }
 
 
 // What both of the above do once they know which object is signed, which keys
 // may have signed it and how key ids are computed.
-function verifySignaturesOf(SignedObject:     chargyLib.JSONObject,
-                            Signatures:       Array<unknown>,
-                            PublicKeys:       Array<IDocumentPublicKey>,
-                            KeyIdGeneration:  Array<string>): IDocumentSignaturesResult
+function verifySignaturesOf(SignedObject:           chargyLib.JSONObject,
+                            Signatures:             Array<unknown>,
+                            PublicKeys:             Array<IDocumentPublicKey>,
+                            KeyIdGeneration:        Array<string>,
+                            SignaturePropertyName:  string = "signatures"): IDocumentSignaturesResult
 {
 
     const results    = Signatures.map((signature, index) =>
-                           verifyDocumentSignature(SignedObject, signature, index, PublicKeys, KeyIdGeneration)
+                           verifyDocumentSignature(SignedObject, signature, index, PublicKeys, KeyIdGeneration, SignaturePropertyName)
                        );
 
     const validCount = results.filter(result => result.status === "validSignature").length;

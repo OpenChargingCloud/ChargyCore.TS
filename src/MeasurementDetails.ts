@@ -96,3 +96,19 @@ export interface IMeasurementDetailModel {
     readonly expectedSignature?: IMeasurementExpectedSignatureModel;
     readonly signatureCheck?:    IMeasurementVerificationBadge;
 }
+
+/** DOM-free presentation model for CTR-EV session verification results (consumed by ChargyGUI.TS). */
+export interface IEVSessionDetailSummary {
+    readonly status:                    "valid" | "unsigned" | "warning" | "invalid";
+    readonly electricVehicleId?:        string;
+    readonly clockSeriesCount:          number;
+    readonly stationToMeterOffset?:     string;
+    readonly evSeriesCount:             number;
+    readonly confirmationsCount:        number;
+    readonly acceptedConfirmations:     number;
+    readonly rejectedConfirmations:     number;
+    readonly acknowledgedConfirmations: number;
+    readonly scheduledReadingsCount:    number;
+    readonly controlPilotEventsCount:   number;
+    readonly findingCodes:              readonly string[];
+}
