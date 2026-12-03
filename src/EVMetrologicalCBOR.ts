@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import Decimal from 'decimal.js';
+import { joulesToKWh, wattHoursToJoules } from './EnergyQuantities';
+import { Decimal } from 'decimal.js';
 import {
     exponentOf,
     jsonToMcbor,
@@ -102,8 +103,7 @@ function metrologicalMagnitudeDecimal(mv: MetrologicalValue): Decimal {
     const prefix   = mv.prefix;
     const totalExp = exponent + prefix;
 
-    const base = new Decimal(mantissa.toString());
-    return totalExp === 0 ? base : base.mul(new Decimal(10).pow(totalExp));
+    return new Decimal(`${mantissa.toString()}e${totalExp}`);
 
 }
 
@@ -154,39 +154,31 @@ export function parseMetrologicalDurationToMs(text: string): Decimal | null {
 
 /**
  * Parses a Metrological Text energy quantity (e.g. `"68.420 kWh"`, `"48210 Wh"`,
- * `"(68.420 ±0.310) kWh, k=2"`, `"1.2 MWh"`) into exact kilowatt-hours (`Decimal`).
+ * `"(68.420 ±0.310) kWh, k=2"`, `"1.2 MWh"`) into kilowatt-hours (recurring results use 34 significant digits, half-even) (`Decimal`).
  */
 export function parseMetrologicalEnergyToKWh(text: string): Decimal | null {
 
-    if (typeof text !== "string" || text.trim() === "")
-        return null;
+    const joules = parseMetrologicalEnergyToJoules(text);
+    return joules === null ? null : joulesToKWh(joules);
+}
 
-    try {
-        const mv = parseMetrologicalValue(text);
-        if (mv.unit.kind !== "named")
-            return null;
-
-        const baseVal = metrologicalMagnitudeDecimal(mv);
-        switch (mv.unit.unit.id) {
-            case Units.WattHour: return baseVal.div(1000);
-            case Units.Joule:    return baseVal.div(3600000);
-            default:             return null;
-        }
-    } catch {
-        return null;
-    }
-
+export function parseMetrologicalEnergyToJoules(text: string): Decimal | null {
+    return parseMetrologicalMeasurement(text)?.energyJoules ?? null;
 }
 
 /** Parsed metrological measurement with exact base-unit magnitude and optional kWh conversion. */
 export interface IParsedMetrologicalMeasurement {
-    /** Magnitude in the named unit's unprefixed base unit (SI prefix folded in), e.g. Wh for kWh, W for kW. */
+    /** Original value, unit, prefix, resolution and declared uncertainty (including coverage factor). */
+    readonly metrologicalValue: MetrologicalValue;
+    /** Exact active energy, in joules, for Wh and J readings. */
+    readonly energyJoules: Decimal | null;
+    /** Magnitude in the unprefixed unit, e.g. Wh for kWh, W for kW. */
     readonly magnitudeBase: Decimal;
     /** Named unit ID (e.g. `Units.WattHour`, `Units.Watt`), or `null` for compound units. */
     readonly unitId:        number | null;
     /** Unit symbol string (e.g. `"Wh"`, `"W"`, `"V"`, `"A"`), or `null` for compound units. */
     readonly unitSymbol:    string | null;
-    /** Exact value in kWh when the quantity is an energy unit (`Wh` / `J`), otherwise `null`. */
+    /** Display value in kWh when the quantity is an energy unit (`Wh` / `J`), otherwise `null`. */
     readonly energyKWh:     Decimal | null;
 }
 
@@ -204,6 +196,8 @@ export function parseMetrologicalMeasurement(text: string): IParsedMetrologicalM
         const magnitudeBase = metrologicalMagnitudeDecimal(mv);
         if (mv.unit.kind !== "named") {
             return {
+                metrologicalValue: mv,
+                energyJoules: null,
                 magnitudeBase,
                 unitId:     null,
                 unitSymbol: null,
@@ -213,17 +207,15 @@ export function parseMetrologicalMeasurement(text: string): IParsedMetrologicalM
 
         const unitId     = mv.unit.unit.id;
         const unitSymbol = mv.unit.unit.symbol;
-        const energyKWh  = unitId === Units.WattHour
-                               ? magnitudeBase.div(1000)
-                               : unitId === Units.Joule
-                                   ? magnitudeBase.div(3600000)
-                                   : null;
-
+        const energyJoules = unitId === Units.WattHour ? wattHoursToJoules(magnitudeBase)
+                           : unitId === Units.Joule ? magnitudeBase : null;
         return {
+            metrologicalValue: mv,
+            energyJoules,
             magnitudeBase,
             unitId,
             unitSymbol,
-            energyKWh
+            get energyKWh(): Decimal | null { return energyJoules === null ? null : joulesToKWh(energyJoules); }
         };
     } catch {
         return null;
@@ -238,7 +230,7 @@ export function formatMsAsMetrologicalText(ms: Decimal): chargyInterfaces.Second
 
 /** Formats an exact kWh Decimal as canonical Metrological Text (e.g. `"68.42 kWh"`). */
 export function formatKWhAsMetrologicalText(kwh: Decimal): chargyInterfaces.WattHour {
-    return `${kwh.toString()} kWh`;
+    return `${kwh.toFixed()} kWh`;
 }
 
 const nonMetrologicalValueAncestors: ReadonlySet<string | number> = new Set([

@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import Decimal from 'decimal.js';
+import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings, type EVSessionIdentity } from './EVSignaturePolicy';
+import { Decimal } from 'decimal.js';
 import type * as chargyInterfaces from './interfaces/chargyInterfaces';
 import type * as chargyLib from './interfaces/chargyLib';
 import type {
@@ -28,7 +29,6 @@ import type {
 } from './interfaces/IChargeTransparencyRecordEV';
 import {
     computeCanonicalObjectHash,
-    verifyEmbeddedSignaturesWithProperty,
     type IDocumentPublicKey
 } from './DocumentSignatures';
 import {
@@ -38,6 +38,7 @@ import {
 
 
 export interface IClockComparisonVerificationOptions {
+    session?: EVSessionIdentity | undefined;
     /** Caller-supplied public keys (overrides document key discovery when provided). */
     publicKeys?:            readonly IDocumentPublicKey[] | undefined;
     /** Allowed arithmetic discrepancy as Metrological Text (default: `"2 ms"`). */
@@ -126,6 +127,11 @@ export function verifyClockComparisonSeries(
     let lastTimestampMs: number | null = null;
     let initialOffsetMs: Decimal | undefined = undefined;
     let finalOffsetMs: Decimal | undefined = undefined;
+
+    const policy = {
+        receipt: "clockComparison", issuer: "electricVehicle",
+        context: options.session ? createEVSignatureContext("clockComparison", options.session, series) : undefined
+    } as const;
 
     for (let index = 0; index < series.values.length; index++) {
 
@@ -323,11 +329,11 @@ export function verifyClockComparisonSeries(
         previousPeerUptimeMs = peerUptimeMs;
 
         // Signatures & optional station countersignatures
-        const signatureVerification = verifyEmbeddedSignaturesWithProperty(
+        const signatureVerification = verifyEVSignatures(
             sampleAsJSON,
             enclosingDocument,
             "signatures",
-            options.publicKeys
+            options.publicKeys, policy
         );
 
         if (signatureVerification.status === "noneValid" || signatureVerification.status === "someValid") {
@@ -340,11 +346,11 @@ export function verifyClockComparisonSeries(
         }
 
         const countersignatureVerification = sample.stationCountersignatures !== undefined && sample.stationCountersignatures.length > 0
-            ? verifyEmbeddedSignaturesWithProperty(
+            ? verifyEVSignatures(
                   sampleAsJSON,
                   enclosingDocument,
                   "stationCountersignatures",
-                  options.publicKeys
+                  options.publicKeys, policy, signatureVerification
               )
             : undefined;
 
@@ -357,6 +363,10 @@ export function verifyClockComparisonSeries(
                 details:  `Clock comparison sample ${index} station countersignature returned '${countersignatureVerification.status}'.`
             });
         }
+
+        recordEVSignatureFindings(findings, signatureVerification, countersignatureVerification);
+        hasError   ||= findings.some(f => f.severity === "error");
+        hasWarning ||= findings.some(f => f.severity === "warning");
 
         const valueStatus = computeSampleValueStatus(hasError, hasWarning, signatureVerification.status);
 

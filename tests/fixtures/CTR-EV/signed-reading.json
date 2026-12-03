@@ -1,0 +1,71 @@
+{
+  "@id": "urn:test:ctr",
+  "@context": [
+    "https://open.charging.cloud/contexts/CTR+json",
+    "https://open.charging.cloud/contexts/CTR-EV/v1+json"
+  ],
+  "begin": "2026-12-01T10:00:00Z",
+  "electricVehicles": [
+    {
+      "@id": "urn:test:vehicle",
+      "energyMeters": [
+        {
+          "@id": "urn:test:meter",
+          "measuringPoint": "inlet"
+        }
+      ],
+      "publicKeys": [
+        {
+          "@id": "urn:test:key:ev",
+          "subject": "urn:test:vehicle",
+          "certificateRole": "oem-measurement",
+          "keyUsage": [
+            "signEVMeasurements"
+          ],
+          "algorithm": "ECDSA-secp256r1",
+          "encodings": [
+            "raw",
+            "hex"
+          ],
+          "value": "0472f077880828ed9f16c16a208e46ccd0e8af079a36975aaf89881d3dc5f895466bf424d93bceae05b04d8efc016bc49876e18558a31d1be1fbd443b3bf131477"
+        }
+      ]
+    }
+  ],
+  "chargingSessions": [
+    {
+      "@id": "urn:test:session",
+      "electricVehicleId": "urn:test:vehicle",
+      "evMeasurements": [
+        {
+          "energyMeterId": "urn:test:meter",
+          "electricVehicleId": "urn:test:vehicle",
+          "name": "EV_ENERGY_CHARGED",
+          "obis": "1-0:1.8.0*255",
+          "valueType": "counter",
+          "measuringPoint": "inlet",
+          "direction": "charge",
+          "independentOfEVSE": true,
+          "values": [
+            {
+              "timestamp": "2026-12-01T10:00:00Z",
+              "value": "1.000 kWh",
+              "signatures": [
+                {
+                  "keyId": "urn:test:key:ev",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEQCICSfqPCiKscX0VX1sUesuN38EBpNBBHPdmsDz8Jz5+7gAiBfzEdBABNACBIev5bt7VBQy3Yj0xOK7JyjyKgYBE15Bg=="
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

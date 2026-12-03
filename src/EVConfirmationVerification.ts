@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import Decimal from 'decimal.js';
+import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
+import { stationReadingJoules } from './EnergyQuantities';
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {
@@ -26,10 +27,9 @@ import type {
 } from './interfaces/IChargeTransparencyRecordEV';
 import {
     computeCanonicalObjectHash,
-    verifyEmbeddedSignaturesWithProperty,
     type IDocumentPublicKey
 } from './DocumentSignatures';
-import { parseMetrologicalEnergyToKWh } from './EVMetrologicalCBOR';
+import { parseMetrologicalEnergyToJoules } from './EVMetrologicalCBOR';
 
 
 export interface IEVConfirmationVerificationOptions {
@@ -45,25 +45,6 @@ const confirmationHashExcludedProperties: ReadonlyArray<string> = [
     "warnings"
 ];
 
-function readingMatchesMeasurementValue(
-    refReading: string,
-    val:        Decimal | string | number,
-    unit:       string | undefined
-): boolean {
-    const refKWh = parseMetrologicalEnergyToKWh(refReading);
-    if (refKWh === null)
-        return false;
-    try {
-        const dVal = val instanceof Decimal ? val : new Decimal(val);
-        if (!dVal.isFinite())
-            return false;
-        const valKWh = unit === "Wh" ? dVal.div(1000) : unit === "MWh" ? dVal.mul(1000) : dVal;
-        return refKWh.eq(valKWh);
-    } catch {
-        return false;
-    }
-}
-
 function matchStationReading(confirmation: IEVConfirmation, session: IChargingSession): boolean | undefined {
 
     const measurements = session.measurements;
@@ -71,6 +52,7 @@ function matchStationReading(confirmation: IEVConfirmation, session: IChargingSe
         return undefined;
 
     const ref = confirmation.stationReadingRef;
+    const expectedJoules = parseMetrologicalEnergyToJoules(ref.reading);
     for (const measurement of measurements) {
         if (measurement.energyMeterId !== ref.energyMeterId)
             continue;
@@ -79,7 +61,8 @@ function matchStationReading(confirmation: IEVConfirmation, session: IChargingSe
             const paginationMatches = ref.paginationId !== undefined &&
                                       value.paginationId !== undefined &&
                                       String(value.paginationId) === String(ref.paginationId);
-            const valueMatches      = readingMatchesMeasurementValue(ref.reading, value.value, measurement.unit);
+            const actualJoules = stationReadingJoules(session, measurement, value);
+            const valueMatches = expectedJoules !== null && actualJoules !== null && expectedJoules.eq(actualJoules);
 
             if (paginationMatches && valueMatches)
                 return true;
@@ -103,6 +86,7 @@ function matchEVReading(confirmation: IEVConfirmation, session: IChargingSession
     if (!Array.isArray(evMeasurements) || evMeasurements.length === 0)
         return false;
 
+    const refJoules = parseMetrologicalEnergyToJoules(ref.reading);
     for (const measurement of evMeasurements) {
         if (measurement.energyMeterId !== ref.energyMeterId)
             continue;
@@ -111,9 +95,8 @@ function matchEVReading(confirmation: IEVConfirmation, session: IChargingSession
             const paginationMatches = ref.paginationId !== undefined &&
                                       value.paginationId !== undefined &&
                                       String(value.paginationId) === String(ref.paginationId);
-            const refKWh            = parseMetrologicalEnergyToKWh(ref.reading);
-            const valKWh            = parseMetrologicalEnergyToKWh(value.value);
-            const valueMatches      = refKWh !== null && valKWh !== null && refKWh.eq(valKWh);
+            const valJoules            = parseMetrologicalEnergyToJoules(value.value);
+            const valueMatches      = refJoules !== null && valJoules !== null && refJoules.eq(valJoules);
 
             if (paginationMatches && valueMatches)
                 return true;
@@ -245,11 +228,16 @@ export function verifyEVConfirmations(
         }
 
         // JCS signature verification
-        const signatureVerification = verifyEmbeddedSignaturesWithProperty(
+        const policy = {
+            receipt: "confirmation", issuer: "electricVehicle",
+            referencesValid: confirmation.electricVehicleId === undefined || session.electricVehicleId === undefined || confirmation.electricVehicleId === session.electricVehicleId,
+            context: createEVSignatureContext("confirmation", session)
+        } as const;
+        const signatureVerification = verifyEVSignatures(
             entryAsJSON,
             enclosingDocument,
             "signatures",
-            options.publicKeys
+            options.publicKeys, policy
         );
 
         if (signatureVerification.status === "noneValid" || signatureVerification.status === "someValid") {
@@ -264,11 +252,11 @@ export function verifyEVConfirmations(
         // Optional station countersignatures (cover EV's `signatures` too!)
         const countersignatureVerification =
             confirmation.stationCountersignatures !== undefined && confirmation.stationCountersignatures.length > 0
-                ? verifyEmbeddedSignaturesWithProperty(
+                ? verifyEVSignatures(
                       entryAsJSON,
                       enclosingDocument,
                       "stationCountersignatures",
-                      options.publicKeys
+                      options.publicKeys, policy, signatureVerification
                   )
                 : undefined;
 
@@ -282,6 +270,13 @@ export function verifyEVConfirmations(
             });
         }
 
+        if (confirmation.countersignatureStatus === "countersigned" && countersignatureVerification === undefined) {
+            hasError = true;
+            findings.push({
+                code: "EV_CONFIRMATION_COUNTERSIGNATURE_ABSENT", severity: "error",
+                details: "The confirmation claims a station countersignature but contains none."
+            });
+        }
         if (confirmation.countersignatureStatus === "refused" || confirmation.countersignatureStatus === "timeout") {
             hasWarning = true;
             findings.push({
@@ -290,6 +285,10 @@ export function verifyEVConfirmations(
                 details:  `Station countersignature status is '${confirmation.countersignatureStatus}' on '${confirmation["@id"]}'.`
             });
         }
+
+        recordEVSignatureFindings(findings, signatureVerification, countersignatureVerification);
+        hasError   ||= findings.some(f => f.severity === "error");
+        hasWarning ||= findings.some(f => f.severity === "warning");
 
         const status: EVVerificationStatus =
             hasError

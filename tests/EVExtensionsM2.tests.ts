@@ -23,6 +23,7 @@ import {
     bytesToHex,
     canonicalJSONBytes,
     computeCanonicalObjectHash,
+    createEVSignatureContext,
     CTREVExtensionContext,
     getSignatureSuite,
     reconcileDualCTRs,
@@ -221,17 +222,29 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
 
         const results = verifyEVConfirmations([ confirm1, confirm2 ], session, doc);
         expect(results).toHaveLength(2);
-        expect(results[0]?.status).toBe("valid");
+        expect(results[0]?.status).toBe("warning");
         expect(results[0]?.decision).toBe("accepted");
         expect(results[0]?.stationReadingMatched).toBe(true);
         expect(results[0]?.evReadingMatched).toBe(true);
         expect(results[0]?.chainValid).toBe(true);
         expect(results[0]?.countersignatureVerification?.status).toBe("allValid");
 
-        expect(results[1]?.status).toBe("valid");
+        expect(results[1]?.status).toBe("warning");
         expect(results[1]?.decision).toBe("rejected");
         expect(results[1]?.errorCode).toBe("METERING_DEVIATION_EXCEEDED");
         expect(results[1]?.chainValid).toBe(true);
+
+        const boundSession = { ...session, electricVehicleId: "urn:ev:m2" };
+        const boundConfirmation = { ...confirm1, stationCountersignatures: [],
+            signatureContext: createEVSignatureContext("confirmation", boundSession) };
+        boundConfirmation.signatures = [signJCS(boundConfirmation, evKeyId, "ECDSA-secp521r1-SHA512",
+            evKeyPair.privateKey, ["signatures"], "vehicle")];
+        const bound = verifyEVConfirmations([boundConfirmation], boundSession, doc, { publicKeys: [{
+            id: evKeyId, subject: boundSession.electricVehicleId, certificateRole: "iso15118-20-vehicle",
+            algorithm: "ECDSA-secp521r1", keyUsage: ["signEVConfirmations"], encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(evKeyPair.publicKey))
+        }] });
+        expect(bound[0]?.signatureVerification.assessments[0]?.authorization).toBe("authorized");
 
         // Rejected confirmation without errorCode must fail!
         const { errorCode: _omittedErrorCode, ...confirm2WithoutCode } = confirm2;
@@ -347,11 +360,23 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         };
 
         const results = verifyScheduledReadingRequests([ req ], session, doc);
-        expect(results[0]?.status).toBe("valid");
+        expect(results[0]?.status).toBe("warning");
         expect(results[0]?.stationFulfilled).toBe(true);
         expect(results[0]?.evFulfilled).toBe(true);
         expect(results[0]?.stationObservedDeviation).toBe("50 ms");
         expect(results[0]?.evObservedDeviation).toBe("100 ms");
+
+        const issuingSession = { ...session, chargingStationId: "urn:station:sched" };
+        const boundRequest = { ...req, signatureContext: createEVSignatureContext("scheduledReading", issuingSession) };
+        boundRequest.signatures = [signJCS(boundRequest, stationKeyId, "ECDSA-secp256r1-SHA256",
+            stationKeyPair.privateKey, ["signatures", "acknowledgement", "fulfillment"], "chargingStation")];
+        const bound = verifyScheduledReadingRequests([boundRequest], issuingSession, doc, { publicKeys: [{
+            id: stationKeyId, subject: issuingSession.chargingStationId, certificateRole: "station",
+            algorithm: "ECDSA-secp256r1", keyUsage: ["scheduleReadings"], encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(stationKeyPair.publicKey))
+        }] });
+        expect(bound[0]?.status).toBe("valid");
+        expect(bound[0]?.signatureVerification.assessments[0]?.coveredProperties).not.toContain("fulfillment");
 
         // Missed reading documented by SCHEDULED_READING_MISSED
         const missedSession: IChargingSession = {
@@ -449,6 +474,68 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(cpResult?.milestoneComparisons[0]?.evAlignedTimestamp).toBe("2026-12-01T21:44:45.200Z");
         expect(cpResult?.milestoneComparisons[0]?.difference).toBe("50 ms");
 
+        const boundSession = { ...session, electricVehicleId: "urn:ev:cp" };
+        evPlugIn["signatureContext"] = createEVSignatureContext("controlPilot", boundSession);
+        evPlugIn["signatures"] = [signJCS(evPlugIn, evKeyId, "EdDSA-Ed448", evKeyPair.privateKey, ["signatures"], "vehicle")];
+        const bound = verifyControlPilotEvents(boundSession, doc, { publicKeys: [{
+            id: evKeyId, subject: boundSession.electricVehicleId, certificateRole: "iso15118-20-vehicle",
+            algorithm: "EdDSA-Ed448", keyUsage: ["signCPEvents"], encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(evKeyPair.publicKey))
+        }] });
+        expect(bound?.events[0]?.signatureVerification.assessments[0]?.authorization).toBe("authorized");
+
+    });
+
+    it.each([
+        { label: "positive scale", scale: 2, delta: "0.1 kWh" },
+        { label: "negative scale", scale: -1, delta: "0.0001 kWh" },
+        { label: "already scaled", scale: 2, alreadyScaled: true, delta: "0.001 kWh" },
+        { label: "encoded Wh", scale: 0, unitEncoded: 30, delta: "0.001 kWh" },
+        { label: "power with encoded Wh", scale: 0, unit: "W", unitEncoded: 30, delta: undefined },
+        { label: "legacy EDL40", scale: 2, context: "EDL40", delta: "0.001 kWh" },
+        { label: "legacy PCDF", scale: 2, context: "PCDF", delta: "0.001 kWh" },
+        { label: "explicit raw PCDF", scale: 2, alreadyScaled: false, context: "PCDF", delta: "0.1 kWh" },
+        { label: "BSM sample scales", scale: 0, bsm: true, delta: "0.01 kWh" }
+    ])("normalizes station readings in reconciliation ($label)", vector => {
+        const session: IChargingSession = {
+            "@id": "session",
+            "@context": vector.context !== undefined ? `https://open.charging.cloud/contexts/SessionSignatureFormats/${vector.context}+json` : undefined,
+            measurements: [{
+                energyMeterId: "station", name: "ENERGY_TOTAL", obis: "1-0:1.8.0*255",
+                unit: vector.unit ?? (vector.unitEncoded === 30 ? undefined : "Wh"), unitEncoded: vector.unitEncoded,
+                scale: vector.scale, alreadyScaled: vector.alreadyScaled,
+                phenomena: vector.bsm === true ? [{ value: "value", unit: "Wh", scale: 3 }] : undefined,
+                values: [
+                    { timestamp: "2026-12-01T10:00:00Z", value: new Decimal(10), ...(vector.bsm === true ? { RCR_SF: 0 } : {}) },
+                    { timestamp: "2026-12-01T11:00:00Z", value: new Decimal(vector.bsm === true ? 2 : 11), ...(vector.bsm === true ? { RCR_SF: 1 } : {}) }
+                ]
+            }],
+            evMeasurements: [{
+                energyMeterId: "ev", name: "EV_ENERGY_CHARGED", direction: "charge", measuringPoint: "inlet",
+                obis: "1-0:1.8.0*255", independentOfEVSE: true, values: []
+            }]
+        };
+        expect(verifySessionEVData(session, {})?.reconciliationResult?.charge?.stationEnergy).toBe(vector.delta);
+    });
+
+    it("subtracts exact joules even when both displayed kWh totals round to the same value", () => {
+        const timestamp = "2026-12-01T10:00:00Z";
+        const base = 10n ** 40n;
+        const session: IChargingSession = {
+            "@id": "session",
+            measurements: [{
+                name: "ENERGY_TOTAL", obis: "1-0:1.8.0*255", unit: "J", scale: 0, energyMeterId: "station",
+                values: [0n, base + 2n].map(n => ({ timestamp, value: new Decimal(n.toString()) }))
+            }],
+            evMeasurements: [{
+                name: "EV_ENERGY_CHARGED", obis: "1-0:1.8.0*255", energyMeterId: "ev",
+                direction: "charge", measuringPoint: "inlet", independentOfEVSE: true,
+                values: [0n, base + 1n].map(n => ({ timestamp, value: `${n.toString()} J` }))
+            }]
+        };
+        const charge = verifySessionEVData(session, {})?.reconciliationResult?.charge;
+        expect(charge?.evEnergy).toBe(charge?.stationEnergy);
+        expect(charge?.difference).toBe("0.0000002777777777777777777777777777777778 kWh");
     });
 
     it("reconciles V2G charge/discharge/auxiliary and detects omitted rejections in reconcileDualCTRs", () => {
@@ -497,11 +584,11 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
                             name:          "ENERGY_TOTAL",
                             obis:          "1-0:1.8.0*255",
                             unit:          "kWh",
-                            scale:         0,
-                            alreadyScaled: true,
+                            scale:         -3,
+                            alreadyScaled: false,
                             values: [
-                                { timestamp: "2026-12-01T21:45:00.000Z", value: new Decimal("1234.000"), paginationId: "T1" },
-                                { timestamp: "2026-12-01T22:15:00.000Z", value: new Decimal("1307.620"), paginationId: "T2" }
+                                { timestamp: "2026-12-01T21:45:00.000Z", value: new Decimal("1234000"), paginationId: "T1" },
+                                { timestamp: "2026-12-01T22:15:00.000Z", value: new Decimal("1307620"), paginationId: "T2" }
                             ]
                         }
                     ]
@@ -569,6 +656,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         };
 
         const mergeResult = reconcileDualCTRs(stationCTR, vehicleCTR);
+        expect(mergeResult.sessionComparisons[0]?.conflictingStationReadings).toEqual([]);
         expect(mergeResult.status).toBe("invalid");
         expect(mergeResult.sessionComparisons[0]?.omittedRejectionIds).toEqual([ "urn:ev-confirm:dual:reject-1" ]);
         expect(mergeResult.sessionComparisons[0]?.findings.some(f => f.code === "DUAL_CTR_OMITTED_REJECTION")).toBe(true);
@@ -583,6 +671,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(evVerif).toBeDefined();
         if (evVerif === undefined)
             throw new Error("Expected EV session verification result.");
+        expect(evVerif.evConfirmationResults?.[0]?.stationReadingMatched).toBe(true);
         expect(evVerif.reconciliationResult?.charge?.stationEnergy).toBe("73.62 kWh");
         expect(evVerif.reconciliationResult?.charge?.evEnergy).toBe("66 kWh");
         expect(evVerif.reconciliationResult?.charge?.difference).toBe("7.62 kWh");

@@ -76,6 +76,64 @@ describe('Chargy multilanguage handling', () => {
 });
 
 
+describe('CTR-EV file import', () => {
+
+    const baseContext = "https://open.charging.cloud/contexts/CTR+json";
+    const evContext = "https://open.charging.cloud/contexts/CTR-EV/v1+json";
+    const signedRecord = readFileSync(new URL("./fixtures/CTR-EV/signed-reading.json", import.meta.url), "utf8");
+    const fixture = JSON.parse(signedRecord) as Record<string, unknown>;
+
+    async function importRecord(json: string): ReturnType<Chargy["DetectAndConvertContentFormat"]> {
+        return new Chargy({}, ["en"]).DetectAndConvertContentFormat([{
+            name: "session.json", data: new TextEncoder().encode(json)
+        }]);
+    }
+
+    test("verifies the same signed reading for single and extended CTR contexts", async () => {
+        const findings = [];
+        for (const context of [baseContext, [baseContext, evContext], [evContext, baseContext]]) {
+            const json = JSON.stringify({ ...fixture, "@context": context });
+            const record = await importRecord(json);
+            if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
+            const result = record.chargingSessions?.[0]?.evVerificationResult;
+            expect(result?.status).toBe("warning");
+            expect(result?.evMeasurementResults[0]?.valueResults[0]?.signatureVerification.status).toBe("allValid");
+            findings.push(result);
+        }
+        expect(findings[1]).toEqual(findings[0]);
+        expect(findings[2]).toEqual(findings[0]);
+    });
+
+    test("recognizes neither an extension-only context array nor an unrelated array as a CTR", async () => {
+        for (const context of [[evContext], ["urn:test:other"]]) {
+            const json = JSON.stringify({ ...fixture, "@context": context });
+            expect(IsAChargeTransparencyRecord(await importRecord(json))).toBe(false);
+        }
+    });
+
+    test("discards stored EV verification results on a session without EV evidence", async () => {
+        const record = await importRecord(JSON.stringify({
+            "@context": baseContext, begin: "2026-12-01T10:00:00Z",
+            chargingSessions: [{ "@id": "session", evVerificationResult: { status: "valid" } }]
+        }));
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
+        expect(record.chargingSessions?.[0]).not.toHaveProperty("evVerificationResult");
+    });
+
+    test("checks the original signed reading before removing stored inline results", async () => {
+        const json = JSON.stringify(fixture, (key, value: unknown) =>
+            key === "values" && Array.isArray(value)
+                ? value.map((sample: Record<string, unknown>) => ({ ...sample, result: { status: "valid" } }))
+                : value);
+        const record = await importRecord(json);
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
+        const session = record.chargingSessions?.[0];
+        expect(session?.evVerificationResult?.status).toBe("invalid");
+        expect(session?.evMeasurements?.[0]?.values[0]).not.toHaveProperty("result");
+    });
+
+});
+
 describe('Merging charge transparency records', () => {
 
     function makeChargy(): Chargy {

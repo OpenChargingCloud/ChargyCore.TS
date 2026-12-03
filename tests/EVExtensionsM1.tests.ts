@@ -16,11 +16,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { stationEnergyJoules } from '../src/EnergyQuantities';
+import { verifyEVSignatures } from '../src/EVSignaturePolicy';
+import type { IDocumentPublicKey } from '../src/DocumentSignatures';
 import {
     alignEVTimestampToPeer,
     bytesToBase64,
     bytesToHex,
     canonicalJSONBytes,
+    Chargy,
+    createEVSignatureContext,
+    IsAChargeTransparencyRecord,
     CloneCTR,
     computeCanonicalObjectHash,
     computeStationToMeterOffset,
@@ -116,6 +122,77 @@ function buildKeyEntry(
 
 describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS signatures", () => {
 
+    it.each([
+        ["authorized", "valid", "authorized"],
+        ["wrong role", "invalid", "rejected"],
+        ["wrong key usage", "invalid", "rejected"],
+        ["wrong meter", "invalid", "rejected"],
+        ["other direction", "invalid", "rejected"],
+        ["meter names different key", "invalid", "rejected"],
+        ["duplicate vehicle", "invalid", "rejected"],
+        ["document keys only", "warning", "unproven"],
+        ["conflicting key", "invalid", "rejected"],
+        ["missing context", "warning", "unproven"],
+        ["other session", "invalid", "rejected"],
+        ["excluded value", "invalid", "rejected"],
+        ["counter excludes signature", "invalid", "authorized"]
+    ])("checks %s on a signed measurement through the public importer", async (scenario, status, authorization) => {
+        const suite = getSignatureSuite("ECDSA-P256");
+        const ev = suite.generateKeyPair();
+        const station = suite.generateKeyPair();
+        const evPin = { id: "ev-key", subject: "ev", algorithm: "ECDSA-secp256r1", encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(ev.publicKey)), certificateRole: "oem-measurement",
+            keyUsage: ["signEVMeasurements"], energyMeterIds: ["meter"] };
+        const stationPin = { id: "station-key", subject: "station", algorithm: "ECDSA-secp256r1", encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(station.publicKey)), certificateRole: "station", keyUsage: ["countersignEV"] };
+        if (scenario === "wrong role") evPin.certificateRole = "station";
+        if (scenario === "wrong key usage") evPin.keyUsage = ["scheduleReadings"];
+        if (scenario === "wrong meter") evPin.energyMeterIds = ["another-meter"];
+
+        const sample: IEVMeasurementValue = { timestamp: "2026-12-01T10:00:00Z", value: "1.000 kWh" };
+        const series: IEVMeasurement = { energyMeterId: "meter", electricVehicleId: "ev", name: "EV_ENERGY_CHARGED",
+            obis: "1-0:1.8.0*255", direction: "charge", measuringPoint: "inlet", independentOfEVSE: true, values: [sample] };
+        const session = { "@id": "session", electricVehicleId: "ev", chargingStationId: "station", evMeasurements: [series] };
+        if (scenario !== "missing context") sample.signatureContext = createEVSignatureContext("measurement", session, series);
+        const primaryExclusions = ["signatures", "stationCountersignatures"];
+        if (scenario === "excluded value") primaryExclusions.push("value");
+        const payload = sample as unknown as JSONObject;
+        sample.signatures = [signObjectJCS(payload, evPin.id, "ECDSA-secp256r1-SHA256", ev.privateKey, primaryExclusions, "vehicle")];
+        const counterExclusions = ["stationCountersignatures"];
+        if (scenario === "counter excludes signature") counterExclusions.push("signatures");
+        sample.stationCountersignatures = [signObjectJCS(payload, stationPin.id, "ECDSA-secp256r1-SHA256", station.privateKey,
+            counterExclusions, "chargingStation")];
+        if (scenario === "other session") session["@id"] = "other-session";
+        if (scenario === "other direction") series.direction = "discharge";
+        const vehicle = { "@id": "ev", energyMeters: [{ "@id": "meter",
+            publicKeyIds: [scenario === "meter names different key" ? "other-key" : evPin.id] }] };
+        const document = { "@context": "https://open.charging.cloud/contexts/CTR+json", begin: sample.timestamp,
+            electricVehicles: scenario === "duplicate vehicle" ? [vehicle, vehicle] : [vehicle],
+            publicKeys: scenario === "conflicting key" ? [{ ...stationPin, "@id": evPin.id }] :
+                [ { ...evPin, "@id": evPin.id }, { ...stationPin, "@id": stationPin.id } ],
+            chargingSessions: [session] };
+        const pins = scenario === "document keys only" ? undefined : [evPin, stationPin];
+        const chargy = new Chargy({}, ["en"], undefined, false, undefined, pins);
+        const record = await chargy.DetectAndConvertContentFormat([{ name: "ev.json",
+            data: new TextEncoder().encode(JSON.stringify(document)) }]);
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected a verified CTR");
+        const result = record.chargingSessions?.[0]?.evVerificationResult;
+        const value = result?.evMeasurementResults[0]?.valueResults[0];
+        expect(result?.status).toBe(status);
+        expect(value?.signatureVerification.status).toBe("allValid");
+        expect(value?.signatureVerification.assessments[0]?.authorization).toBe(authorization);
+        if (scenario === "authorized") {
+            expect(value?.countersignatureVerification?.assessments[0]).toMatchObject({
+                authorization: "authorized", issuerBound: true, contextBound: true
+            });
+            expect(value?.countersignatureVerification?.assessments[0]?.coveredProperties).toContain("signatures");
+        }
+        if (scenario === "counter excludes signature")
+            expect(value?.countersignatureVerification?.assessments[0]?.authorization).toBe("rejected");
+        if (scenario === "conflicting key")
+            expect(value?.findings.find(f => f.code === "EV_SIGNATURE_AMBIGUOUS_KEY")?.details).toContain("caller[0], publicKeys[0]");
+    });
+
     it("verifies ISO 15118-20 ECDSA-P521 vehicle-signed EV measurements with hash chain and station countersignature", () => {
 
         const evKeyPair      = getSignatureSuite("ECDSA-P521").generateKeyPair();
@@ -139,7 +216,7 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
                 evKeyId,
                 "ECDSA-secp521r1-SHA512",
                 evKeyPair.privateKey,
-                [ "signatures", "stationCountersignatures", "result", "errors", "warnings" ],
+                [ "signatures", "stationCountersignatures", "result" ],
                 "vehicle",
                 "iso15118-20-vehicle"
             )
@@ -150,7 +227,7 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
                 stationKeyId,
                 "ECDSA-secp256r1-SHA256",
                 stationKeyPair.privateKey,
-                [ "stationCountersignatures", "result", "errors", "warnings" ],
+                [ "stationCountersignatures", "result" ],
                 "chargingStation"
             )
         ];
@@ -174,7 +251,7 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
                 evKeyId,
                 "ECDSA-secp521r1-SHA512",
                 evKeyPair.privateKey,
-                [ "signatures", "stationCountersignatures", "result", "errors", "warnings" ],
+                [ "signatures", "stationCountersignatures", "result" ],
                 "vehicle",
                 "iso15118-20-vehicle"
             )
@@ -247,7 +324,7 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
         expect(clonedSeries.values[0]?.value).toBe("(48210.000 ±0.190) kWh, k=2");
 
         const result = verifyEVMeasurementSeries(clonedSeries, cloned);
-        expect(result.status).toBe("valid");
+        expect(result.status).toBe("warning");
         expect(result.meterResolved).toBe(true);
         expect(result.calibrated).toBe(false);
         expect(result.chainValid).toBe(true);
@@ -335,9 +412,27 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
             values:            [ p256Value ]
         }, ctr);
 
-        expect(edResult.status).toBe("valid");
-        expect(p256Result.status).toBe("valid");
+        expect(edResult.status).toBe("warning");
+        expect(p256Result.status).toBe("warning");
 
+    });
+
+    it.each([
+        ["1 kWh", "2 kW", undefined],
+        ["2 W", "3 W", undefined],
+        ["1 Wh", "7200 J", "0.001 kWh"],
+        ["123456789012345678901234567890 Wh", "123456789012345678901234567891 Wh", "0.001 kWh"]
+    ] as const)("checks the energy register from %s to %s", (first, last, expected) => {
+        const result = verifyEVMeasurementSeries({
+            energyMeterId: "meter", name: "EV_ENERGY_CHARGED", measuringPoint: "inlet",
+            direction: "charge", independentOfEVSE: true, obis: "1-0:1.8.0*255",
+            values: [first, last].map(value => ({ timestamp: "2026-12-01T10:00:00Z", value }))
+        }, {});
+        expect(result.delta).toBe(expected);
+        if (expected === undefined) {
+            expect(result.status).toBe("invalid");
+            expect(result.valueResults.flatMap(v => v.findings.map(f => f.code))).toContain("EV_VALUE_DIMENSION_MISMATCH");
+        }
     });
 
     it("enforces ISO 15118-20 V2G sign convention, auxiliary series, non-monotonic counter rejection, and independentOfEVSE warning", () => {
@@ -512,7 +607,7 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
         };
 
         const ctrlResult = verifyClockComparisonSeries(controllerSeries, doc);
-        expect(ctrlResult.status).toBe("valid");
+        expect(ctrlResult.status).toBe("warning");
         expect(ctrlResult.chainValid).toBe(true);
         expect(ctrlResult.initialOffset).toBe("120 ms");
         expect(ctrlResult.finalOffset).toBe("124 ms");
@@ -520,6 +615,18 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
         expect(ctrlResult.clockStepsDetected).toHaveLength(0);
         expect(ctrlResult.valueResults[0]?.computedOffset).toBe("120 ms");
         expect(ctrlResult.valueResults[0]?.computedRoundTripDelay).toBe("50 ms");
+
+        const clockSession = { "@id": "session", electricVehicleId: "urn:ev:clk" };
+        const boundSample = { ...c1, signatureContext: createEVSignatureContext("clockComparison", clockSession, controllerSeries) };
+        const boundClock = { ...controllerSeries, values: [boundSample] };
+        boundSample.signatures = [signObjectJCS(boundSample, evKeyId, "ECDSA-secp521r1-SHA512",
+            evKeyPair.privateKey, ["signatures"], "vehicle")];
+        const clockResult = verifyClockComparisonSeries(boundClock, doc, { session: clockSession, publicKeys: [{
+            id: evKeyId, subject: clockSession.electricVehicleId, certificateRole: "iso15118-20-vehicle",
+            algorithm: "ECDSA-secp521r1", keyUsage: ["signClockComparisons"], encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(evKeyPair.publicKey))
+        }] });
+        expect(clockResult.status).toBe("valid");
 
         // Midpoint interpolation: halfway between 21:44:58.420Z (120ms) and 22:28:12.100Z (124ms) => ~122ms
         const midInterp = interpolateClockOffset(controllerSeries, "2026-12-01T22:06:35.260Z");
@@ -628,6 +735,77 @@ describe("CTR-EV Milestone 1: EV measurements, clock-offset time series, and JCS
         // Base session without EV data returns undefined (strict backwards compatibility)
         expect(verifySessionEVData({ "@id": "urn:session:plain" }, doc)).toBeUndefined();
 
+    });
+
+    it("rejects ambiguous lowercase SI prefixes (mwh, mj) while preserving exact mWh/MWh and mJ/MJ factors", () => {
+        expect(stationEnergyJoules("1", "mWh", 0)?.toFixed()).toBe("3.6");
+        expect(stationEnergyJoules("1", "MWh", 0)?.toFixed()).toBe("3600000000");
+        expect(stationEnergyJoules("1", "mwh", 0)).toBeNull();
+        expect(stationEnergyJoules("1", "MwH", 0)).toBeNull();
+
+        expect(stationEnergyJoules("1000", "mJ", 0)?.toFixed()).toBe("1");
+        expect(stationEnergyJoules("1", "MJ", 0)?.toFixed()).toBe("1000000");
+        expect(stationEnergyJoules("1", "mj", 0)).toBeNull();
+        expect(stationEnergyJoules("1", "Mj", 0)).toBeNull();
+    });
+
+    it("rejects unknown keyId against pinned keys and forbids non-whitelisted excludedProperties even when absent", () => {
+        const keyPair = getSignatureSuite("ECDSA-P256").generateKeyPair();
+        const session: IChargingSession = {
+            "@id":             "urn:session:strict-policy",
+            electricVehicleId: "urn:ev:strict-policy"
+        };
+        const series: IEVMeasurement = {
+            energyMeterId:     "urn:ev-meter:strict-policy",
+            electricVehicleId: "urn:ev:strict-policy",
+            measuringPoint:    "inlet",
+            direction:         "charge",
+            independentOfEVSE: true,
+            name:              "EV_ENERGY_CHARGED",
+            obis:              "1-0:1.8.0*255",
+            valueType:         "counter",
+            values:            []
+        };
+        const context = createEVSignatureContext("measurement", session, series);
+        const pinnedKey = buildKeyEntry("ev-key-1", "urn:ev:strict-policy", "ECDSA-secp256r1", keyPair.publicKey, "iso15118-20-vehicle", ["signEVMeasurements"]) as unknown as IDocumentPublicKey;
+
+        // 1) Unknown keyId must not fall back to verifying against another pinned key
+        const unknownKeyIdReceipt: IEVMeasurementValue = {
+            timestamp:        "2026-12-01T21:45:00Z",
+            value:            "10.0 kWh",
+            signatureContext: context
+        };
+        unknownKeyIdReceipt.signatures = [
+            signObjectJCS(unknownKeyIdReceipt as unknown as JSONObject, "wrong-key-id", "ECDSA-secp256r1-SHA256", keyPair.privateKey, ["signatures"], "vehicle")
+        ];
+        const unknownRes = verifyEVSignatures(
+            unknownKeyIdReceipt as unknown as JSONObject,
+            {},
+            "signatures",
+            [pinnedKey],
+            { receipt: "measurement", issuer: "electricVehicle", context, meterId: series.energyMeterId }
+        );
+        expect(unknownRes.status).toBe("noneValid");
+        expect(unknownRes.assessments[0]?.authorization).toBe("rejected");
+
+        // 2) Non-whitelisted excludedProperties (e.g. absent "errorCode" or "warnings") must be rejected
+        const forbiddenExclReceipt: IEVMeasurementValue = {
+            timestamp:        "2026-12-01T21:45:00Z",
+            value:            "10.0 kWh",
+            signatureContext: context
+        };
+        forbiddenExclReceipt.signatures = [
+            signObjectJCS(forbiddenExclReceipt as unknown as JSONObject, "ev-key-1", "ECDSA-secp256r1-SHA256", keyPair.privateKey, ["signatures", "warnings"], "vehicle")
+        ];
+        const exclRes = verifyEVSignatures(
+            forbiddenExclReceipt as unknown as JSONObject,
+            {},
+            "signatures",
+            [pinnedKey],
+            { receipt: "measurement", issuer: "electricVehicle", context, meterId: series.energyMeterId }
+        );
+        expect(exclRes.assessments[0]?.authorization).toBe("rejected");
+        expect(exclRes.assessments[0]?.findings.some(f => f.code === "EV_SIGNATURE_INCOMPLETE_COVERAGE")).toBe(true);
     });
 
 });

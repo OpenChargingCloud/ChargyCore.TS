@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { Decimal }                          from 'decimal.js';
+import { importedEnergyPhenomenon, stationDeltaJoules, stationEnergyJoules } from './EnergyQuantities';
+import type { Decimal }                          from 'decimal.js';
 import { Buffer }                           from 'buffer';
 import { fileTypeFromBuffer }               from 'file-type';
 import { Alfen, AlfenCrypt01 }              from './Alfen'
@@ -136,6 +137,7 @@ export class Chargy {
     public  readonly validationRules:  chargyInterfaces.IValidationRules;
     public  readonly resolveURLs:      boolean;
     public  readonly urlResolver:      simpleURL.URLResolver | undefined;
+    private readonly evPublicKeys:     readonly documentSignatures.IDocumentPublicKey[] | undefined;
 
     private index = new RecordIndex();
 
@@ -156,13 +158,15 @@ export class Chargy {
                 UILanguages:      chargyLib.LanguageStrings,
                 validationRules:  chargyInterfaces.IValidationRules = defaultValidationRules as chargyInterfaces.IValidationRules,
                 resolveURLs:      boolean = false,
-                urlResolver?:     simpleURL.URLResolver) {
+                urlResolver?:     simpleURL.URLResolver,
+                evPublicKeys?:    readonly documentSignatures.IDocumentPublicKey[]) {
 
         this.i18n             = i18n;
         this.uiLanguages      = this.NormalizeUILanguages(UILanguages);
         this.validationRules  = validationRules;
         this.resolveURLs      = resolveURLs;
         this.urlResolver      = urlResolver;
+        this.evPublicKeys     = evPublicKeys;
 
     }
 
@@ -1939,7 +1943,8 @@ export class Chargy {
                         throw new Error("Parsed JSON content is not a JSON object!");
 
 
-                    const JSONContext = JSONContent["@context"];//?.trim().toString() ?? "";
+                    const JSONContext = JSONContent["@context"];
+                    const ctrContext  = "https://open.charging.cloud/contexts/CTR+json";
 
                     if (chargeTransparencyLiveLink.IsAChargeTransparencyLiveLink(JSONContent))
                     {
@@ -1957,10 +1962,13 @@ export class Chargy {
                     else if (JSONContent["format"] === "ptb")
                         processedFile.result = await new PTB(this).TryToParsePTBContainer(JSONContent);
 
+                    else if (Array.isArray(JSONContext) && JSONContext.includes(ctrContext))
+                        processedFile.result = JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord;
+
                     else if (chargyLib.isMandatoryString(JSONContext))
                     {
 
-                        if (JSONContext.startsWith("https://open.charging.cloud/contexts/CTR+json"))
+                        if (JSONContext.startsWith(ctrContext))
                             processedFile.result = JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord;
 
                         else if (JSONContext.startsWith("https://open.charging.cloud/contexts/publicKey+json"))
@@ -2793,9 +2801,25 @@ export class Chargy {
                     chargingSession.ctr                = record;
                     chargingSession.verificationResult = await this.processChargingSession(chargingSession, getMeter);
 
-                    const evResult = verifySessionEVData(chargingSession, record);
+                    const evResult = verifySessionEVData(chargingSession, record, { publicKeys: this.evPublicKeys });
                     if (evResult !== undefined)
                         chargingSession.evVerificationResult = evResult;
+                    else
+                        delete chargingSession.evVerificationResult;
+
+                    // Signatures above see the original EV fields. Drop stored results
+                    // for which this verifier publishes no fresh inline result.
+                    for (const series of chargingSession.evMeasurements ?? []) {
+                        delete series.verificationResult;
+                        for (const value of series.values)
+                            delete value.result;
+                    }
+                    for (const series of chargingSession.clockComparisons ?? []) {
+                        for (const sample of series.values)
+                            delete sample.result;
+                    }
+                    for (const confirmation of chargingSession.evConfirmations ?? [])
+                        delete confirmation.verificationResult;
                 }
             }
 
@@ -2827,58 +2851,11 @@ export class Chargy {
         for (const measurement of chargingSession.measurements ?? [])
         {
 
-            if (measurement.values.length < 2)
+            if (measurement.name !== "ENERGY_TOTAL" && importedEnergyPhenomenon(measurement) === undefined)
                 continue;
 
-            const firstValue = measurement.values.at(0);
-            const lastValue  = measurement.values.at(-1);
-
-            if (firstValue === undefined ||
-                lastValue  === undefined)
-            {
-                continue;
-            }
-
-            let energyKWh: Decimal | undefined;
-
-            if (measurement.name === "ENERGY_TOTAL")
-            {
-                // Prefer the explicit `alreadyScaled` flag; keep legacy @context fallback for externally built CTRs.
-                const normalized = measurement.alreadyScaled === true ||
-                                   chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json" ||
-                                   chargingSession["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/PCDF+json";
-                const delta = lastValue.value.minus(firstValue.value);
-                energyKWh = this.energyInKWh(delta, measurement.unit, normalized ? 0 : measurement.scale, measurement.unitEncoded);
-            }
-            else if (Array.isArray(measurement.phenomena))
-            {
-                const energyPhenomenon = measurement.phenomena
-                    .map(item => chargyLib.asJSONObject(item))
-                    .find(item => item !== undefined && (item["value"] === "value" || item["name"] === "Real Energy Imported"));
-
-                if (energyPhenomenon !== undefined)
-                {
-                    const phenUnit        = chargyLib.asString(energyPhenomenon["unit"]);
-                    const phenUnitEncoded = chargyLib.asNumber(energyPhenomenon["unitEncoded"]);
-                    const defaultScale    = chargyLib.asNumber(energyPhenomenon["scale"]) ?? 0;
-
-                    const firstRecord = firstValue as unknown as Record<string, unknown>;
-                    const lastRecord  = lastValue  as unknown as Record<string, unknown>;
-                    const firstScale  = typeof firstRecord["RCR_SF"] === "number" && Number.isSafeInteger(firstRecord["RCR_SF"])
-                                            ? firstRecord["RCR_SF"]
-                                            : defaultScale;
-                    const lastScale   = typeof lastRecord["RCR_SF"] === "number" && Number.isSafeInteger(lastRecord["RCR_SF"])
-                                            ? lastRecord["RCR_SF"]
-                                            : defaultScale;
-
-                    const firstKWh = this.energyInKWh(firstValue.value, phenUnit, firstScale, phenUnitEncoded);
-                    const lastKWh  = this.energyInKWh(lastValue.value,  phenUnit, lastScale,  phenUnitEncoded);
-                    if (firstKWh !== undefined && lastKWh !== undefined)
-                        energyKWh = lastKWh.minus(firstKWh);
-                }
-            }
-
-            if (energyKWh !== undefined && (energyKWh.lt(0) || this.isInplausibleChargingSessionTotalEnergy(energyKWh)))
+            const delta = stationDeltaJoules(chargingSession, measurement);
+            if (delta !== null && (delta.lt(0) || this.isInplausibleChargingSessionTotalEnergy(delta)))
                 return true;
 
         }
@@ -2887,7 +2864,7 @@ export class Chargy {
 
     }
 
-    private isInplausibleChargingSessionTotalEnergy(totalEnergyKWh: Decimal): boolean
+    private isInplausibleChargingSessionTotalEnergy(totalEnergyJoules: Decimal): boolean
     {
 
         const totalEnergyRule = this.validationRules.chargingSession?.totalEnergy?.rule;
@@ -2896,58 +2873,34 @@ export class Chargy {
             return false;
 
         const [ operator, thresholdValue, thresholdUnit ] = totalEnergyRule;
-        let thresholdKWh: Decimal | undefined;
-        try {
-            thresholdKWh = this.energyInKWh(new Decimal(thresholdValue), thresholdUnit);
-        }
-        catch {
-            return false;
-        }
-
-        if (thresholdKWh === undefined)
+        const thresholdJoules = stationEnergyJoules(thresholdValue, thresholdUnit, 0);
+        if (thresholdJoules === null)
             return false;
 
         switch (operator)
         {
 
             case ">":
-                return totalEnergyKWh.gt(thresholdKWh);
+                return totalEnergyJoules.gt(thresholdJoules);
 
             case ">=":
-                return totalEnergyKWh.gte(thresholdKWh);
+                return totalEnergyJoules.gte(thresholdJoules);
 
             case "<":
-                return totalEnergyKWh.lt(thresholdKWh);
+                return totalEnergyJoules.lt(thresholdJoules);
 
             case "<=":
-                return totalEnergyKWh.lte(thresholdKWh);
+                return totalEnergyJoules.lte(thresholdJoules);
 
             case "=":
             case "==":
-                return totalEnergyKWh.eq(thresholdKWh);
+                return totalEnergyJoules.eq(thresholdJoules);
 
             default:
                 return false;
 
         }
 
-    }
-
-    private energyInKWh(value: Decimal, unit: string | undefined, scale = 0, unitEncoded?: number): Decimal | undefined {
-        if (!Number.isSafeInteger(scale) || !value.isFinite())
-            return undefined;
-
-        const symbol = unit?.trim();
-        let exponent: number;
-        switch (symbol?.toLowerCase()) {
-            case "wh":  exponent = -3; break;
-            case "kwh": exponent =  0; break;
-            case "mwh": exponent = symbol === "mWh" ? -6 : 3; break;
-            default:
-                if (unitEncoded !== 30) return undefined;
-                exponent = -3;
-        }
-        return value.times(Decimal.pow(10, exponent + scale));
     }
 
     private getChargingSessionTotalEnergyWarningLevel(): chargyInterfaces.WarningLevel

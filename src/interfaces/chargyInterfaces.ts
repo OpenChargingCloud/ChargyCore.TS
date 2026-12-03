@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { IEVSignatureContext } from '../EVSignaturePolicy';
 import type { Decimal }               from 'decimal.js';
 import * as chargyLib             from './chargyLib'
 import type { IPublicKey }        from './IPublicKeyInfo';
@@ -1168,6 +1169,7 @@ export interface ITimeServer {
 
 export interface ILegallyRelevantLogMessage
 {
+    signatureContext?:            IEVSignatureContext | undefined;
     "@context"?:                  LinkedDataContext | Array<LinkedDataContext> | undefined;
     chargingSession?:             IChargingSession                             | undefined;
     timestamp:                    Timestamp;

@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { parseMetrologicalMeasurement } from '../src/EVMetrologicalCBOR';
 import { describe, expect, it } from 'vitest';
 import {
     CoseAlgorithms,
@@ -35,6 +36,15 @@ import {
 
 
 describe("CTR-EV Metrological CBOR (Tag 44252) and COSE_Sign1 + RFC 9338 Countersignature", () => {
+
+    it("preserves uncertainty and coverage factor while converting the nominal energy", () => {
+        const parsed = parseMetrologicalMeasurement("(68.420 ±0.310) kWh, k=2");
+        expect(parsed?.energyJoules?.toString()).toBe("246312000");
+        expect(parsed?.metrologicalValue.uncertainty).toMatchObject({
+            magnitude: { mantissa: 310n, exponent: -3 },
+            coverageFactor: { value: 2n }
+        });
+    });
 
     it("round-trips CTR-EV objects losslessly between Metrological Text JSON and CBOR Tag 44252", () => {
 

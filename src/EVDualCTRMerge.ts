@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import Decimal from 'decimal.js';
+import { stationReadingJoules } from './EnergyQuantities';
 import type {
     IChargeTransparencyRecord,
     IChargingSession
@@ -28,7 +28,7 @@ import type {
 } from './interfaces/IChargeTransparencyRecordEV';
 import { CloneCTR } from './interfaces/IChargeTransparencyRecord';
 import { verifySessionEVData } from './EVMeasurementVerification';
-import { parseMetrologicalEnergyToKWh } from './EVMetrologicalCBOR';
+import { parseMetrologicalEnergyToJoules } from './EVMetrologicalCBOR';
 
 
 function findMatchingSession(
@@ -60,25 +60,6 @@ function findMatchingSession(
         return Math.abs(sBegin - vBegin) <= 300_000;
     });
 
-}
-
-function readingEqualsMeasurement(
-    refReading: string,
-    val:        Decimal | string | number,
-    unit:       string | undefined
-): boolean {
-    const refKWh = parseMetrologicalEnergyToKWh(refReading);
-    if (refKWh === null)
-        return false;
-    try {
-        const dVal = val instanceof Decimal ? val : new Decimal(val);
-        if (!dVal.isFinite())
-            return false;
-        const valKWh = unit === "Wh" ? dVal.div(1000) : unit === "MWh" ? dVal.mul(1000) : dVal;
-        return refKWh.eq(valKWh);
-    } catch {
-        return false;
-    }
 }
 
 /**
@@ -178,6 +159,7 @@ export function reconcileDualCTRs(
 
             // Cross-check stationReadingRef against stationCTR measurements
             const ref = evConfirm.stationReadingRef;
+            const expectedJoules = parseMetrologicalEnergyToJoules(ref.reading);
             for (const m of matchedStationSession.measurements ?? []) {
                 if (m.energyMeterId !== ref.energyMeterId)
                     continue;
@@ -185,7 +167,9 @@ export function reconcileDualCTRs(
                     const samePagination = ref.paginationId !== undefined &&
                                            val.paginationId !== undefined &&
                                            String(val.paginationId) === String(ref.paginationId);
-                    if (samePagination && !readingEqualsMeasurement(ref.reading, val.value, m.unit)) {
+                    if (!samePagination) continue;
+                    const actualJoules = stationReadingJoules(matchedStationSession, m, val);
+                    if (expectedJoules === null || actualJoules === null || !expectedJoules.eq(actualJoules)) {
                         overallStatus = "invalid";
                         const label = `${ref.energyMeterId}#${String(ref.paginationId)}`;
                         conflictingStationReadings.push(label);

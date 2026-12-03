@@ -17,8 +17,18 @@ import ocmfText from "../fixtures/OCMF/OCMF-Testdata-01.ocmf?raw";
 import ocmfPublicKey from "../fixtures/OCMF/OCMF-Testdata-01_publicKey.txt?raw";
 import qrPngUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.png?url";
 import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url";
+import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json?raw";
 
 describe("browser package entry", () => {
+
+  test("imports a signed CTR-EV reading in Chromium", async () => {
+    const record = await new Chargy(i18n, ["en"]).DetectAndConvertContentFormat([{
+      name: "ev.json", data: new TextEncoder().encode(signedEVRecord)
+    }]);
+    const result = record.chargingSessions?.[0]?.evVerificationResult;
+    expect(result?.status).toBe("warning");
+    expect(result.evMeasurementResults[0].valueResults[0].signatureVerification.status).toBe("allValid");
+  });
 
   test("imports the browser build in Chromium", () => {
     expect(typeof window).toBe("object");

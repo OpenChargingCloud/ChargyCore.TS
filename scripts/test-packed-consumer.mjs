@@ -50,6 +50,7 @@ try {
     for (const file of [
         "tests/browser/browser-entry.test.js",
         "tests/browser/consumer.mts",
+        "tests/fixtures/CTR-EV/signed-reading.json",
         "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml",
         "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.png",
         "tests/fixtures/OCMF/OCMF-Testdata-01.ocmf",

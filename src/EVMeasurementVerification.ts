@@ -15,6 +15,9 @@
  * limitations under the License.
  */
 
+import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings, type EVSessionIdentity } from './EVSignaturePolicy';
+import { sameUnitQuantity, Units, type UnitRef } from '@vanaheimr/metrological-cbor';
+import { joulesToKWh, subtractQuantities } from './EnergyQuantities';
 import type Decimal from 'decimal.js';
 import type * as chargyLib from './interfaces/chargyLib';
 import type {
@@ -34,7 +37,6 @@ import type {
 } from './interfaces/IChargeTransparencyRecordEV';
 import {
     computeCanonicalObjectHash,
-    verifyEmbeddedSignaturesWithProperty,
     type IDocumentPublicKey
 } from './DocumentSignatures';
 import {
@@ -56,6 +58,7 @@ import type { IEVSessionDetailSummary } from './MeasurementDetails';
 
 
 export interface IEVMeasurementVerificationOptions {
+    session?: EVSessionIdentity | undefined;
     /** Caller-supplied public keys (overrides document key discovery when provided). */
     publicKeys?:            readonly IDocumentPublicKey[] | undefined;
     /** Optional clock verification options when verifying a full session. */
@@ -83,49 +86,22 @@ function worstStatus(current: EVVerificationStatus, next: EVVerificationStatus):
 
 }
 
+function vehiclesIn(ctr: chargyLib.JSONObject): IElectricVehicle[] {
+    const vehicles: unknown = ctr["electricVehicles"];
+    const entries: unknown[] = Array.isArray(vehicles) ? Array.from<unknown>(vehicles) : [];
+    if (ctr["electricVehicle"] !== undefined) entries.push(ctr["electricVehicle"]);
+    return entries.filter((v): v is IElectricVehicle => typeof v === "object" && v !== null && "@id" in v);
+}
+
 function findVehicle(ctr: chargyLib.JSONObject, electricVehicleId: string | undefined): IElectricVehicle | undefined {
-
-    if (electricVehicleId === undefined)
-        return undefined;
-
-    const vehicles = ctr["electricVehicles"];
-    if (Array.isArray(vehicles)) {
-        for (const candidate of vehicles) {
-            if (typeof candidate === "object" && candidate !== null && (candidate as Record<string, unknown>)["@id"] === electricVehicleId)
-                return candidate as IElectricVehicle;
-        }
-    }
-
-    const single = ctr["electricVehicle"];
-    if (typeof single === "object" && single !== null && (single as Record<string, unknown>)["@id"] === electricVehicleId)
-        return single as IElectricVehicle;
-
-    return undefined;
-
+    const matches = vehiclesIn(ctr).filter(v => v["@id"] === electricVehicleId);
+    return matches.length === 1 ? matches[0] : undefined;
 }
 
 function findEVMeter(ctr: chargyLib.JSONObject, energyMeterId: string, electricVehicleId?: string): IEVEnergyMeter | undefined {
-
-    const vehicle = findVehicle(ctr, electricVehicleId);
-    if (vehicle?.energyMeters !== undefined) {
-        const match = vehicle.energyMeters.find(meter => meter["@id"] === energyMeterId);
-        if (match !== undefined)
-            return match;
-    }
-
-    const vehicles = ctr["electricVehicles"];
-    if (Array.isArray(vehicles)) {
-        for (const candidate of vehicles) {
-            const ev = candidate as IElectricVehicle;
-            const match = ev.energyMeters?.find(meter => meter["@id"] === energyMeterId);
-            if (match !== undefined)
-                return match;
-        }
-    }
-
-    const single = ctr["electricVehicle"] as IElectricVehicle | undefined;
-    return single?.energyMeters?.find(meter => meter["@id"] === energyMeterId);
-
+    const vehicles = electricVehicleId === undefined ? vehiclesIn(ctr) : [findVehicle(ctr, electricVehicleId)];
+    const meters = vehicles.flatMap(v => v?.energyMeters ?? []).filter(m => m["@id"] === energyMeterId);
+    return meters.length === 1 ? meters[0] : undefined;
 }
 
 function isCumulativeCounterSeries(series: IEVMeasurement): boolean {
@@ -159,7 +135,7 @@ export function verifyEVMeasurementSeries(
     const seriesFindings = new Array<IEVFinding>();
     const valueResults   = new Array<IEVMeasurementValueVerificationResult>();
 
-    const resolvedMeter = findEVMeter(enclosingDocument, series.energyMeterId, series.electricVehicleId);
+    const resolvedMeter = findEVMeter(enclosingDocument, series.energyMeterId, series.electricVehicleId ?? options.session?.electricVehicleId);
     const meterResolved = resolvedMeter !== undefined;
 
     if (!meterResolved) {
@@ -187,8 +163,21 @@ export function verifyEVMeasurementSeries(
     let previousTimestampMs: number | null = null;
     let firstComparable: Decimal | null    = null;
     let lastComparable: Decimal | null     = null;
+    const energyRegister = /^EV_ENERGY_(CHARGED|DISCHARGED|AUXILIARY)$/.test(series.name) ||
+                           /(?:^|:)[12]\.8\.0(?:\*|$)/.test(series.obis) ||
+                           (cumulative && ["charge", "discharge", "auxiliary"].includes(series.direction));
+    const reactiveRegister = cumulative && (series.direction === "reactiveCapacitive" || series.direction === "reactiveInductive");
+    let seriesUnit: UnitRef | undefined;
     let seriesIsEnergy: boolean | null     = null;
     let seriesUnitSymbol: string | null    = null;
+
+    const policy = {
+        receipt: "measurement", issuer: "electricVehicle",
+        meterId: series.energyMeterId,
+        meterKeyIds: resolvedMeter?.publicKeyIds,
+        referencesValid: meterResolved && (series.electricVehicleId === undefined || options.session?.electricVehicleId === undefined || series.electricVehicleId === options.session.electricVehicleId),
+        context: options.session ? createEVSignatureContext("measurement", options.session, series) : undefined
+    } as const;
 
     for (let index = 0; index < series.values.length; index++) {
 
@@ -234,9 +223,24 @@ export function verifyEVMeasurementSeries(
                 severity: "error",
                 details:  `EV measurement value ${index} ('${entry.value}') is not valid Metrological Text.`
             });
+        } else if ((energyRegister && parsed.energyJoules === null) ||
+                   (reactiveRegister && parsed.unitId !== Units.VoltAmpereReactiveHour) ||
+                   (series.name === "EV_POWER_ACTIVE" && parsed.unitId !== Units.Watt) ||
+                   (seriesUnit !== undefined && !(seriesIsEnergy === true && parsed.energyJoules !== null) &&
+                    !sameUnitQuantity(seriesUnit, parsed.metrologicalValue.unit))) {
+            hasError = true;
+            if (cumulative) {
+                entryMonotonicValid = false;
+                monotonicValid = false;
+            }
+            findings.push({
+                code: "EV_VALUE_DIMENSION_MISMATCH", severity: "error",
+                details: `Reading '${entry.value}' has an incompatible unit for series '${series.name}'.`
+            });
         } else {
-            const comparable = parsed.energyKWh ?? parsed.magnitudeBase;
-            seriesIsEnergy ??= parsed.energyKWh !== null;
+            const comparable = parsed.energyJoules ?? parsed.magnitudeBase;
+            seriesIsEnergy ??= parsed.energyJoules !== null;
+            seriesUnit ??= parsed.metrologicalValue.unit;
             seriesUnitSymbol ??= parsed.unitSymbol;
 
             if (cumulative) {
@@ -300,11 +304,11 @@ export function verifyEVMeasurementSeries(
         }
 
         // JCS signature verification
-        const signatureVerification = verifyEmbeddedSignaturesWithProperty(
+        const signatureVerification = verifyEVSignatures(
             entryAsJSON,
             enclosingDocument,
             "signatures",
-            options.publicKeys
+            options.publicKeys, policy
         );
 
         if (signatureVerification.status === "noneValid" || signatureVerification.status === "someValid") {
@@ -317,11 +321,11 @@ export function verifyEVMeasurementSeries(
         }
 
         const countersignatureVerification = entry.stationCountersignatures !== undefined && entry.stationCountersignatures.length > 0
-            ? verifyEmbeddedSignaturesWithProperty(
+            ? verifyEVSignatures(
                   entryAsJSON,
                   enclosingDocument,
                   "stationCountersignatures",
-                  options.publicKeys
+                  options.publicKeys, policy, signatureVerification
               )
             : undefined;
 
@@ -334,6 +338,10 @@ export function verifyEVMeasurementSeries(
                 details:  `EV measurement value ${index} station countersignature returned '${countersignatureVerification.status}'.`
             });
         }
+
+        recordEVSignatureFindings(findings, signatureVerification, countersignatureVerification);
+        hasError   ||= findings.some(f => f.severity === "error");
+        hasWarning ||= findings.some(f => f.severity === "warning");
 
         const valueStatus: EVVerificationStatus =
             hasError
@@ -358,10 +366,13 @@ export function verifyEVMeasurementSeries(
     }
 
     let deltaText: string | undefined = undefined;
-    if (cumulative && firstComparable !== null && lastComparable !== null && series.values.length >= 2) {
-        const delta = lastComparable.minus(firstComparable);
-        if (seriesIsEnergy === true)
-            deltaText = formatKWhAsMetrologicalText(delta);
+    let deltaJoules: string | undefined;
+    if (monotonicValid === true && firstComparable !== null && lastComparable !== null && series.values.length >= 2) {
+        const delta = subtractQuantities(lastComparable, firstComparable);
+        if (seriesIsEnergy === true) {
+            deltaJoules = delta.toString();
+            deltaText = formatKWhAsMetrologicalText(joulesToKWh(delta));
+        }
         else if (seriesUnitSymbol !== null)
             deltaText = `${delta.toString()} ${seriesUnitSymbol}`;
         else
@@ -387,6 +398,7 @@ export function verifyEVMeasurementSeries(
         ...(resolvedMeter?.calibrated !== undefined ? { calibrated: resolvedMeter.calibrated } : {}),
         status:            overallStatus,
         sampleCount:       series.values.length,
+        ...(deltaJoules !== undefined ? { deltaJoules } : {}),
         ...(deltaText !== undefined ? { delta: deltaText } : {}),
         ...(chainValid !== undefined ? { chainValid } : {}),
         ...(monotonicValid !== undefined ? { monotonicValid } : {}),
@@ -437,7 +449,8 @@ export function verifySessionEVData(
 
     const clockOptions: IClockComparisonVerificationOptions = {
         ...(options.publicKeys !== undefined ? { publicKeys: options.publicKeys } : {}),
-        ...(options.clockOptions ?? {})
+        ...(options.clockOptions ?? {}),
+        session
     };
 
     const clockComparisonResults = (session.clockComparisons ?? []).map(series => {
@@ -453,7 +466,7 @@ export function verifySessionEVData(
         : undefined;
 
     const evMeasurementResults = (session.evMeasurements ?? []).map(series => {
-        const result = verifyEVMeasurementSeries(series, docAsJSON, options);
+        const result = verifyEVMeasurementSeries(series, docAsJSON, { ...options, session });
         series.evVerificationResult = result;
         return result;
     });

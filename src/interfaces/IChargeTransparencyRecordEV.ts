@@ -18,7 +18,7 @@
 import type * as chargyInterfaces          from './chargyInterfaces';
 import type * as chargyLib                 from './chargyLib';
 import type * as publicKeyInfo             from './IPublicKeyInfo';
-import type { IDocumentSignaturesResult }  from '../DocumentSignatures';
+import type { IEVSignaturesResult, IEVSignatureContext } from '../EVSignaturePolicy';
 
 
 export const CTREVExtensionContext: string = "https://open.charging.cloud/contexts/CTR-EV/v1+json";
@@ -145,6 +145,7 @@ export interface IEVMeasurementContextTelemetry {
 }
 
 export interface IEVMeasurementValue {
+    signatureContext?: IEVSignatureContext | undefined;
     timestamp:                   chargyInterfaces.Timestamp;
     /** Self-contained Metrological Text reading (CBOR Tag 44252), e.g. `"(48244.812 ±0.193) kWh, k=2"` or `"48210.000 kWh"`. */
     value:                       chargyInterfaces.MetrologicalText;
@@ -203,6 +204,7 @@ export interface IClockComparisonTimestamps {
 }
 
 export interface IClockComparisonValue {
+    signatureContext?: IEVSignatureContext | undefined;
     timestamp:                 chargyInterfaces.Timestamp;
     /** Signed Metrological Text clock offset (t_peer - t_ev), e.g. `"120 ms"` or `"(120 ±25) ms"`. */
     offset:                    chargyInterfaces.Second;
@@ -247,6 +249,7 @@ export interface IClockComparisonSeries {
 }
 
 export interface IEVConfirmation {
+    signatureContext?: IEVSignatureContext | undefined;
     "@id":                       string;
     "@context"?:                 chargyInterfaces.LinkedDataContext | Array<chargyInterfaces.LinkedDataContext> | undefined;
     sequenceNumber?:             number                                       | undefined;
@@ -290,6 +293,7 @@ export interface IEVConfirmation {
 }
 
 export interface IScheduledReadingRequest {
+    signatureContext?: IEVSignatureContext | undefined;
     "@id":                       string;
     "@context"?:                 chargyInterfaces.LinkedDataContext | Array<chargyInterfaces.LinkedDataContext> | undefined;
     issuedAt:                    chargyInterfaces.Timestamp;
@@ -390,8 +394,8 @@ export interface IClockComparisonValueVerificationResult {
     computedRoundTripDelay?:       chargyInterfaces.Second   | undefined;
     withinTolerance?:              boolean                   | undefined;
     chainValid?:                   boolean                   | undefined;
-    signatureVerification:         IDocumentSignaturesResult;
-    countersignatureVerification?: IDocumentSignaturesResult | undefined;
+    signatureVerification:         IEVSignaturesResult;
+    countersignatureVerification?: IEVSignaturesResult | undefined;
     findings:                      Array<IEVFinding>;
 }
 
@@ -418,8 +422,8 @@ export interface IEVMeasurementValueVerificationResult {
     reading?:                      chargyInterfaces.MetrologicalText | undefined;
     chainValid?:                   boolean                           | undefined;
     monotonicValid?:               boolean                           | undefined;
-    signatureVerification:         IDocumentSignaturesResult;
-    countersignatureVerification?: IDocumentSignaturesResult         | undefined;
+    signatureVerification:         IEVSignaturesResult;
+    countersignatureVerification?: IEVSignaturesResult         | undefined;
     findings:                      Array<IEVFinding>;
 }
 
@@ -434,6 +438,8 @@ export interface IEVMeasurementSeriesVerificationResult {
     status:                     EVVerificationStatus;
     sampleCount:                number;
     delta?:                     chargyInterfaces.MetrologicalText | undefined;
+    /** Exact energy delta in joules, before display rounding. */
+    deltaJoules?:                string | undefined;
     chainValid?:                boolean                           | undefined;
     monotonicValid?:            boolean                           | undefined;
     valueResults:               Array<IEVMeasurementValueVerificationResult>;
@@ -452,8 +458,8 @@ export interface IEVConfirmationVerificationResult {
     stationReadingMatched?:         boolean                   | undefined;
     evReadingMatched?:              boolean                   | undefined;
     chainValid?:                    boolean                   | undefined;
-    signatureVerification:          IDocumentSignaturesResult;
-    countersignatureVerification?:  IDocumentSignaturesResult | undefined;
+    signatureVerification:          IEVSignaturesResult;
+    countersignatureVerification?:  IEVSignaturesResult | undefined;
     findings:                       Array<IEVFinding>;
 }
 
@@ -470,7 +476,7 @@ export interface IScheduledReadingVerificationResult {
     stationObservedDeviation?:      chargyInterfaces.Second   | undefined;
     evObservedDeviation?:           chargyInterfaces.Second   | undefined;
     missedLogEventFound:            boolean;
-    signatureVerification:          IDocumentSignaturesResult;
+    signatureVerification:          IEVSignaturesResult;
     findings:                       Array<IEVFinding>;
 }
 
@@ -483,7 +489,7 @@ export interface ICPStateEventRecord {
     currentState?:                  string                    | undefined;
     milestone?:                     ControlPilotMilestone     | undefined;
     clockId?:                       string                    | undefined;
-    signatureVerification:          IDocumentSignaturesResult;
+    signatureVerification:          IEVSignaturesResult;
 }
 
 export interface ICPMilestoneComparison {

@@ -103,6 +103,10 @@ export interface IDocumentSignaturesResult {
 /** A public key as a document lists it. */
 export interface IDocumentPublicKey {
     id?:               string;
+    subject?:          string;
+    source?:           string;
+    /** Optional caller-side restriction for EV measurement signing keys. */
+    energyMeterIds?:   readonly string[];
     certificateRole?:  string;
     algorithm:         string;
     encodings:         Array<string>;
@@ -294,6 +298,15 @@ function computeKeyId(publicKey:        IDocumentPublicKey,
 //#endregion
 
 
+/** Key material identity for comparisons across CTR key encodings. */
+export function documentKeyFingerprint(key: IDocumentPublicKey): string | null {
+    return computeKeyId(key, ["raw", "SHA-256", "hex"]);
+}
+
+export function documentKeyIdGeneration(document: chargyLib.JSONObject): string[] {
+    return asStringArray(document["keyIdGeneration"]) ?? defaultKeyIdGeneration;
+}
+
 //#region Algorithms
 
 // The signature algorithms of a document, mapped onto the suites available
@@ -350,12 +363,12 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
 
     const publicKeys  = new Array<IDocumentPublicKey>();
 
-    const collectFrom = (candidates: unknown): void => {
+    const collectFrom = (candidates: unknown, path: string): void => {
 
         if (!Array.isArray(candidates))
             return;
 
-        for (const candidate of candidates)
+        for (const [index, candidate] of candidates.entries())
         {
 
             const entry      = chargyLib.asJSONObject(candidate);
@@ -377,7 +390,10 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
                 continue;
             }
 
+            const subject = chargyLib.asString(entry["subject"]);
             publicKeys.push({
+                source: path + "[" + String(index) + "]",
+                ...(subject !== undefined ? { subject } : {}),
                 ...(id              !== undefined && id              !== "" ? { id }              : {}),
                 ...(certificateRole !== undefined && certificateRole !== "" ? { certificateRole } : {}),
                 algorithm,
@@ -390,27 +406,29 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
 
     };
 
-    const collectFromEntities = (entities: unknown): void => {
+    const collectFromEntities = (entities: unknown, path: string): void => {
 
         if (!Array.isArray(entities))
             return;
 
-        for (const entity of entities)
+        for (const [index, entity] of entities.entries())
         {
             const entityObj = chargyLib.asJSONObject(entity);
             if (entityObj === undefined)
                 continue;
 
-            collectFrom(entityObj["publicKeys"]);
+            const entityPath = path + "[" + String(index) + "]";
+            collectFrom(entityObj["publicKeys"], entityPath + ".publicKeys");
 
             const evses = entityObj["EVSEs"];
             if (Array.isArray(evses))
             {
-                for (const evseEntry of evses)
+                for (const [evseIndex, evseEntry] of evses.entries())
                 {
                     const evseObj = chargyLib.asJSONObject(evseEntry);
-                    collectFrom(evseObj?.["publicKeys"]);
-                    collectFrom(chargyLib.asJSONObject(evseObj?.["energyMeter"])?.["publicKeys"]);
+                    const evsePath = entityPath + ".EVSEs[" + String(evseIndex) + "]";
+                    collectFrom(evseObj?.["publicKeys"], evsePath + ".publicKeys");
+                    collectFrom(chargyLib.asJSONObject(evseObj?.["energyMeter"])?.["publicKeys"], evsePath + ".energyMeter.publicKeys");
                 }
             }
         }
@@ -420,15 +438,15 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
     const chargingStation = chargyLib.asJSONObject(Document["chargingStation"]);
     const evse            = chargyLib.asJSONObject(chargingStation?.["EVSE"]);
 
-    collectFrom(Document["publicKeys"]);
-    collectFrom(chargyLib.asJSONObject(Document["chargingStationOperator"])?.["publicKeys"]);
-    collectFrom(chargingStation?.["publicKeys"]);
-    collectFrom(chargyLib.asJSONObject(evse?.["energyMeter"])?.["publicKeys"]);
-    collectFrom(chargyLib.asJSONObject(Document["gridOperator"])?.["publicKeys"]);
-    collectFrom(chargyLib.asJSONObject(Document["electricVehicle"])?.["publicKeys"]);
-    collectFromEntities(Document["electricVehicles"]);
-    collectFromEntities(Document["chargingStations"]);
-    collectFromEntities(Document["chargingStationOperators"]);
+    collectFrom(Document["publicKeys"], "publicKeys");
+    collectFrom(chargyLib.asJSONObject(Document["chargingStationOperator"])?.["publicKeys"], "chargingStationOperator.publicKeys");
+    collectFrom(chargingStation?.["publicKeys"], "chargingStation.publicKeys");
+    collectFrom(chargyLib.asJSONObject(evse?.["energyMeter"])?.["publicKeys"], "chargingStation.EVSE.energyMeter.publicKeys");
+    collectFrom(chargyLib.asJSONObject(Document["gridOperator"])?.["publicKeys"], "gridOperator.publicKeys");
+    collectFrom(chargyLib.asJSONObject(Document["electricVehicle"])?.["publicKeys"], "electricVehicle.publicKeys");
+    collectFromEntities(Document["electricVehicles"], "electricVehicles");
+    collectFromEntities(Document["chargingStations"], "chargingStations");
+    collectFromEntities(Document["chargingStationOperators"], "chargingStationOperators");
 
     return publicKeys;
 
@@ -439,7 +457,7 @@ export function collectDocumentPublicKeys(Document: chargyLib.JSONObject): Array
 
 //#region Verifying
 
-function verifyDocumentSignature(Document:              chargyLib.JSONObject,
+export function verifyDocumentSignature(Document:              chargyLib.JSONObject,
                                  Signature:             unknown,
                                  Index:                 number,
                                  PublicKeys:            Array<IDocumentPublicKey>,

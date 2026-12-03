@@ -15,9 +15,12 @@
  * limitations under the License.
  */
 
+import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
+import { importedEnergyPhenomenon, joulesToKWh, stationDeltaJoules, subtractQuantities } from './EnergyQuantities';
+import { MAX_DECIMAL_EXPONENT, MAX_MANTISSA_DIGITS } from '@vanaheimr/metrological-cbor';
 import Decimal from 'decimal.js';
 import type * as chargyLib from './interfaces/chargyLib';
-import type { IChargingSession, IMeasurement } from './interfaces/IChargeTransparencyRecord';
+import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {
     ControlPilotMilestone,
     EVVerificationStatus,
@@ -30,15 +33,12 @@ import type {
     IEVMeasurementSeriesVerificationResult,
     IEVReconciliationVerificationResult
 } from './interfaces/IChargeTransparencyRecordEV';
-import {
-    verifyEmbeddedSignaturesWithProperty,
-    type IDocumentPublicKey
-} from './DocumentSignatures';
+import type { IDocumentPublicKey } from './DocumentSignatures';
 import { alignEVTimestampToPeer } from './EVClockAlignment';
 import {
     formatKWhAsMetrologicalText,
     formatMsAsMetrologicalText,
-    parseMetrologicalEnergyToKWh
+    parseMetrologicalEnergyToJoules, parseMetrologicalEnergyToKWh
 } from './EVMetrologicalCBOR';
 
 
@@ -69,54 +69,16 @@ function worstStatus(current: EVVerificationStatus, next: EVVerificationStatus):
 
 }
 
-function convertToKWh(value: Decimal, unit: string | undefined): Decimal | null {
-
-    if (unit === undefined || unit === "kWh")
-        return value;
-
-    if (unit === "Wh")
-        return value.div(1000);
-
-    if (unit === "MWh")
-        return value.mul(1000);
-
-    return null;
-
-}
-
-function computeStationSeriesDeltaKWh(measurement: IMeasurement): Decimal | null {
-
-    if (measurement.values.length < 2)
-        return null;
-
-    const first = measurement.values[0];
-    const last  = measurement.values[measurement.values.length - 1];
-    if (first === undefined || last === undefined)
-        return null;
-
-    try {
-        const dFirst = first.value instanceof Decimal ? first.value : new Decimal(first.value);
-        const dLast  = last.value  instanceof Decimal ? last.value  : new Decimal(last.value);
-        const rawDelta = dLast.minus(dFirst);
-        const scale    = measurement.alreadyScaled === true ? 0 : measurement.scale;
-        const scaled   = scale === 0 ? rawDelta : rawDelta.mul(new Decimal(10).pow(scale));
-        return convertToKWh(scaled, measurement.unit);
-    } catch {
-        return null;
-    }
-
-}
-
-function findStationEnergyDeltaKWh(session: IChargingSession, direction: "charge" | "discharge"): Decimal | undefined {
+function findStationEnergyDeltaJoules(session: IChargingSession, direction: "charge" | "discharge"): Decimal | undefined {
 
     for (const m of session.measurements ?? []) {
         const isCharge    = direction === "charge" &&
-                            (m.obis.includes("1.8.0") || m.name === "ENERGY_TOTAL" || m.name === "ENERGY_CHARGED");
+                            (m.obis.includes("1.8.0") || m.name === "ENERGY_TOTAL" || m.name === "ENERGY_CHARGED" || importedEnergyPhenomenon(m) !== undefined);
         const isDischarge = direction === "discharge" &&
                             (m.obis.includes("2.8.0") || m.name === "ENERGY_DISCHARGED" || m.name === "BPT_ENERGY_DISCHARGED");
 
         if (isCharge || isDischarge) {
-            const delta = computeStationSeriesDeltaKWh(m);
+            const delta = stationDeltaJoules(session, m);
             if (delta !== null)
                 return delta;
         }
@@ -147,6 +109,17 @@ function pickPrimaryEVResult(
 
 }
 
+function resultDeltaJoules(result: IEVMeasurementSeriesVerificationResult | undefined): Decimal | null {
+    if (result?.deltaJoules === undefined)
+        return result?.delta === undefined ? null : parseMetrologicalEnergyToJoules(result.delta);
+    try {
+        const joules = new Decimal(result.deltaJoules);
+        return joules.isFinite() && Math.abs(joules.e) <= MAX_DECIMAL_EXPONENT + MAX_MANTISSA_DIGITS + 64 ? joules : null;
+    } catch {
+        return null;
+    }
+}
+
 /**
  * Reconciles station energy registers against EV measurement series separately
  * per direction (`charge` and `discharge` for V2G) and tracks `EV_ENERGY_AUXILIARY`.
@@ -164,27 +137,24 @@ export function verifyEVReconciliation(
     const findings = new Array<IEVFinding>();
 
     const auxResult = evMeasurementResults.find(r => r.direction === "auxiliary");
-    const auxiliaryEnergyKWh = auxResult?.delta !== undefined
-                                   ? parseMetrologicalEnergyToKWh(auxResult.delta) ?? undefined
-                                   : undefined;
+    const auxiliaryJoules = resultDeltaJoules(auxResult);
+    const auxiliaryEnergyKWh = auxiliaryJoules === null ? undefined : joulesToKWh(auxiliaryJoules);
 
     const buildDirection = (direction: "charge" | "discharge"): IEVDirectionReconciliationVerification | undefined => {
 
         const evRes       = pickPrimaryEVResult(evMeasurementResults, direction);
-        const stationKWh  = findStationEnergyDeltaKWh(session, direction);
+        const stationJoules = findStationEnergyDeltaJoules(session, direction);
         const declaredDir = session.evReconciliation?.directions[direction];
 
         if (evRes === undefined && declaredDir === undefined)
             return undefined;
 
         const dirFindings = new Array<IEVFinding>();
-        const evEnergyKWh = evRes?.delta !== undefined
-                                ? parseMetrologicalEnergyToKWh(evRes.delta) ?? undefined
-                                : undefined;
-
-        const differenceKWh = stationKWh !== undefined && evEnergyKWh !== undefined
-                                  ? stationKWh.minus(evEnergyKWh)
-                                  : undefined;
+        const evJoules = resultDeltaJoules(evRes);
+        const evEnergyKWh = evJoules === null ? undefined : joulesToKWh(evJoules);
+        const stationKWh = stationJoules === undefined ? undefined : joulesToKWh(stationJoules);
+        const differenceKWh = stationJoules !== undefined && evJoules !== null
+                            ? joulesToKWh(subtractQuantities(stationJoules, evJoules)) : undefined;
 
         const independentOfEVSE = evRes?.independentOfEVSE ?? false;
         const calibrated        = evRes?.calibrated === true;
@@ -311,11 +281,15 @@ export function verifyControlPilotEvents(
                 ? rawMilestone as ControlPilotMilestone
                 : undefined;
 
-        const signatureVerification = verifyEmbeddedSignaturesWithProperty(
+        const policy = {
+            receipt: "controlPilot", issuer: issuerRole,
+            context: createEVSignatureContext("controlPilot", session)
+        } as const;
+        const signatureVerification = verifyEVSignatures(
             msgAsJSON,
             enclosingDocument,
             "signatures",
-            options.publicKeys
+            options.publicKeys, policy
         );
 
         if (signatureVerification.status === "noneValid" || signatureVerification.status === "someValid") {
@@ -327,6 +301,12 @@ export function verifyControlPilotEvents(
             });
         } else if (signatureVerification.status === "unsigned") {
             overallStatus = worstStatus(overallStatus, "unsigned");
+        }
+
+        recordEVSignatureFindings(findings, signatureVerification);
+        for (const assessment of signatureVerification.assessments) {
+            if (assessment.authorization === "rejected") overallStatus = "invalid";
+            if (assessment.authorization === "unproven") overallStatus = worstStatus(overallStatus, "warning");
         }
 
         const alignedTimestamp = issuerRole === "electricVehicle" && clockSeries !== undefined

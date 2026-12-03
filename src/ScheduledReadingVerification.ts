@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
 import Decimal from 'decimal.js';
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
@@ -25,10 +26,7 @@ import type {
     IScheduledReadingRequest,
     IScheduledReadingVerificationResult
 } from './interfaces/IChargeTransparencyRecordEV';
-import {
-    verifyEmbeddedSignaturesWithProperty,
-    type IDocumentPublicKey
-} from './DocumentSignatures';
+import type { IDocumentPublicKey } from './DocumentSignatures';
 import { interpolateClockOffset } from './EVClockAlignment';
 import {
     formatMsAsMetrologicalText,
@@ -198,11 +196,15 @@ export function verifyScheduledReadingRequests(
             }
         }
 
-        const signatureVerification = verifyEmbeddedSignaturesWithProperty(
+        const policy = {
+            receipt: "scheduledReading", issuer: req.issuerRole,
+            context: createEVSignatureContext("scheduledReading", session)
+        } as const;
+        const signatureVerification = verifyEVSignatures(
             req as unknown as chargyLib.JSONObject,
             enclosingDocument,
             "signatures",
-            options.publicKeys
+            options.publicKeys, policy
         );
 
         if (signatureVerification.status === "noneValid" || signatureVerification.status === "someValid") {
@@ -213,6 +215,10 @@ export function verifyScheduledReadingRequests(
                 details:  `Scheduled reading request '${req["@id"]}' signature verification returned '${signatureVerification.status}'.`
             });
         }
+
+        recordEVSignatureFindings(findings, signatureVerification);
+        hasError   ||= findings.some(f => f.severity === "error");
+        hasWarning ||= findings.some(f => f.severity === "warning");
 
         const status: EVVerificationStatus =
             hasError

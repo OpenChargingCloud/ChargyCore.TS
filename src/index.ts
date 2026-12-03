@@ -90,3 +90,6 @@ export * from "./EVConfirmationVerification";
 export * from "./ScheduledReadingVerification";
 export * from "./EVReconciliation";
 export * from "./EVDualCTRMerge";
+
+export { createEVSignatureContext, type IEVSignatureContext, type IEVSignatureAssessment,
+         type IEVSignaturesResult, type EVSessionIdentity } from "./EVSignaturePolicy";
