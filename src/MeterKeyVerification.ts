@@ -22,6 +22,7 @@ import { IsAChargeTransparencyRecord } from './interfaces/IChargeTransparencyRec
 import { readPublicKey } from './LiveLinkPublicKeys';
 import Decimal from 'decimal.js';
 import { VerificationResult } from './interfaces/chargyInterfaces';
+import { setInternalReference } from './interfaces/chargyLib';
 
 /** An authorized caller supplies this binding; importing JSON with these fields never grants trust. */
 export interface IMeterKeyBinding {
@@ -162,10 +163,10 @@ export async function verifyOCMFSessionWithMeterKey(chargy: Chargy, session: ICh
     if (count === 0 || parsedDocuments.size !== material.documents.length) return finish('unsupported', 'Not every original document yielded readings');
     if (valuesOf(parsedSession) !== expected) return finish('record-conflict', 'Displayed measurement fields differ from the original signed documents');
     const crypt = new OCMFv1_x(chargy);
-    parsedSession.method = crypt;
+    setInternalReference(parsedSession, 'method', crypt);
     for (const measurement of parsedSession.measurements ?? []) {
-        measurement.chargingSession = parsedSession;
-        for (const value of measurement.values) { value.measurement = measurement; value.method = crypt; }
+        setInternalReference(measurement, 'chargingSession', parsedSession);
+        for (const value of measurement.values) { setInternalReference(value, 'measurement', measurement); setInternalReference(value, 'method', crypt); }
     }
     const checkedAt = (options.now ?? Date.now)();
     if (!Number.isFinite(checkedAt) || checkedAt < binding.evidence.verifiedAt || checkedAt > binding.evidence.validUntil)

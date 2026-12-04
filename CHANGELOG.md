@@ -9,6 +9,27 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING — Links inside a verified record are no longer enumerable
+  (`setInternalReference` in `src/interfaces/chargyLib.ts`):** the links the
+  core adds while verifying are now non-enumerable properties. That covers
+  `chargingSession.ctr` and `chargingSession.method`, `measurement.chargingSession`,
+  `measurementValue.measurement` and `measurementValue.method`, and
+  `EVSE.chargingStation`, `meter.EVSE` and `meter.chargingStation`. They
+  are read and written as before, but `JSON.stringify`, object spread and
+  `Object.keys` no longer see them.
+  - *Why:* as ordinary properties, they made every verified record cyclic.
+    Through `method` (verifier → `Chargy` → current record), every reading
+    also carried the whole record again. A cycle-tolerant serialiser turned
+    `KEBA_container.xml` (285 readings) into 238 MB, and the DesktopApp's
+    HTTP API timed out on it after 30 s. Now it is 771 KB, and plain
+    `JSON.stringify` works on every result of the test corpus; it threw on
+    148 of 241 before.
+  - *Migration:* code that copies a reading with `{ ...value }` and then hands
+    the copy to `BuildMeasurementDetails()` must carry the link along
+    explicitly: `{ ...value, measurement: value.measurement }`.
+
 ### Fixed
 
 - **SVG QR codes in browsers (`src/qrcode/browser.ts`):** an SVG with nothing

@@ -204,7 +204,7 @@ export class OCMFv1_x extends ACrypt {
             for (const measurement of chargingSession.measurements ?? [])
             {
 
-                measurement.chargingSession = chargingSession;
+                chargyLib.setInternalReference(measurement, "chargingSession", chargingSession);
 
                 // Must include at least two measurements (start & stop)
                 if (measurement.values.length > 1)
@@ -214,7 +214,7 @@ export class OCMFv1_x extends ACrypt {
 
                     for (const measurementValue of measurement.values)
                     {
-                        measurementValue.measurement = measurement;
+                        chargyLib.setInternalReference(measurementValue, "measurement", measurement);
                         await this.VerifyMeasurement(measurementValue as IOCMFv1_0MeasurementValue);
                     }
 
@@ -313,7 +313,7 @@ export class OCMFv1_x extends ACrypt {
     async VerifyMeasurement(measurementValue: IOCMFv1_0MeasurementValue): Promise<IOCMFv1_0Result>
     {
 
-        measurementValue.method = this;
+        chargyLib.setInternalReference(measurementValue, "method", this);
 
         // The measurement was already verified by the outer OCMF signature!
 

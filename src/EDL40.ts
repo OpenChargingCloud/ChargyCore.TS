@@ -880,12 +880,12 @@ export class EDL40Crypt01 extends ACrypt {
 
         for (const measurement of chargingSession.measurements ?? [])
         {
-            measurement.chargingSession = chargingSession;
+            chargyLib.setInternalReference(measurement, "chargingSession", chargingSession);
 
             for (const measurementValue of measurement.values)
             {
                 valueCount++;
-                measurementValue.measurement = measurement;
+                chargyLib.setInternalReference(measurementValue, "measurement", measurement);
                 const result = await this.VerifyMeasurement(measurementValue as IEDL40MeasurementValue);
 
                 if (result.status !== chargyInterfaces.VerificationResult.ValidSignature)
@@ -919,7 +919,7 @@ export class EDL40Crypt01 extends ACrypt {
 
     async VerifyMeasurement(measurementValue: IEDL40MeasurementValue): Promise<IEDL40Crypt01Result> {
 
-        measurementValue.method = this;
+        chargyLib.setInternalReference(measurementValue, "method", this);
 
         const document = measurementValue.edl40Document;
         const result: IEDL40Crypt01Result = {

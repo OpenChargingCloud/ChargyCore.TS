@@ -81,7 +81,7 @@ export class EMHCrypt01 extends ACrypt {
             for (const measurement of chargingSession.measurements ?? [])
             {
 
-                measurement.chargingSession = chargingSession;
+                chargyLib.setInternalReference(measurement, "chargingSession", chargingSession);
 
                 // Must include at least two measurements (start & stop)
                 if (measurement.values.length > 1)
@@ -90,7 +90,7 @@ export class EMHCrypt01 extends ACrypt {
                     // Validate...
                     for (const measurementValue of measurement.values)
                     {
-                        measurementValue.measurement = measurement;
+                        chargyLib.setInternalReference(measurementValue, "measurement", measurement);
                         await this.VerifyMeasurement(measurementValue as IEMHMeasurementValue);
                     }
 
@@ -144,7 +144,7 @@ export class EMHCrypt01 extends ACrypt {
             }
         }
 
-        measurementValue.method = this;
+        chargyLib.setInternalReference(measurementValue, "method", this);
 
         const buffer        = new ArrayBuffer(320);
         const cryptoBuffer  = new DataView(buffer);

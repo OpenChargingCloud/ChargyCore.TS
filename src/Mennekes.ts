@@ -282,7 +282,7 @@ export class MennekesCrypt01 extends ACrypt {
         for (const measurement of chargingSession.measurements ?? [])
         {
 
-            measurement.chargingSession = chargingSession;
+            chargyLib.setInternalReference(measurement, "chargingSession", chargingSession);
 
             if (measurement.values.length >= 2)
             {
@@ -291,7 +291,7 @@ export class MennekesCrypt01 extends ACrypt {
 
                 for (const measurementValue of measurement.values)
                 {
-                    measurementValue.measurement = measurement;
+                    chargyLib.setInternalReference(measurementValue, "measurement", measurement);
                     await this.VerifyMeasurement(measurementValue as IMennekesMeasurementValue);
 
                     if (measurementValue.result?.status !== chargyInterfaces.VerificationResult.ValidSignature)
@@ -350,7 +350,7 @@ export class MennekesCrypt01 extends ACrypt {
             return cryptoResult;
         }
 
-        measurementValue.method = this;
+        chargyLib.setInternalReference(measurementValue, "method", this);
 
         const measurement = measurementValue.measurement;
 

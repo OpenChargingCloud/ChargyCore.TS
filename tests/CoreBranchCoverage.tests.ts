@@ -814,8 +814,10 @@ describe("Round 3 format manipulation, status flags & verifier error branch cove
                 expect(resValid.status).toBe(SessionVerificationResult.ValidSignature);
 
                 // Exercise all meter & adapter status bits (0xffff) in BuildMeasurementDetails
+                // The link to the measurement is not enumerable: a spread copies the data only.
                 const statusClone: IAlfenMeasurementValue = {
                     ...val0,
+                    measurement:   val0.measurement,
                     statusMeter:   "ffff",
                     statusAdapter: "ffff"
                 };
@@ -881,8 +883,10 @@ describe("Round 3 format manipulation, status flags & verifier error branch cove
             if (val0 !== undefined)
             {
                 // Exercise all status bits (0xff) via BuildMeasurementDetails
+                // The link to the measurement is not enumerable: a spread copies the data only.
                 const statusClone: IEMHMeasurementValue = {
                     ...val0,
+                    measurement: val0.measurement,
                     infoStatus: "ff"
                 };
                 expect(await emhCrypt.BuildMeasurementDetails(statusClone)).not.toBeInstanceOf(Error);
@@ -1046,8 +1050,10 @@ describe("BuildMeasurementDetails and tampering branch coverage across all verif
                         VerificationResult.UnknownCTRFormat
                     ])
                     {
+                        // The link to the measurement is not enumerable: a spread copies the data only.
                         const invalidClone: IMeasurementValue = {
                             ...value,
+                            measurement: value.measurement,
                             result: value.result !== undefined
                                 ? { ...value.result, status: altStatus }
                                 : { status: altStatus }

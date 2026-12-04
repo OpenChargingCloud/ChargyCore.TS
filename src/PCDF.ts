@@ -452,12 +452,12 @@ export class PCDFCrypt01 extends ACrypt {
 
         for (const measurement of chargingSession.measurements ?? [])
         {
-            measurement.chargingSession = chargingSession;
+            chargyLib.setInternalReference(measurement, "chargingSession", chargingSession);
 
             for (const measurementValue of measurement.values)
             {
                 valueCount++;
-                measurementValue.measurement = measurement;
+                chargyLib.setInternalReference(measurementValue, "measurement", measurement);
 
                 const result = await this.VerifyMeasurement(measurementValue);
 
@@ -479,7 +479,7 @@ export class PCDFCrypt01 extends ACrypt {
     async VerifyMeasurement(measurementValue: IPCDFMeasurementValue): Promise<chargyInterfaces.ICryptoResult>
     {
 
-        measurementValue.method = this;
+        chargyLib.setInternalReference(measurementValue, "method", this);
 
         const result: IPCDFCrypt01Result = {
             status: chargyInterfaces.VerificationResult.InvalidMeasurement

@@ -2557,7 +2557,7 @@ export class Chargy {
                                     for (const EVSE of chargingStation.EVSEs ?? [])
                                     {
 
-                                        EVSE.chargingStation    = chargingStation;
+                                        chargyLib.setInternalReference(EVSE, "chargingStation", chargingStation);
                                         EVSE.chargingStationId  = chargingStation["@id"];
 
                                         index.EVSEs.push(EVSE);
@@ -2565,10 +2565,10 @@ export class Chargy {
                                         for (const meter of EVSE.energyMeters ?? [])
                                         {
 
-                                            meter.EVSE               = EVSE;
+                                            chargyLib.setInternalReference(meter, "EVSE", EVSE);
                                             meter.EVSEId             = EVSE["@id"];
 
-                                            meter.chargingStation    = chargingStation;
+                                            chargyLib.setInternalReference(meter, "chargingStation", chargingStation);
                                             meter.chargingStationId  = chargingStation["@id"];
 
                                             index.addMeter(meter);
@@ -2596,7 +2596,7 @@ export class Chargy {
                             for (const EVSE of chargingStation.EVSEs ?? [])
                             {
 
-                                EVSE.chargingStation    = chargingStation;
+                                chargyLib.setInternalReference(EVSE, "chargingStation", chargingStation);
                                 EVSE.chargingStationId  = chargingStation["@id"];
 
                                 index.EVSEs.push(EVSE);
@@ -2604,10 +2604,10 @@ export class Chargy {
                                 for (const meter of EVSE.energyMeters ?? [])
                                 {
 
-                                    meter.EVSE               = EVSE;
+                                    chargyLib.setInternalReference(meter, "EVSE", EVSE);
                                     meter.EVSEId             = EVSE["@id"];
 
-                                    meter.chargingStation    = chargingStation;
+                                    chargyLib.setInternalReference(meter, "chargingStation", chargingStation);
                                     meter.chargingStationId  = chargingStation["@id"];
 
                                     index.addMeter(meter);
@@ -2633,7 +2633,7 @@ export class Chargy {
                             for (const meter of EVSE.energyMeters ?? [])
                             {
 
-                                meter.EVSE               = EVSE;
+                                chargyLib.setInternalReference(meter, "EVSE", EVSE);
                                 meter.EVSEId             = EVSE["@id"];
 
                                 // meter.chargingStation    = chargingStation;
@@ -2673,7 +2673,7 @@ export class Chargy {
                             for (const EVSE of chargingStation.EVSEs ?? [])
                             {
 
-                                EVSE.chargingStation    = chargingStation;
+                                chargyLib.setInternalReference(EVSE, "chargingStation", chargingStation);
                                 EVSE.chargingStationId  = chargingStation["@id"];
 
                                 index.EVSEs.push(EVSE);
@@ -2681,10 +2681,10 @@ export class Chargy {
                                 for (const meter of EVSE.energyMeters ?? [])
                                 {
 
-                                    meter.EVSE               = EVSE;
+                                    chargyLib.setInternalReference(meter, "EVSE", EVSE);
                                     meter.EVSEId             = EVSE["@id"];
 
-                                    meter.chargingStation    = chargingStation;
+                                    chargyLib.setInternalReference(meter, "chargingStation", chargingStation);
                                     meter.chargingStationId  = chargingStation["@id"];
 
                                     index.addMeter(meter);
@@ -2715,7 +2715,7 @@ export class Chargy {
                     for (const EVSE of chargingStation.EVSEs ?? [])
                     {
 
-                        EVSE.chargingStation    = chargingStation;
+                        chargyLib.setInternalReference(EVSE, "chargingStation", chargingStation);
                         EVSE.chargingStationId  = chargingStation["@id"];
 
                         index.EVSEs.push(EVSE);
@@ -2723,10 +2723,10 @@ export class Chargy {
                         for (const meter of EVSE.energyMeters ?? [])
                         {
 
-                            meter.EVSE               = EVSE;
+                            chargyLib.setInternalReference(meter, "EVSE", EVSE);
                             meter.EVSEId             = EVSE["@id"];
 
-                            meter.chargingStation    = chargingStation;
+                            chargyLib.setInternalReference(meter, "chargingStation", chargingStation);
                             meter.chargingStationId  = chargingStation["@id"];
 
                             index.addMeter(meter);
@@ -2740,7 +2740,7 @@ export class Chargy {
                         for (const meter of chargingStation.energyMeters ?? [])
                         {
 
-                            meter.chargingStation    = chargingStation;
+                            chargyLib.setInternalReference(meter, "chargingStation", chargingStation);
                             meter.chargingStationId  = chargingStation["@id"];
 
                             index.addMeter(meter);
@@ -2775,7 +2775,7 @@ export class Chargy {
             {
                 for (const chargingSession of record.chargingSessions)
                 {
-                    chargingSession.ctr                = record;
+                    chargyLib.setInternalReference(chargingSession, "ctr", record);
                     chargingSession.verificationResult = await this.processChargingSession(chargingSession, getMeter);
 
                     const evResult = verifySessionEVData(chargingSession, record, { publicKeys: this.evPublicKeys });
@@ -2936,48 +2936,75 @@ export class Chargy {
         {
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/GDFCrypt01+json":
-                chargingSession.method = new GDFCrypt01(this, getMeter);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new GDFCrypt01(this, getMeter);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/EMHCrypt01+json":
-                chargingSession.method = new EMHCrypt01(this, getMeter);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new EMHCrypt01(this, getMeter);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json":
-                chargingSession.method = new OCMFv1_x(this);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new OCMFv1_x(this);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/ChargePointCrypt01+json":
-                chargingSession.method = new ChargePointCrypt01(this);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new ChargePointCrypt01(this);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/AlfenCrypt01+json":
-                chargingSession.method = new AlfenCrypt01(this, getMeter);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new AlfenCrypt01(this, getMeter);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/MennekesCrypt01+json":
-                chargingSession.method = new MennekesCrypt01(this, getMeter);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new MennekesCrypt01(this, getMeter);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/PCDF+json":
-                chargingSession.method = new PCDFCrypt01(this);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new PCDFCrypt01(this);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json":
-                chargingSession.method = new EDL40Crypt01(this);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new EDL40Crypt01(this);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/bsm-ws36a-v0+json":
-                chargingSession.method = new BSMCrypt01(this, getMeter);
-                verificationResult = await chargingSession.method.VerifyChargingSession(chargingSession);
+                {
+                    const method = new BSMCrypt01(this, getMeter);
+                    chargyLib.setInternalReference(chargingSession, "method", method);
+                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                }
                 break;
 
             default:

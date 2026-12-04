@@ -563,7 +563,7 @@ export class AlfenCrypt01 extends ACrypt {
         for (const measurement of chargingSession.measurements ?? [])
         {
 
-            measurement.chargingSession = chargingSession;
+            chargyLib.setInternalReference(measurement, "chargingSession", chargingSession);
 
             // Must include at least two measurements (start & stop)
             if (measurement.values.length > 1)
@@ -572,7 +572,7 @@ export class AlfenCrypt01 extends ACrypt {
                 // Validate...
                 for (const measurementValue of measurement.values)
                 {
-                    measurementValue.measurement = measurement;
+                    chargyLib.setInternalReference(measurementValue, "measurement", measurement);
                     await this.VerifyMeasurement(measurementValue as IAlfenMeasurementValue);
                 }
 
@@ -611,7 +611,7 @@ export class AlfenCrypt01 extends ACrypt {
     async VerifyMeasurement(measurementValue: IAlfenMeasurementValue): Promise<IAlfenCrypt01Result>
     {
 
-        measurementValue.method = this;
+        chargyLib.setInternalReference(measurementValue, "method", this);
 
         if (measurementValue.measurement === undefined)
         {

@@ -217,6 +217,33 @@ export function firstValue<T>(obj: Record<string, T> | undefined): T | undefined
     return undefined;
 }
 
+/**
+ * Links an object of a charge transparency record to its parent (a reading to
+ * its measurement, a measurement to its session, a session to its record, an
+ * energy meter to its EVSE or charging station) or to the verifier that
+ * checked it ("method").
+ *
+ * The link stays an ordinary, readable and writable property, but it is not
+ * enumerable. JSON.stringify, object spread and Object.keys therefore see only
+ * the data and none of the links. As enumerable properties, these links made a
+ * verified record cyclic, and through "method" (verifier -> Chargy -> current
+ * record) every reading carried the whole record again. Serialised, a record
+ * with a few hundred readings grew to hundreds of megabytes.
+ *
+ * Plain assignments later on keep a property hidden once it was defined here.
+ */
+export function setInternalReference<T extends object, K extends keyof T>(target:  T,
+                                                                          key:     K,
+                                                                          value:   T[K]): void
+{
+    Object.defineProperty(target, key, {
+        value,
+        writable:      true,
+        configurable:  true,
+        enumerable:    false
+    });
+}
+
 export interface ITimestampWithOffset {
     unix():      number;
     utcOffset(): number;
