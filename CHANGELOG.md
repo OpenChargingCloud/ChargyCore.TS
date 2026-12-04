@@ -10,6 +10,35 @@ versions and are always listed first below.
 ## [Unreleased]
 
 
+## [0.20.0] - 2026-12-03
+
+### Added
+
+- **CTR-EV Vehicle Verification & Metrological Extensions (`src/EVSignaturePolicy.ts`, `src/EnergyQuantities.ts`, `src/EVMetrologicalCBOR.ts`, `src/EVClockAlignment.ts`, `src/EVMeasurementVerification.ts`, `src/EVConfirmationVerification.ts`, `src/ScheduledReadingVerification.ts`, `src/EVReconciliation.ts`, `src/EVDualCTRMerge.ts`, `src/interfaces/IChargeTransparencyRecordEV.ts`):**
+  - Pinned-key JCS signature profile v1 (`documentation/CTR_EV_JCS.md`) with strict `signatureContext` binding, `keyId`/`subject`/`certificateRole`/`keyUsage` authorization, and whitelisted `excludedProperties`.
+  - Exact joule-based energy arithmetic (`src/EnergyQuantities.ts`) with case-sensitive SI prefix handling (`mWh` vs. `MWh`, `mJ` vs. `MJ`) and uncertainty propagation.
+  - Schema-path-enforced Metrological CBOR (CBOR Tag 44252) encoding/decoding (`encodeEVObjectToMcbor`, `decodeMcborToEVObject`, `EVMcborValidationError`), explicit JCS round-trip contract (`jcsSignaturePolicy`: `"strict"` | `"stripSignatures"` | `"allowRewrite"`), and hardened `COSE_Sign1` + RFC 9338 `CounterSignatureV2` verification (`verifyEVObjectCose`, supporting embedded and detached payloads, structured per-countersignature reporting, and fail-closed handling of malformed headers).
+  - Clock-step segmentation & uncertainty-bounded clock alignment (`src/EVClockAlignment.ts`), EV confirmation `rawPayloadHash` verification across OCMF / OCMF-PAYLOAD / EDL40 / PCDF (`src/EVConfirmationVerification.ts`), scheduled reading verification (`src/ScheduledReadingVerification.ts`), documented charge/discharge reconciliation balance equations (`src/EVReconciliation.ts`), and conflict-preserving dual-CTR reconciliation (`src/EVDualCTRMerge.ts`).
+- **Frozen CTR-EV golden fixtures & simulated 40-minute DC charging sessions (`tests/fixtures/CTR-EV/`, `tests/EVGoldenFixturesAndCoverage.tests.ts`):**
+  - Includes end-to-end signed CTR-EV, dual-CTR conflict originals, frozen binary `COSE_Sign1` + RFC 9338 countersignature (`confirmation-countersigned.cose`), and two 40-minute simulated DC fast-charging sessions (20 samples / 18 intermediate readings, tapering power curve, variable EV heating auxiliary load, 10-minute clock comparisons, and 20 signed EV confirmations — both regular winter charging and station-overbilling anomaly).
+  - Adds 150 seeded COSE/mCBOR fuzz mutations and prototype-pollution checks in `tests/AdversarialSecurity.tests.ts`, plus signed CTR-EV verification in the packed `NodeNext` and Chromium browser consumers.
+- **9 new CTR-EV branch-coverage CI gates (`vitest.config.ts`):**
+  Raises the total number of enforced per-file branch-coverage gates in CI from 13 to **22** (13 core crypto/trust modules at 82–95 % + 9 CTR-EV/mCBOR/COSE modules at 72–85 %).
+- **Bilingual Audit Guide (`documentation/AUDIT.md`, `documentation/AUDIT.de.md`):**
+  Provides complete English and German audit guides covering EU MID / PTB, EU CRA, EU NIS2, CTR-EV / mCBOR / COSE, and root-graph SBOM verification.
+
+### Changed
+
+- Updated dependencies including `@vanaheimr/cose` `0.15.0`, `glob` `14.0.7`, `cross-spawn` `7.1.2`, and `minimatch` `11.0.10`.
+- Made `GITHUB_STEP_SUMMARY` output in `scripts/compare-cross-os-builds.mjs` opt-in via `--github-summary`.
+- Included `documentation/CTR_EV_JCS.md` in the published npm package `files` list.
+
+### Fixed
+
+- **Root-graph SBOM resolution & spec-compliant hash identifiers (`scripts/generate-sbom.mjs`):**
+  Resolves runtime and optional dependencies by traversing the dependency graph from root `package.json` through `package-lock.json` (ensuring optional runtime packages such as `pngjs` are always included and linked to the root package), emits CycloneDX 1.6 (`SHA-512`) and SPDX 2.3 (`SHA512`) hash identifiers separately per specification, and validates both formats plus `SOURCE_DATE_EPOCH` determinism in `tests/build/bundle-conditions.test.js`.
+
+
 ## [0.19.2] - 2026-12-01
 
 ### Added

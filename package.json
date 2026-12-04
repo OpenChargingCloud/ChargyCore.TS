@@ -1,6 +1,6 @@
 {
   "name": "@open-charging-cloud/chargy-core",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "description": "The ChargyCore TypeScript library shared between Chargy Desktop, Web & Mobile applications.",
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -20,7 +20,8 @@
     "LICENSE",
     "SECURITY.md",
     "documentation/AUDIT.md",
-    "documentation/AUDIT.de.md"
+    "documentation/AUDIT.de.md",
+    "documentation/CTR_EV_JCS.md"
   ],
   "exports": {
     ".": {

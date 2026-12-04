@@ -8,6 +8,7 @@ The following versions are actively supported for security updates:
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 0.20.x  | :white_check_mark: |
 | 0.19.x  | :white_check_mark: |
 | 0.18.x  | :white_check_mark: |
 

@@ -71,7 +71,8 @@ function hashDistAndPublishedFiles() {
         "README.md",
         "CHANGELOG.md",
         "documentation/AUDIT.md",
-        "documentation/AUDIT.de.md"
+        "documentation/AUDIT.de.md",
+        "documentation/CTR_EV_JCS.md"
     ].map(name => path.join(rootDir, name)).filter(existsSync);
 
     const allFiles = [...distFiles, ...staticFiles]
