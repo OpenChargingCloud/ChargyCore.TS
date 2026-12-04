@@ -16,6 +16,7 @@ import signedXML from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml?
 import ocmfText from "../fixtures/OCMF/OCMF-Testdata-01.ocmf?raw";
 import ocmfPublicKey from "../fixtures/OCMF/OCMF-Testdata-01_publicKey.txt?raw";
 import qrPngUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.png?url";
+import qrSvgUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.svg?url";
 import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url";
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json?raw";
 
@@ -89,6 +90,26 @@ describe("browser package entry", () => {
 
     expect(record.chargingSessions, JSON.stringify(record.message ?? record.errors)).toHaveLength(1);
     expect(record.chargingSessions[0].verificationResult.status).toBe(SessionVerificationResult.ValidSignature);
+  });
+
+  // The SVG has nothing but a viewBox of 101 x 101 units - one unit per module.
+  // Drawn at that size, jsQR cannot read it; it must be rasterised larger, as
+  // the Node adapter does.
+  test("decodes and verifies a viewBox-only QR-code SVG using the browser QR adapter in Chromium", async () => {
+    const response = await fetch(qrSvgUrl);
+    const svgBytes = new Uint8Array(await response.arrayBuffer());
+
+    for (const type of [ "image/svg+xml", undefined ]) {
+      const chargy = new Chargy(i18n, ["en"]);
+      const record = await chargy.DetectAndConvertContentFormat([{
+        name: "alfen-qr.svg",
+        type,
+        data: svgBytes
+      }]);
+
+      expect(record?.chargingSessions, `type ${String(type)}: ${JSON.stringify(record?.message ?? record?.errors)}`).toHaveLength(1);
+      expect(record.chargingSessions[0].verificationResult.status).toBe(SessionVerificationResult.ValidSignature);
+    }
   });
 
   test("extracts and verifies a SAFE XML attachment from a PDF/A-3 invoice in Chromium", async () => {

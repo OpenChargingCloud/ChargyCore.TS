@@ -9,6 +9,17 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Fixed
+
+- **SVG QR codes in browsers (`src/qrcode/browser.ts`):** an SVG with nothing
+  but a `viewBox` (such as `ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.svg`,
+  101 × 101 modules) was drawn at its default size, too small for jsQR, and
+  could not be read in Chromium, Firefox or WebKit, although Node read it. The
+  browser adapter now rasterises SVGs like the Node adapter: at no less than
+  1024 pixels (at most 4096), on a white background. SVGs are recognised by
+  MIME type or, without one, by content. Covered by a new Chromium test in
+  `tests/browser/browser-entry.test.js`.
+
 
 ## [0.20.0] - 2026-12-03
 

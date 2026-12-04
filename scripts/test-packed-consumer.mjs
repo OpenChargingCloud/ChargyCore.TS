@@ -53,6 +53,7 @@ try {
         "tests/fixtures/CTR-EV/signed-reading.json",
         "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml",
         "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.png",
+        "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.svg",
         "tests/fixtures/OCMF/OCMF-Testdata-01.ocmf",
         "tests/fixtures/OCMF/OCMF-Testdata-01_publicKey.txt",
         "tests/fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf"
