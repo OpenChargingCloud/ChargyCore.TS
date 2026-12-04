@@ -9,6 +9,9 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.21.0] - 2026-12-04
+
 ### Changed
 
 - **BREAKING — Links inside a verified record are no longer enumerable
