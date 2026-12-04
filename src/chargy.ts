@@ -1694,7 +1694,12 @@ export class Chargy {
 
                     //#region XML namespace found...
 
-                    const xmlns = XMLDocument.lookupNamespaceURI(null);
+                    // An empty default namespace (xmlns="") means "no namespace":
+                    // the DOM specification returns null for it, as Chromium, WebKit
+                    // and Node do, but Firefox returns "". Both must take the same
+                    // path below, or the same file verifies in one browser only.
+                    const lookedUp = XMLDocument.lookupNamespaceURI(null);
+                    const xmlns    = lookedUp === "" ? null : lookedUp;
                     if (xmlns != null)
                     {
 
@@ -1725,34 +1730,6 @@ export class Chargy {
                                 // {
                                 //     processedFile.result = await new XMLContainer(this).tryToParseXMLContainer(XMLDocument);
                                 // }
-
-                                break;
-
-                            // The SAFE transparency software v1.0 does not understand its own
-                            // XML namespace. Therefore we have to guess the format.
-                            case "":
-                                if (XMLDocument.documentElement.localName === "ChargingProcess" ||
-                                    XMLDocument.documentElement.localName === "Billing")
-                                {
-                                    processedFile.result = await new Mennekes(this).tryToParseMennekesXML(XMLDocument);
-                                    break;
-                                }
-
-                                // if (XMLDocument.documentElement?.nodeName  === "values" ||
-                                //     XMLDocument.documentElement?.localName === "values")
-                                // {
-                                //     processedFile.result = await new XMLContainer(this).tryToParseXMLContainer(XMLDocument);
-                                //     break;
-                                // }
-
-                                processedFile.result = await new SAFEXML(this).tryToParseSAFEXML(XMLDocument);
-
-                                if (processedFile.result.status != null &&
-                                    processedFile.result.status !== chargyInterfaces.SessionVerificationResult.Unvalidated &&
-                                    chargyLib.getElementsByLocalName(XMLDocument, "chargingStation").length === 0)
-                                {
-                                    processedFile.result = new XMLContainer(this).tryToParseXMLContainer(XMLDocument);
-                                }
 
                                 break;
 

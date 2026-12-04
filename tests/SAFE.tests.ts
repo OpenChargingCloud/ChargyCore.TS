@@ -1,5 +1,5 @@
 import { DOMParser } from "@oozcitak/dom";
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { expectVerificationReport, expectArchiveVerificationReport } from './testHelper';
 import { Chargy } from '@open-charging-cloud/chargy-core';
 import { SAFEXML } from '@open-charging-cloud/chargy-core';
@@ -41,6 +41,38 @@ describe('SAFE Tests', () => {
             "SAFE/SAFE-Testdata-02_emptyXMLNamespace.xml",
             "SAFE/SAFE-Testdata-02.expected.txt"
         );
+    });
+
+    // Firefox's DOMParser answers lookupNamespaceURI(null) with "" instead of
+    // null for <values xmlns="">, unlike the DOM specification, Chromium,
+    // WebKit and Node. The same file must verify either way.
+    test("SAFE Testdata 02 empty XML namespace, with Firefox's lookupNamespaceURI", async () => {
+
+        class FirefoxLikeDOMParser extends DOMParser {
+            override parseFromString(source: string, mimeType: Parameters<DOMParser["parseFromString"]>[1]): Document {
+                const xmlDocument           = super.parseFromString(source, mimeType);
+                const lookupNamespaceURI    = xmlDocument.lookupNamespaceURI.bind(xmlDocument);
+                xmlDocument.lookupNamespaceURI = (prefix: string | null): string | null =>
+                    lookupNamespaceURI(prefix) ??
+                        (prefix === null && xmlDocument.documentElement.getAttribute("xmlns") === "" ? "" : null);
+                return xmlDocument;
+            }
+        }
+
+        vi.stubGlobal('DOMParser', FirefoxLikeDOMParser);
+
+        try
+        {
+            await expectVerificationReport(
+                "SAFE/SAFE-Testdata-02_emptyXMLNamespace.xml",
+                "SAFE/SAFE-Testdata-02.expected.txt"
+            );
+        }
+        finally
+        {
+            vi.stubGlobal('DOMParser', DOMParser);
+        }
+
     });
 
     test("SAFE Testdata 02 without XML namespace", async () => {

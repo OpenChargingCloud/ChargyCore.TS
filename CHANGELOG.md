@@ -19,6 +19,14 @@ versions and are always listed first below.
   1024 pixels (at most 4096), on a white background. SVGs are recognised by
   MIME type or, without one, by content. Covered by a new Chromium test in
   `tests/browser/browser-entry.test.js`.
+- **Empty default XML namespace in Firefox (`src/chargy.ts`):** for
+  `<values xmlns="">` Firefox's `lookupNamespaceURI(null)` returns `""` instead
+  of `null` (DOM specification, Chromium, WebKit, Node). That sent the file down
+  a separate `case ""` branch, which also handed *valid* SAFE results to the
+  XML container parser, so `SAFE-Testdata-02_emptyXMLNamespace.xml` was
+  rejected as `InvalidSessionFormat` in Firefox only. An empty namespace is now
+  treated as no namespace, and the divergent branch is gone. Covered by a test
+  that reproduces Firefox's behaviour in `tests/SAFE.tests.ts`.
 
 
 ## [0.20.0] - 2026-12-03
