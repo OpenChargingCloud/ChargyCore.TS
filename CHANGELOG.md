@@ -9,6 +9,9 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.21.1] - 2026-12-05
+
 ### Security
 
 - **A charge transparency record read as JSON no longer brings its own
