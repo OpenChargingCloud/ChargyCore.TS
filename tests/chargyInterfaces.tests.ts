@@ -132,6 +132,66 @@ describe('CTR-EV file import', () => {
         expect(session?.evMeasurements?.[0]?.values[0]).not.toHaveProperty("result");
     });
 
+    test("shows no stored result for a station reading no verifier checked", async () => {
+        const record = await importRecord(readFileSync(new URL("./fixtures/CTR-EV/full-session-ctr-ev.json", import.meta.url), "utf8"));
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
+        const session = record.chargingSessions?.[0];
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.UnknownSessionFormat);
+        const values = session?.measurements?.flatMap(measurement => measurement.values) ?? [];
+        expect(values.length).toBeGreaterThan(0);
+        for (const value of values)
+            expect(value).not.toHaveProperty("result");
+    });
+
+});
+
+
+describe('Charge transparency records read as JSON', () => {
+
+    const ocmfSession = "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json";
+
+    // Readings that claim a valid signature, with neither a signature, a key nor
+    // the OCMF document they would have been read from.
+    function claimedReadings(count: number): Array<Record<string, unknown>> {
+        return Array.from({ length: count }, (_, index) => ({
+            timestamp: `2026-12-01T1${String(index)}:00:00Z`,
+            value:     String(1000 + 40 * index),
+            result:    { status: "ValidSignature" }
+        }));
+    }
+
+    async function importSession(session: Record<string, unknown>): ReturnType<Chargy["DetectAndConvertContentFormat"]> {
+        return new Chargy({}, ["en"]).DetectAndConvertContentFormat([{
+            name: "session.json",
+            data: new TextEncoder().encode(JSON.stringify({
+                "@id": "ctr", "@context": "https://open.charging.cloud/contexts/CTR+json",
+                begin: "2026-12-01T10:00:00Z", end: "2026-12-01T11:00:00Z",
+                chargingSessions: [{ "@id": "session", begin: "2026-12-01T10:00:00Z", end: "2026-12-01T11:00:00Z", ...session }]
+            }))
+        }]);
+    }
+
+    test("does not take a stored valid signature for an OCMF session's verdict", async () => {
+        const record = await importSession({
+            "@context":   ocmfSession,
+            measurements: [{ energyMeterId: "M1", name: "ENERGY", obis: "1-b:1.8.0", unit: "kWh", scale: 0, values: claimedReadings(2) }]
+        });
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
+        const session = record.chargingSessions?.[0];
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.Unvalidated);
+        for (const value of session?.measurements?.[0]?.values ?? [])
+            expect(value).not.toHaveProperty("result");
+    });
+
+    test("shows no stored result for a reading of a measurement too short to verify", async () => {
+        const record = await importSession({
+            "@context":   ocmfSession,
+            measurements: [{ name: "ENERGY", obis: "1-b:1.8.0", unit: "kWh", values: claimedReadings(1) }]
+        });
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
+        expect(record.chargingSessions?.[0]?.measurements?.[0]?.values[0]).not.toHaveProperty("result");
+    });
+
 });
 
 describe('Merging charge transparency records', () => {

@@ -9,6 +9,24 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Security
+
+- **A charge transparency record read as JSON no longer brings its own
+  verification results along (`withoutStoredReadingResults` in `src/chargy.ts`):**
+  the `result` a reading carries in the file is dropped when the record is
+  read, so that a reading's result is always what this library found.
+  - *Why:* the OCMF session verifier takes a reading as verified by the OCMF
+    document it was read from and only collects the reading's result. A CTR
+    JSON with an OCMF session whose readings said
+    `"result": { "status": "ValidSignature" }` — with no signature, no key and
+    no OCMF document at all — therefore verified as `ValidSignature`. Readings
+    no verifier gets to, in a session that names no signature format (the
+    station readings of the CTR-EV fixtures) or in a measurement with a single
+    value, displayed the stored result as well.
+  - Records the parsers produce (OCMF, SAFE XML, Alfen, …) keep the results
+    they verified while reading. An OCMF session handed over as CTR JSON is now
+    `Unvalidated`: it has nothing that could be verified.
+
 
 ## [0.21.0] - 2026-12-04
 

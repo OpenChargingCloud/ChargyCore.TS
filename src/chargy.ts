@@ -89,6 +89,43 @@ function meterPublicKeyFingerprint(meter: chargyInterfaces.IEnergyMeter): string
         .join(";");
 }
 
+/**
+ * A charge transparency record read from a file, without the verification
+ * results its readings bring along.
+ *
+ * A reading's result is what this library found, never what a file says it
+ * found. The parsers verify while they read and put their results on the
+ * readings, and some session verifiers then only collect them: OCMF takes a
+ * reading as verified by the OCMF document it came from. A record handed over
+ * as JSON has no such document behind it, so a stored "ValidSignature" would
+ * become the session's verdict without any signature having been checked, and
+ * a reading no verifier gets to would show it as well.
+ */
+function withoutStoredReadingResults(CTR: chargeTransparencyRecord.IChargeTransparencyRecord): chargeTransparencyRecord.IChargeTransparencyRecord {
+
+    const sessions: unknown = CTR.chargingSessions;
+
+    for (const session of Array.isArray(sessions) ? sessions as unknown[] : [])
+    {
+        const measurements = chargyLib.asJSONObject(session)?.["measurements"];
+
+        for (const measurement of Array.isArray(measurements) ? measurements : [])
+        {
+            const values = chargyLib.asJSONObject(measurement)?.["values"];
+
+            for (const value of Array.isArray(values) ? values : [])
+            {
+                const reading = chargyLib.asJSONObject(value);
+                if (reading !== undefined)
+                    delete reading["result"];
+            }
+        }
+    }
+
+    return CTR;
+
+}
+
 class RecordIndex {
     readonly chargingPools       = new Array<chargyInterfaces.IChargingPool>();
     readonly chargingStations    = new Array<chargyInterfaces.IChargingStation>();
@@ -1940,13 +1977,13 @@ export class Chargy {
                         processedFile.result = await new PTB(this).TryToParsePTBContainer(JSONContent);
 
                     else if (Array.isArray(JSONContext) && JSONContext.includes(ctrContext))
-                        processedFile.result = JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord;
+                        processedFile.result = withoutStoredReadingResults(JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord);
 
                     else if (chargyLib.isMandatoryString(JSONContext))
                     {
 
                         if (JSONContext.startsWith(ctrContext))
-                            processedFile.result = JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord;
+                            processedFile.result = withoutStoredReadingResults(JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord);
 
                         else if (JSONContext.startsWith("https://open.charging.cloud/contexts/publicKey+json"))
                             processedFile.result = JSONContent as publicKeyInfo.IPublicKey;
