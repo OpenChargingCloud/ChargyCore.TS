@@ -9,6 +9,12 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Security
+
+- **Only 0.21.1 and later are supported for security updates** (`SECURITY.md`).
+  0.18.x to 0.21.0 trust the verification results stored in a charge
+  transparency record read as JSON (see 0.21.1) and get no backport.
+
 
 ## [0.21.1] - 2026-12-05
 

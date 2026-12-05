@@ -6,12 +6,16 @@ The following document gives you an overview of the security policy of the Charg
 
 The following versions are actively supported for security updates:
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.21.x  | :white_check_mark: |
-| 0.20.x  | :white_check_mark: |
-| 0.19.x  | :white_check_mark: |
-| 0.18.x  | :white_check_mark: |
+| Version   | Supported          |
+| --------- | ------------------ |
+| >= 0.21.1 | :white_check_mark: |
+| 0.21.0    | :x:                |
+| < 0.21    | :x:                |
+
+Versions before 0.21.1 take the verification result a reading carries in a
+charge transparency record read as JSON at face value, so a forged record can
+show an OCMF session without any signature as valid (see
+[`CHANGELOG.md`](CHANGELOG.md), 0.21.1). Please upgrade to 0.21.1 or later.
 
 ## Reporting a Vulnerability
 
