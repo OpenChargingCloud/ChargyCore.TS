@@ -169,10 +169,10 @@ jobs:
   # findings that have nothing to do with the change being merged.
   #
   # Informational for a second reason as well. Some findings have no fix at
-  # all — elliptic has carried GHSA-848j-6mx2-7j84 for a long time and is still
-  # needed for legacy P-192 verification — and a job that is permanently red
-  # stops being read. The counters below are the thing to watch: a number that
-  # moves is the signal, not the number itself.
+  # all for a long time, and a job that is permanently red stops being read.
+  # The counters below are the thing to watch: a number that moves is the
+  # signal, not the number itself. An audit npm could not complete is reported
+  # as unavailable and fails this (non-gating) job.
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -190,26 +190,11 @@ jobs:
 
       - name: Audit
         run: |
-          npm audit --omit=dev --json > audit-prod.json  || true
-          npm audit            --json > audit-all.json   || true
-          node -e '
-            const fs = require("fs");
-            const render = (file, title) => {
-              let report;
-              try { report = JSON.parse(fs.readFileSync(file, "utf8")); }
-              catch { return `### ${title}\n\nCould not be read.\n`; }
-              const counts = report.metadata?.vulnerabilities ?? {};
-              const rows   = Object.values(report.vulnerabilities ?? {})
-                                   .map(v => `| \`${v.name}\` | ${v.severity} | ${v.fixAvailable ? "yes" : "**no**"} |`);
-              return `### ${title}\n\n`
-                   + `critical ${counts.critical ?? 0} · high ${counts.high ?? 0} · `
-                   + `moderate ${counts.moderate ?? 0} · low ${counts.low ?? 0}\n\n`
-                   + (rows.length ? `| Package | Severity | Fix available |\n| --- | --- | --- |\n${rows.join("\n")}\n` : `Nothing reported.\n`);
-            };
-            console.log("## npm audit\n");
-            console.log(render("audit-prod.json", "Runtime dependencies"));
-            console.log(render("audit-all.json",  "Including build-time dependencies"));
-          ' >> "$GITHUB_STEP_SUMMARY"
+          prod_status=0
+          all_status=0
+          npm audit --omit=dev --json > audit-prod.json || prod_status=$?
+          npm audit            --json > audit-all.json  || all_status=$?
+          node scripts/summarize-npm-audit.mjs "$prod_status" "$all_status" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload audit reports
         if: ${{ !cancelled() }}
