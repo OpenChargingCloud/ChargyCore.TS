@@ -847,6 +847,40 @@ export function isaListNameContext(listName: Uint8Array | null): "START" | "UPDA
 
 }
 
+/** A meter reading as the signed data of an EDL40/ISA-EDL40 document states it. */
+interface IEDL40SignedReading {
+    timestamp:    string;
+    value:        Decimal;
+    statusMeter:  string;
+    pagination:   number;
+}
+
+/**
+ * The readings an EDL40 document signs: one for EDL40, the start and the
+ * current reading for ISA-EDL40. Both the import and the verification of a
+ * record read again take the displayed readings from here, so that they can
+ * only ever be compared with what the meter signed.
+ */
+function edl40SignedReadings(signature: ParsedEDL40Document): IEDL40SignedReading[] {
+
+    const reading = (date: Date, valueWh: bigint, scaler: number, statusMeter: string): IEDL40SignedReading => ({
+        timestamp:   date.toISOString(),
+        value:       scaledWhToKWh(valueWh, scaler),
+        statusMeter,
+        pagination:  signature.pagination
+    });
+
+    return signature.variant === "ISA_EDL_40_P"
+               ? [
+                     reading(signature.startEcDate,  signature.startEcValue,  signature.startEcScaler,  bytesToHex(signature.startEcStatus)),
+                     reading(signature.actualEcDate, signature.actualEcValue, signature.actualEcScaler, bytesToHex(signature.actualEcStatus))
+                 ]
+               : [
+                     reading(signature.meterDate, signature.meterValue, signature.scaler, signature.status.toString(16).padStart(2, "0"))
+                 ];
+
+}
+
 export function transformEDL40Status(value: number): number {
 
     let b = 0;
@@ -922,8 +956,10 @@ export class EDL40Crypt01 extends ACrypt {
         chargyLib.setInternalReference(measurementValue, "method", this);
 
         const document = measurementValue.edl40Document;
+        const status   = await this.verifyAgainstSignedData(measurementValue, document);
+
         const result: IEDL40Crypt01Result = {
-            status:           document.validationStatus,
+            status,
             hashValue:        document.hashValue,
             signedData:       document.signedData,
             publicKey:        document.publicKey,
@@ -941,7 +977,67 @@ export class EDL40Crypt01 extends ACrypt {
 
         measurementValue.result = result;
 
-        return Promise.resolve(result);
+        return result;
+
+    }
+
+    /**
+     * Verifies a reading from the signed data it was read from, the same way
+     * the import does, and checks that the reading shown is the one signed.
+     * Nothing the record states about a verification is taken over: a record
+     * read again as CTR JSON carries the document's former status, hash and
+     * signature fields, and they are replaced by what is found here.
+     */
+    private async verifyAgainstSignedData(measurementValue:  IEDL40MeasurementValue,
+                                          document:          IEDL40Document | undefined): Promise<chargyInterfaces.VerificationResult> {
+
+        if (document == null || typeof document.raw !== "string" || document.raw === "" || typeof document.publicKey !== "string")
+            return chargyInterfaces.VerificationResult.Unvalidated;
+
+        let parsed: ParsedEDL40Document;
+
+        try {
+            parsed = parseEDL40(document.raw);
+        }
+        catch {
+            document.validationStatus = chargyInterfaces.VerificationResult.InvalidSignature;
+            return document.validationStatus;
+        }
+
+        const verification = await verifyEDL40Document(parsed, document.publicKey, this.chargy);
+
+        document.variant          = parsed.variant;
+        document.curve            = verification.curve;
+        document.serverId         = bytesToHex(parsed.serverId);
+        document.signedData       = bytesToHex(parsed.signedData);
+        document.hashValue        = verification.hashValue;
+        document.signatureHex     = bytesToHex(verification.signature);
+        document.signature        = rawSignatureToRS(verification.signature);
+        document.pagination       = parsed.pagination;
+        document.validationStatus = verification.status;
+
+        if (verification.status !== chargyInterfaces.VerificationResult.ValidSignature)
+            return verification.status;
+
+        // A record read as JSON may lack the measurement's key or state another.
+        const measurement = measurementValue.measurement as (chargeTransparencyRecord.IMeasurement & { publicKey?: unknown }) | undefined;
+        const shownKey    = measurement?.publicKey;
+
+        const sameMeasurement = measurement?.obis          === EDL40_OBIS  &&
+                                measurement.unit           === "kWh"       &&
+                                measurement.alreadyScaled  === true        &&
+                                (shownKey === undefined ||
+                                 (typeof shownKey === "string" && chargyLib.cleanHex(shownKey) === chargyLib.cleanHex(document.publicKey)));
+
+        const signedReading   = edl40SignedReadings(parsed).some(reading =>
+                                    measurementValue.timestamp    === reading.timestamp   &&
+                                    measurementValue.statusMeter  === reading.statusMeter &&
+                                    measurementValue.paginationId === reading.pagination  &&
+                                    chargyLib.sameDecimalValue(measurementValue.value, reading.value));
+
+        return sameMeasurement && signedReading
+                   ? chargyInterfaces.VerificationResult.ValidSignature
+                   : chargyInterfaces.VerificationResult.InvalidMeasurement;
 
     }
 
@@ -1205,55 +1301,22 @@ export class EDL40 {
             const signature = chargyLib.getArrayElement(signatures, index, "Missing EDL40 signature data");
             const document = chargyLib.getArrayElement(documents, index, "Missing EDL40 document");
 
-            if (signature.variant === "ISA_EDL_40_P")
-            {
-                values.push(this.toValue(
-                    signature.startEcDate,
-                    signature.startEcValue,
-                    signature.startEcScaler,
-                    bytesToHex(signature.startEcStatus),
-                    signature.pagination,
-                    document
-                ));
-
-                values.push(this.toValue(
-                    signature.actualEcDate,
-                    signature.actualEcValue,
-                    signature.actualEcScaler,
-                    bytesToHex(signature.actualEcStatus),
-                    signature.pagination,
-                    document
-                ));
-            }
-            else
-            {
-                values.push(this.toValue(
-                    signature.meterDate,
-                    signature.meterValue,
-                    signature.scaler,
-                    signature.status.toString(16).padStart(2, "0"),
-                    signature.pagination,
-                    document
-                ));
-            }
+            for (const reading of edl40SignedReadings(signature))
+                values.push(this.toValue(reading, document));
         }
 
         return values.sort((left, right) => left.timestamp.localeCompare(right.timestamp));
 
     }
 
-    private toValue(timestamp:    Date,
-                    valueWh:      bigint,
-                    scaler:       number,
-                    statusMeter:  string,
-                    pagination:   number,
-                    document:     IEDL40Document): IEDL40MeasurementValue {
+    private toValue(reading:   IEDL40SignedReading,
+                    document:  IEDL40Document): IEDL40MeasurementValue {
 
         return {
-            "timestamp":      timestamp.toISOString(),
-            "value":          scaledWhToKWh(valueWh, scaler),
-            "statusMeter":    statusMeter,
-            "paginationId":   pagination,
+            "timestamp":      reading.timestamp,
+            "value":          reading.value,
+            "statusMeter":    reading.statusMeter,
+            "paginationId":   reading.pagination,
             "signatures": [
                 document.signature
             ],

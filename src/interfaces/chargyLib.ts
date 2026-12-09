@@ -1296,6 +1296,34 @@ export function isOptionalNumber(value: unknown): value is number | undefined | 
  * @param value a decimal number
  * @returns true, when the given decimal number exists and is a valid decimal number
  */
+/**
+ * Whether two numbers given as Decimal, number or numeric string are equal.
+ * Anything else, including a missing value, is never equal.
+ */
+export function sameDecimalValue(left: unknown, right: unknown): boolean {
+
+    const toDecimal = (value: unknown): Decimal | null => {
+        if (Decimal.isDecimal(value))
+            return value;
+        if (typeof value === "number" || typeof value === "string")
+        {
+            try {
+                return new Decimal(value);
+            }
+            catch {
+                return null;
+            }
+        }
+        return null;
+    };
+
+    const leftDecimal  = toDecimal(left);
+    const rightDecimal = toDecimal(right);
+
+    return leftDecimal !== null && rightDecimal !== null && leftDecimal.eq(rightDecimal);
+
+}
+
 export function isMandatoryDecimal(value: unknown): value is Decimal {
 
     if (value instanceof Decimal || typeof value === "number")

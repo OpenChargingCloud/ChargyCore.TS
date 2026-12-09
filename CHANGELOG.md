@@ -9,6 +9,44 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Security
+
+- **EDL40 and PCDF readings are verified from their signed data, not from a
+  status the record states (`EDL40Crypt01.VerifyMeasurement` in
+  `src/EDL40.ts`, `PCDFCrypt01.VerifyMeasurement` in `src/PCDF.ts`):** both
+  verifiers used to take the `validationStatus` of the reading's document as
+  the reading's result. For a record read as CTR JSON that status comes from
+  the file, so a changed meter value, or a document whose signature does not
+  verify, was shown as a valid signature. They now parse the document's `raw`
+  signed data again, verify its signature with the document's key, and
+  require the reading shown (time, value, meter status, pagination, OBIS code
+  and unit) to be one the document signs; otherwise the reading is
+  `InvalidMeasurement` or `InvalidSignature`. A document without `raw` is
+  `Unvalidated`. The document's derived fields (hash, signature, status) are
+  replaced by those found now.
+- **A BSM reading's displayed value must be the signed RCR
+  (`BSMCrypt01.VerifyMeasurement`):** the signature covers RCR and the other
+  snapshot fields, but not the separate `value` that is shown. The import
+  compares them; a record read as CTR JSON was not compared. A different
+  value is now `InvalidMeasurement`.
+
+### Fixed
+
+- **OCMF sessions read as CTR JSON are verified again (`OCMFv1_x.VerifyMeasurement`
+  in `src/OCMF.ts`):** since 0.21.1 they were `Unvalidated`, although every
+  reading still carries its original OCMF document. A reading without a result
+  of this run is now verified from its `ocmfDocument.raw` with the document's
+  public key, the same way the import does, and must be a reading that document
+  signs, with the same OBIS code, unit and current type; a reading that does
+  not match is `InvalidMeasurement`, and the session as well. A reading without
+  an original document stays `Unvalidated` and shows no result, as in 0.21.1.
+  An application that exports a verified OCMF record and opens it again gets
+  the same verdict as for the original.
+- **Every OCMF reading shows the pagination counter of its own document:** a
+  session of several signed OCMF documents showed the counter (`PG`) and
+  transaction type of the first document on all readings. Each reading now
+  carries the values of the document that signs it.
+
 
 ## [0.22.1] - 2026-12-09
 

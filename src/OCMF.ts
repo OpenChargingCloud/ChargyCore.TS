@@ -38,6 +38,7 @@ import type { CompatibleCurve,
 import base32Decode                        from 'base32-decode';
 import { Decimal }                             from 'decimal.js';
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
+import { IsAChargeTransparencyRecord }   from './interfaces/IChargeTransparencyRecord'
 import type * as publicKeyInfoType         from './interfaces/IPublicKeyInfo'
 import * as publicKeyInfo                  from './interfaces/IPublicKeyInfo'
 import * as chargyLib                      from './interfaces/chargyLib'
@@ -183,6 +184,28 @@ export interface IOCMFv1_0Result extends chargyInterfaces.ICryptoResult
     signature?:                    chargyInterfaces.ISignatureRS
 }
 
+// Whether a reading shown is the reading an OCMF document signs: every field
+// taken from the signed payload must be the same.
+function sameSignedReading(shown:   IOCMFMeasurementValue,
+                           signed:  IOCMFMeasurementValue): boolean {
+
+    const same    = (left: unknown, right: unknown): boolean => (left ?? null) === (right ?? null);
+    const decimal = chargyLib.sameDecimalValue;
+
+    return same   (shown.timestamp,       signed.timestamp)       &&
+           same   (shown.timeSync,        signed.timeSync)        &&
+           same   (shown.transaction,     signed.transaction)     &&
+           same   (shown.transactionType, signed.transactionType) &&
+           same   (shown.pagination,      signed.pagination)      &&
+           same   (shown.errorIndex,      signed.errorIndex)      &&
+           same   (shown.errorFlags,      signed.errorFlags)      &&
+           same   (shown.status,          signed.status)          &&
+           decimal(shown.value,           signed.value)           &&
+           (shown.cumulatedLoss == null && signed.cumulatedLoss == null ||
+            decimal(shown.cumulatedLoss, signed.cumulatedLoss));
+
+}
+
 export class OCMFv1_x extends ACrypt {
 
     readonly curve: CompatibleCurve;
@@ -263,6 +286,11 @@ export class OCMFv1_x extends ACrypt {
                                     measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidSignature;
                                     break;
 
+                                // A signature that verifies, but not for the reading shown.
+                                case chargyInterfaces.VerificationResult.InvalidMeasurement:
+                                    measurementStatus = chargyInterfaces.SessionVerificationResult.InvalidMeasurement;
+                                    break;
+
                                 // NoOperation
                                 // StartValue
                                 // IntermediateValue
@@ -315,11 +343,87 @@ export class OCMFv1_x extends ACrypt {
 
         chargyLib.setInternalReference(measurementValue, "method", this);
 
-        // The measurement was already verified by the outer OCMF signature!
+        // A reading the OCMF parser read in this run carries the result of the
+        // signature check it made on the way. A record read as CTR JSON never
+        // does: the results a file states are dropped when it is read.
+        if (measurementValue.result !== undefined)
+            return { status: measurementValue.result.status };
 
-        return Promise.resolve({
-            status: measurementValue.result?.status ?? chargyInterfaces.VerificationResult.Unvalidated
-        });
+        const result = await this.verifyAgainstOriginalDocument(measurementValue);
+
+        // Without an original document nothing was verified: no result is shown.
+        if (result.status !== chargyInterfaces.VerificationResult.Unvalidated)
+            measurementValue.result = result;
+
+        return result;
+
+    }
+
+    // One OCMF document can sign several readings; it is verified once.
+    private readonly reverifiedDocuments = new Map<string, Promise<chargeTransparencyRecord.IChargeTransparencyRecord | chargyInterfaces.ISessionCryptoResult>>();
+
+    /**
+     * Verifies a reading of a record read again as CTR JSON from the original
+     * OCMF document it carries, the same way the import does, and checks that
+     * the reading shown is the one that document signs. Nothing the record
+     * states about a verification is taken over: the document's former status,
+     * key and signature fields are replaced by those of the document read again.
+     */
+    private async verifyAgainstOriginalDocument(measurementValue: IOCMFv1_0MeasurementValue): Promise<IOCMFv1_0Result>
+    {
+
+        const document  = measurementValue.ocmfDocument;
+        const publicKey = document?.publicKey;
+
+        if (document == null || typeof document.raw !== "string" || document.raw === "" || publicKey == null)
+            return { status: chargyInterfaces.VerificationResult.Unvalidated };
+
+        const cacheKey = JSON.stringify([ document.raw, publicKey, document.publicKeyEncoding ?? null ]);
+        let   reread   = this.reverifiedDocuments.get(cacheKey);
+
+        if (reread === undefined)
+        {
+            reread = new OCMF(this.chargy).TryToParseOCMFDocument(document.raw, publicKey, document.publicKeyEncoding);
+            this.reverifiedDocuments.set(cacheKey, reread);
+        }
+
+        const record = await reread;
+
+        if (!IsAChargeTransparencyRecord(record))
+            return { status: chargyInterfaces.VerificationResult.InvalidSignature };
+
+        const measurement = measurementValue.measurement;
+        const candidates  = (record.chargingSessions ?? []).flatMap(session => session.measurements ?? []) as IOCMFMeasurement[];
+
+        for (const signedMeasurement of candidates)
+        {
+
+            if (measurement?.obis !== signedMeasurement.obis ||
+                measurement.unit  !== signedMeasurement.unit ||
+                measurement.currentType !== signedMeasurement.currentType)
+                continue;
+
+            for (const signed of signedMeasurement.values)
+            {
+                if (sameSignedReading(measurementValue, signed))
+                {
+                    // Show the document as it was read and verified now.
+                    measurementValue.ocmfDocument = signed.ocmfDocument;
+                    return signed.result ?? { status: chargyInterfaces.VerificationResult.Unvalidated };
+                }
+            }
+
+        }
+
+        const documentStatus = candidates.flatMap(signedMeasurement => signedMeasurement.values).
+                                          find(signed => signed.ocmfDocument?.raw === document.raw)?.result?.status;
+
+        // A document that verifies, but does not sign the reading shown.
+        return {
+            status: documentStatus === undefined || documentStatus === chargyInterfaces.VerificationResult.ValidSignature
+                        ? chargyInterfaces.VerificationResult.InvalidMeasurement
+                        : documentStatus
+        };
 
     }
 
@@ -1626,7 +1730,35 @@ export class OCMF {
                     for (const ocmfJSONDocument of OCMFJSONDocuments)
                     {
 
-                        // ToDo: Validate the pagination!
+                        // Every document carries its own pagination counter (PG). The
+                        // readings of a document are shown with that document's counter,
+                        // not with the counter of the first document of the session.
+                        const documentPaging          = typeof ocmfJSONDocument.payload.PG === "string"
+                                                            ? ocmfJSONDocument.payload.PG
+                                                            : "";
+                        const documentPagingPrefix    = documentPaging.length > 0
+                                                            ? documentPaging.charAt(0).toLowerCase()
+                                                            : null;
+                        const documentTransactionType = documentPagingPrefix === 't'
+                                                            ? OCMFTransactionTypes.transaction
+                                                            : documentPagingPrefix === 'f'
+                                                                  ? OCMFTransactionTypes.fiscal
+                                                                  : OCMFTransactionTypes.undefined;
+                        const documentPagination      = documentPaging.length > 1
+                                                            ? chargyLib.parseNumber(documentPaging.substring(1))
+                                                            : null;
+
+                        if (documentTransactionType === OCMFTransactionTypes.undefined) return {
+                            status:    chargyInterfaces.SessionVerificationResult.InvalidSessionFormat,
+                            message:   this.chargy.GetMultilanguageText("The given OCMF data does not have a valid transaction type!"),
+                            certainty: 0
+                        }
+
+                        if (!chargyLib.isMandatoryNumber(documentPagination)) return {
+                            status:    chargyInterfaces.SessionVerificationResult.InvalidSessionFormat,
+                            message:   this.chargy.GetMultilanguageText("The given OCMF data does not have a valid pagination counter!"),
+                            certainty: 0
+                        }
 
                         let inheritedReading: Partial<IOCMFReading> = {};
 
@@ -1786,8 +1918,8 @@ export class OCMF {
                                     "timeSync":            timeSync,                    // "U"|"I"|"S"|"R"
                                     "transaction":         transaction,                 // "B"|"C"|"X"|"E"|"L"|"R"|"A"|"P"|"S"|"T"|null
                                     "value":               new Decimal(readingValue),   // 2935.6
-                                    "transactionType":     transactionType,             // "T"     ToDo: Serialize this to a string!
-                                    "pagination":          pagination,                  // "9289"
+                                    "transactionType":     documentTransactionType,     // "T"     ToDo: Serialize this to a string!
+                                    "pagination":          documentPagination,          // "9289"
                                     "errorIndex":          errorIndex,
                                     "errorFlags":          errorFlags,                  // ""
                                     "cumulatedLoss":       cumulatedLoss != null && cumulatedLoss !== 0                // 0.0

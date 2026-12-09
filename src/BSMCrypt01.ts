@@ -171,6 +171,11 @@ export interface IBSMCrypt01Result extends chargyInterfaces.ICryptoResult
 }
 
 
+function bsmValueIsSignedRCR(measurementValue: IBSMMeasurementValue): boolean {
+    return Number.isFinite(measurementValue.RCR) &&
+           chargyLib.sameDecimalValue(measurementValue.value, measurementValue.RCR);
+}
+
 export class BSMCrypt01 extends ACrypt {
 
     readonly curve: CompatibleCurve;
@@ -1314,6 +1319,15 @@ export class BSMCrypt01 extends ACrypt {
                             // BSM flags structural validation issues independently of the signature result.
                             if (measurementValue.errors && measurementValue.errors.length > 0)
                                 return setResult(chargyInterfaces.VerificationResult.ValidationError);
+
+                            // The value shown is not part of the signed data: it must be
+                            // the signed RCR. The import checks this too, but a record
+                            // read again as CTR JSON is only checked here.
+                            if (signatureValid && !bsmValueIsSignedRCR(measurementValue))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
+                            }
 
                             if (signatureValid)
                                 return setResult(chargyInterfaces.VerificationResult.ValidSignature);

@@ -461,8 +461,13 @@ export class PCDFCrypt01 extends ACrypt {
 
                 const result = await this.VerifyMeasurement(measurementValue);
 
-                if (result.status !== chargyInterfaces.VerificationResult.ValidSignature)
-                    sessionResult = chargyInterfaces.SessionVerificationResult.InvalidSignature;
+                if (result.status !== chargyInterfaces.VerificationResult.ValidSignature &&
+                    sessionResult === chargyInterfaces.SessionVerificationResult.ValidSignature)
+                    sessionResult = result.status === chargyInterfaces.VerificationResult.InvalidMeasurement
+                                        ? chargyInterfaces.SessionVerificationResult.InvalidMeasurement
+                                        : result.status === chargyInterfaces.VerificationResult.Unvalidated
+                                              ? chargyInterfaces.SessionVerificationResult.Unvalidated
+                                              : chargyInterfaces.SessionVerificationResult.InvalidSignature;
             }
         }
 
@@ -485,20 +490,77 @@ export class PCDFCrypt01 extends ACrypt {
             status: chargyInterfaces.VerificationResult.InvalidMeasurement
         };
 
-        if (measurementValue.pcdfDocument == null)
+        const stored = measurementValue.pcdfDocument;
+
+        if (stored == null)
         {
             measurementValue.result = result;
             return result;
         }
 
-        result.status      = measurementValue.pcdfDocument.validationStatus;
-        result.hashValue   = measurementValue.pcdfDocument.hashValue;
-        result.publicKey   = measurementValue.pcdfDocument.publicKeyHex;
-        result.signature   = measurementValue.pcdfDocument.data.signature;
+        if (typeof stored.raw !== "string" || stored.raw === "")
+        {
+            result.status = chargyInterfaces.VerificationResult.Unvalidated;
+            measurementValue.result = result;
+            return result;
+        }
+
+        // Verify from the original document, the same way the import does.
+        // Nothing the record states about a verification is taken over: a
+        // record read again as CTR JSON carries the document's former status,
+        // hash and parsed fields, and they are replaced by what is found here.
+        let document: IPCDFDocument;
+
+        try
+        {
+            const parsed = parsePCDFDocument(stored.raw);
+            document = {
+                "@context":        "PCDF",
+                raw:               parsed.raw,
+                fields:            parsed.fields,
+                signedPayload:     parsed.signedPayload,
+                hashAlgorithm:     "SHA256",
+                hashValue:         "",
+                data:              validatePCDFFields(parsed.fields),
+                publicKeyHex:      normalizePCDFPublicKeyHex(parsed.fields.PK),
+                signatureHex:      parsed.fields.SG,
+                validationStatus:  chargyInterfaces.VerificationResult.Unvalidated
+            };
+        }
+        catch
+        {
+            result.status = chargyInterfaces.VerificationResult.InvalidSignature;
+            measurementValue.result = result;
+            return result;
+        }
+
+        document.validationStatus    = await verifyPCDFDocument(document, this.chargy);
+        measurementValue.pcdfDocument = document;
+
+        const measurement = measurementValue.measurement;
+        const meterKeys   = measurement !== undefined
+                                ? this.getMeter(measurement.energyMeterId)?.publicKeys ?? []
+                                : [];
+
+        const sameReading = measurement?.obis         === PCDF_PREFIX                            &&
+                            measurement.unit          === document.data.readingUnit              &&
+                            measurement.alreadyScaled === true                                   &&
+                            measurementValue.timestamp === document.data.stopTime                &&
+                            measurementValue.statusMeter === (document.data.stopPresent ? "G" : "E") &&
+                            chargyLib.sameDecimalValue(measurementValue.value, document.data.readingValue)  &&
+                            meterKeys.every(key => typeof key.value !== "string" ||
+                                                   normalizePCDFPublicKeyHex(key.value) === document.publicKeyHex);
+
+        result.status      = document.validationStatus === chargyInterfaces.VerificationResult.ValidSignature && !sameReading
+                                 ? chargyInterfaces.VerificationResult.InvalidMeasurement
+                                 : document.validationStatus;
+        result.hashValue   = document.hashValue;
+        result.publicKey   = document.publicKeyHex;
+        result.signature   = document.data.signature;
 
         measurementValue.result = result;
 
-        return Promise.resolve(result);
+        return result;
 
     }
 
