@@ -11,7 +11,12 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.22.0 was released on npm on 2026-12-09.** This minor release contains one breaking
+**0.22.1 is prepared for release.** This patch release moves to
+`@vanaheimr/cose` 0.16.1, which verifies Ed25519 strictly by RFC 8032, as
+ChargyCore's own EdDSA verification already does. See the
+[changelog](CHANGELOG.md#0221---2026-12-09) for details.
+
+0.22.0 was released on npm on 2026-12-09. This minor release contains one breaking
 change: `Ed25519ctx` now needs a non-empty context (RFC 8032), for signing and
 verifying alike; use `Ed25519` for signatures without a context. It also reports
 a malformed charge transparency record as `InvalidSessionFormat` instead of
@@ -215,7 +220,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.22.0 is released on npm. The commands below record the release
+Version 0.22.1 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -238,10 +243,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.22.0 -m "v0.22.0"
-git push origin master v0.22.0
-git push git1 master v0.22.0
-git push git2 master v0.22.0
+git tag -s v0.22.1 -m "v0.22.1"
+git push origin master v0.22.1
+git push git1 master v0.22.1
+git push git2 master v0.22.1
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -249,10 +254,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.22.0.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.22.1.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.22.0` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.22.1` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. WWCP POI 0.2.0 is also published.
 Applications using POI must update that separate package as well; Core intentionally

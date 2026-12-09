@@ -9,6 +9,9 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.22.1] - 2026-12-09
+
 ### Internal dependencies
 
 - `@vanaheimr/cose` 0.15.1 → 0.16.1. COSE now verifies Ed25519 strictly by
