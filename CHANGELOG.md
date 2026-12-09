@@ -9,8 +9,15 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.22.2] - 2026-12-09
+
 ### Security
 
+- **Only 0.22.2 and later are supported for security updates** (`SECURITY.md`).
+  Earlier versions show a forged EDL40, PCDF or BSM reading in a charge
+  transparency record read as JSON as validly signed (below) and get no
+  backport.
 - **EDL40 and PCDF readings are verified from their signed data, not from a
   status the record states (`EDL40Crypt01.VerifyMeasurement` in
   `src/EDL40.ts`, `PCDFCrypt01.VerifyMeasurement` in `src/PCDF.ts`):** both

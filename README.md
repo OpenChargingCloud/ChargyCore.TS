@@ -11,10 +11,16 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.22.1 is prepared for release.** This patch release moves to
-`@vanaheimr/cose` 0.16.1, which verifies Ed25519 strictly by RFC 8032, as
-ChargyCore's own EdDSA verification already does. See the
-[changelog](CHANGELOG.md#0221---2026-12-09) for details.
+**0.22.2 is prepared for release.** This patch release is a security fix: a
+charge transparency record read as JSON no longer shows a forged EDL40, PCDF or
+BSM reading as validly signed. EDL40, PCDF and OCMF readings in such a record
+are verified again from the signed data they carry, and the reading shown must
+be one that data signs. Only 0.22.2 and later receive security updates (see
+[`SECURITY.md`](SECURITY.md) and the
+[changelog](CHANGELOG.md#0222---2026-12-09)).
+
+0.22.1 was released on npm on 2026-12-09. It moved to `@vanaheimr/cose` 0.16.1,
+which verifies Ed25519 strictly by RFC 8032.
 
 0.22.0 was released on npm on 2026-12-09. This minor release contains one breaking
 change: `Ed25519ctx` now needs a non-empty context (RFC 8032), for signing and
@@ -25,8 +31,7 @@ importing it, and moves to `@noble/curves` 2.5.0, `@noble/hashes` 2.5.0 and
 [changelog](CHANGELOG.md#0220---2026-12-09) for details and migration notes.
 
 0.21.1 stopped a charge transparency record read as JSON from bringing its own
-verification results along. Only 0.21.1 and later receive security updates
-(see [`SECURITY.md`](SECURITY.md) and the
+verification results along (see the
 [changelog](CHANGELOG.md#0211---2026-12-05)).
 
 0.19.0 introduced the strict DOM-free WELMEC 7.2 /
@@ -220,7 +225,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.22.1 is prepared for npm release. The commands below record the release
+Version 0.22.2 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -243,10 +248,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.22.1 -m "v0.22.1"
-git push origin master v0.22.1
-git push git1 master v0.22.1
-git push git2 master v0.22.1
+git tag -s v0.22.2 -m "v0.22.2"
+git push origin master v0.22.2
+git push git1 master v0.22.2
+git push git2 master v0.22.2
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -254,10 +259,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.22.1.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.22.2.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.22.1` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.22.2` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. WWCP POI 0.2.0 is also published.
 Applications using POI must update that separate package as well; Core intentionally

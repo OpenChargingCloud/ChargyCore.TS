@@ -8,14 +8,16 @@ The following versions are actively supported for security updates:
 
 | Version   | Supported          |
 | --------- | ------------------ |
-| >= 0.21.1 | :white_check_mark: |
-| 0.21.0    | :x:                |
-| < 0.21    | :x:                |
+| >= 0.22.2 | :white_check_mark: |
+| < 0.22.2  | :x:                |
 
-Versions before 0.21.1 take the verification result a reading carries in a
-charge transparency record read as JSON at face value, so a forged record can
-show an OCMF session without any signature as valid (see
-[`CHANGELOG.md`](CHANGELOG.md), 0.21.1). Please upgrade to 0.21.1 or later.
+Versions before 0.22.2 take the verification status an EDL40 or PCDF document
+carries in a charge transparency record read as JSON at face value, and do not
+compare a BSM reading's displayed value with its signed RCR in such a record.
+A forged record can therefore show a changed meter value as validly signed.
+Versions before 0.21.1 do the same for OCMF sessions, even without any
+signature. See [`CHANGELOG.md`](CHANGELOG.md), 0.22.2 and 0.21.1. Please
+upgrade to 0.22.2 or later.
 
 ## Reporting a Vulnerability
 
