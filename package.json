@@ -83,7 +83,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@oozcitak/dom": "3.0.1",
+    "@oozcitak/dom": "5.1.0",
     "@types/node": "^26.6.11",
     "@vitest/browser": "^5.1.2",
     "@vitest/browser-playwright": "^5.1.2",
