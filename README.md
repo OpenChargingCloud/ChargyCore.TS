@@ -11,7 +11,7 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.22.0 is prepared for release.** This minor release contains one breaking
+**0.22.0 was released on npm on 2026-12-09.** This minor release contains one breaking
 change: `Ed25519ctx` now needs a non-empty context (RFC 8032), for signing and
 verifying alike; use `Ed25519` for signatures without a context. It also reports
 a malformed charge transparency record as `InvalidSessionFormat` instead of
@@ -215,7 +215,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.22.0 is prepared for npm release. The commands below record the release
+Version 0.22.0 is released on npm. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
