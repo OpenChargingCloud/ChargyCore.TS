@@ -9,6 +9,15 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Internal dependencies
+
+- `@vanaheimr/cose` 0.15.1 → 0.16.1. COSE now verifies Ed25519 strictly by
+  RFC 8032 instead of ZIP-215, as ChargyCore's own EdDSA verification already
+  does; every signature an RFC 8032 signer makes still verifies. It also adds
+  the ML-DSA-44 + Ed25519 composite of RFC 10073, which ChargyCore does not
+  use yet. 0.16.0 is skipped: its declarations referred to the `NodeJS`
+  namespace and broke the packed-consumer type check.
+
 
 ## [0.22.0] - 2026-12-09
 
