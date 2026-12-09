@@ -45,7 +45,11 @@ versions and are always listed first below.
 - **Every OCMF reading shows the pagination counter of its own document:** a
   session of several signed OCMF documents showed the counter (`PG`) and
   transaction type of the first document on all readings. Each reading now
-  carries the values of the document that signs it.
+  carries the values of the document that signs it. Every document of a
+  session must therefore have a valid `PG` (`T` or `F` and a number), as OCMF
+  requires; before, only the first document's was checked, and a session
+  whose later documents have none or a malformed one is now
+  `InvalidSessionFormat`.
 
 
 ## [0.22.1] - 2026-12-09

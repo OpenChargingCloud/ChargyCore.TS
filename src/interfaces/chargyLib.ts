@@ -1292,11 +1292,6 @@ export function isOptionalNumber(value: unknown): value is number | undefined | 
 }
 
 /**
- * Ensures, that the given decimal number exists and is a valid decimal number
- * @param value a decimal number
- * @returns true, when the given decimal number exists and is a valid decimal number
- */
-/**
  * Whether two numbers given as Decimal, number or numeric string are equal.
  * Anything else, including a missing value, is never equal.
  */
@@ -1324,6 +1319,11 @@ export function sameDecimalValue(left: unknown, right: unknown): boolean {
 
 }
 
+/**
+ * Ensures, that the given decimal number exists and is a valid decimal number
+ * @param value a decimal number
+ * @returns true, when the given decimal number exists and is a valid decimal number
+ */
 export function isMandatoryDecimal(value: unknown): value is Decimal {
 
     if (value instanceof Decimal || typeof value === "number")
