@@ -35,12 +35,16 @@ describe("CryptoUtils", () => {
         const suite     = getSignatureSuite(algorithm);
         const keyPair   = suite.generateKeyPair();
         const message   = new TextEncoder().encode("Chargy signature provider test");
-        const signature = suite.sign(message, keyPair.privateKey);
+        // Ed25519ctx is only defined with a non-empty context (RFC 8032).
+        const options   = algorithm === "Ed25519ctx"
+                              ? { context: new TextEncoder().encode("ChargyCore/provider-test/v1") }
+                              : {};
+        const signature = suite.sign(message, keyPair.privateKey, options);
         const publicKey = keyPair.publicKey ?? suite.getPublicKey(keyPair.privateKey);
 
         expect(suite.isValidPublicKey(publicKey)).toBe(true);
-        expect(suite.verify(message, signature, publicKey)).toBe(true);
-        expect(suite.verify(new TextEncoder().encode("tampered"), signature, publicKey)).toBe(false);
+        expect(suite.verify(message, signature, publicKey, options)).toBe(true);
+        expect(suite.verify(new TextEncoder().encode("tampered"), signature, publicKey, options)).toBe(false);
 
     });
 
@@ -56,6 +60,49 @@ describe("CryptoUtils", () => {
             signatureEncoding: "raw"
         });
         await expect(verifyJSONMessageSignatures(JSON.stringify(message))).resolves.toBe(true);
+
+    });
+
+    test.each([
+        [ "no context",    undefined ],
+        [ "empty context", new Uint8Array(0) ]
+    ])("rejects Ed25519ctx with %s when signing and verifying", (_name, context) => {
+
+        const suite     = getSignatureSuite("Ed25519ctx");
+        const keyPair   = suite.generateKeyPair();
+        const message   = new TextEncoder().encode("Chargy Ed25519ctx context test");
+        const signature = suite.sign(message, keyPair.privateKey, { context: new TextEncoder().encode("ctx") });
+        const publicKey = keyPair.publicKey ?? suite.getPublicKey(keyPair.privateKey);
+        const options   = context == null ? {} : { context };
+
+        expect(() => suite.sign(message, keyPair.privateKey, options)).toThrow(/non-empty context/);
+        expect(() => suite.verify(message, signature, publicKey, options)).toThrow(/non-empty context/);
+
+    });
+
+    test("reports a stored Ed25519ctx signature without its context as invalid", async () => {
+
+        const message: SignedJSONMessage = { chargingSession: "context-stripped" };
+        const keyPair = generateSignatureKeyPair("Ed25519ctx");
+
+        await expect(signJSONMessage(message, [ keyPair ], {
+            context: new TextEncoder().encode("ChargyCore/session-signature/v1")
+        })).resolves.toBe(true);
+        await expect(signJSONMessage({ chargingSession: "no-context" }, [ keyPair ])).rejects.toThrow(/non-empty context/);
+
+        const signature = message.signatures?.[0];
+        if (signature == null) throw new Error("Expected a signature");
+        delete signature.context;
+        delete signature.contextHEX;
+
+        const result = await verifyJSONSignature(message, signature);
+        expect(result).toBe(false);
+        const results = await verifyJSONMessageSignatureResults(JSON.stringify(message));
+        expect(results).toMatchObject({
+            status:     JSONSignatureVerificationStatus.False,
+            signatures: { "0": { status: JSONSignatureVerificationStatus.InvalidSignature } }
+        });
+        expect(results.signatures["0"]?.description).toMatch(/non-empty context/);
 
     });
 

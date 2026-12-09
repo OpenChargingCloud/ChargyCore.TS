@@ -172,9 +172,10 @@ describe("SignatureCrypto, secp224k1 and CryptoUtils branch coverage", () => {
         const ctx        = new TextEncoder().encode("ctx");
         expect(edCtxSuite.isValidPrivateKey(edKey.privateKey)).toBe(true);
         expect(edCtxSuite.isValidPublicKey(edCtxSuite.getPublicKey(edKey.privateKey))).toBe(true);
-        expect(() => edCtxSuite.sign(msg, edKey.privateKey, { prehashed: true })).toThrow(/Ed25519ph/);
-        expect(() => edCtxSuite.sign(msg, edKey.privateKey, { encoding: "der" })).toThrow(/raw encoding/);
-        expect(() => edCtxSuite.sign(msg, edKey.privateKey, { extraEntropy: false })).toThrow(/extraEntropy/);
+        expect(() => edCtxSuite.sign(msg, edKey.privateKey)).toThrow(/non-empty context/);
+        expect(() => edCtxSuite.sign(msg, edKey.privateKey, { context: ctx, prehashed: true })).toThrow(/Ed25519ph/);
+        expect(() => edCtxSuite.sign(msg, edKey.privateKey, { context: ctx, encoding: "der" })).toThrow(/raw encoding/);
+        expect(() => edCtxSuite.sign(msg, edKey.privateKey, { context: ctx, extraEntropy: false })).toThrow(/extraEntropy/);
         const edSig = edCtxSuite.sign(msg, edKey.privateKey, { context: ctx });
         expect(edCtxSuite.verify(msg, edSig, edKey.publicKey ?? new Uint8Array(), { context: ctx })).toBe(true);
 

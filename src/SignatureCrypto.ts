@@ -185,7 +185,7 @@ class NobleEdDSASuite implements SignatureSuite {
                 privateKey: Uint8Array,
                 options: SignatureOperationOptions = {}): Uint8Array {
 
-        assertRawEdDSAOptions(options);
+        assertRawEdDSAOptions(this.algorithm, options);
         return options.context == null
                    ? this.curve.sign(message, privateKey)
                    : this.curve.sign(message, privateKey, { context: options.context });
@@ -197,7 +197,7 @@ class NobleEdDSASuite implements SignatureSuite {
                   publicKey: Uint8Array,
                   options: SignatureOperationOptions = {}): boolean {
 
-        assertRawEdDSAOptions(options);
+        assertRawEdDSAOptions(this.algorithm, options);
         return options.context == null
                    ? this.curve.verify(signature, message, publicKey, { zip215: false })
                    : this.curve.verify(signature, message, publicKey, {
@@ -443,7 +443,12 @@ function detectECDSAEncoding(signature: Uint8Array, expectedCompactLength?: numb
     return signature[0] === 0x30 && !isKnownCompactLength ? "der" : "compact";
 }
 
-function assertRawEdDSAOptions(options: SignatureOperationOptions): void {
+function assertRawEdDSAOptions(algorithm: NobleEdDSAAlgorithm, options: SignatureOperationOptions): void {
+    // RFC 8032 says the context of Ed25519ctx should not be empty, and
+    // @noble/curves 2.5 rejects an empty one. Checking it here gives callers a
+    // clear message on signing and on verification alike.
+    if (algorithm === "Ed25519ctx" && (options.context == null || options.context.length === 0))
+        throw new TypeError("Ed25519ctx needs a non-empty context (RFC 8032). Use Ed25519 for signatures without a context.");
     if (options.prehashed != null)
         throw new TypeError("Select Ed25519ph or Ed448ph instead of using the prehashed option with EdDSA.");
     if (options.encoding != null && options.encoding !== "raw")
