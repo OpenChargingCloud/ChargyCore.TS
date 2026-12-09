@@ -9,6 +9,17 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Added
+
+- **SBOM validation against the official schemas** (`npm run sbom:validate`,
+  `scripts/validate-sboms.mjs`, development only): `artifacts/sbom.cdx.json` and
+  `artifacts/sbom.spdx.json` are validated offline against the CycloneDX 1.6 and
+  SPDX 2.3 schemas vendored in `schemas/`, each pinned by SHA-256 (the same
+  script and schemas as ChargyGUI.TS). Ajv 8.20.0 in strict mode with
+  `ajv-formats` and `ajv-formats-draft2019`. The CI job `supply-chain-audit`
+  runs it after the determinism check. Before, the SBOMs were only checked
+  structurally by `tests/build/bundle-conditions.test.js`.
+
 
 ## [0.22.2] - 2026-12-09
 

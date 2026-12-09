@@ -168,7 +168,7 @@ flowchart LR
 | **Anhang I Teil I (2)(e)/(f) — Integrität & Vertraulichkeit** | Verifikationspfade arbeiten rein lesend auf öffentlichen Schlüsseln; kanonische JSON-Serialisierung (RFC 8785); striktes EdDSA (`zip215: false`); Schutz gegen Duplicate-JSON-Keys | [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts), [`tests/CanonicalJSON.test.ts`](../tests/CanonicalJSON.test.ts), [`tests/AdversarialSecurity.tests.ts`](../tests/AdversarialSecurity.tests.ts) |
 | **Anhang I Teil I (2)(g)/(i) — Verfügbarkeit & DoS-Härtung** | Harte Grenzen bei Archiv-Entpackung: Tiefe `<= 5`, Einträge `<= 1000`, Größe `<= 50 MiB`; Streaming-Abbruch bei GZIP & BZIP2 | [`src/chargy.ts`](../src/chargy.ts), [`tests/SecurityHardening.tests.ts`](../tests/SecurityHardening.tests.ts), [`tests/AdversarialSecurity.tests.ts`](../tests/AdversarialSecurity.tests.ts) |
 | **Anhang I Teil I (2)(j) — Minimierung der Angriffsfläche** | 100 % DOM-/HTML-freier Kern (kein XSS-Sink, kein `innerHTML`, kein `eval`); striktes TypeScript & ESLint (`--max-warnings=0`) | [`tests/build/bundle-conditions.test.js`](../tests/build/bundle-conditions.test.js), [`eslint.config.js`](../eslint.config.js) |
-| **Anhang I Teil II (1) — Maschinenlesbare SBOM** | Deterministische Erzeugung von **CycloneDX 1.6** (`sbom.cdx.json`) **und** **SPDX 2.3** (`sbom.spdx.json`) ausgehend vom Root-`package.json`-Abhängigkeitsgraphen (inkl. optionaler Laufzeitpakete wie `pngjs`), mit spezifikationskonformen Hashbezeichnern (`SHA-512` in CycloneDX, `SHA512` in SPDX), PURLs, Lizenzen, Abhängigkeitsgraph sowie automatisierter Schema- und `SOURCE_DATE_EPOCH`-Determinismusprüfung | [`scripts/generate-sbom.mjs`](../scripts/generate-sbom.mjs), [`tests/build/bundle-conditions.test.js`](../tests/build/bundle-conditions.test.js), CI-Job `supply-chain-audit` |
+| **Anhang I Teil II (1) — Maschinenlesbare SBOM** | Deterministische Erzeugung von **CycloneDX 1.6** (`sbom.cdx.json`) **und** **SPDX 2.3** (`sbom.spdx.json`) ausgehend vom Root-`package.json`-Abhängigkeitsgraphen (inkl. optionaler Laufzeitpakete wie `pngjs`), mit spezifikationskonformen Hashbezeichnern (`SHA-512` in CycloneDX, `SHA512` in SPDX), PURLs, Lizenzen, Abhängigkeitsgraph automatisierter Struktur- und `SOURCE_DATE_EPOCH`-Determinismusprüfung sowie Offline-Validierung gegen die SHA-256-gepinnten offiziellen Schemas (`schemas/`) | [`scripts/generate-sbom.mjs`](../scripts/generate-sbom.mjs), [`scripts/validate-sboms.mjs`](../scripts/validate-sboms.mjs), [`tests/build/bundle-conditions.test.js`](../tests/build/bundle-conditions.test.js), CI-Job `supply-chain-audit` |
 | **Anhang I Teil II (2)/(5) & Art. 14 — Schwachstellenbehandlung & Meldefähigkeit** | Vertrauliche Meldung über GitHub Private Vulnerability Reporting sowie PGP (`0xC6CBE6A4`); klare Support-Versionstabelle (nur `>= 0.22.2`). Bei Integration in kommerzielle Produkte unterstützt die Versionierungs- und Advisory-Struktur die **24h-Frühwarnung / 72h-Meldung** nach Art. 14 CRA gegenüber ENISA/CSIRT | [`SECURITY.md`](../SECURITY.md), [`CHANGELOG.md`](../CHANGELOG.md) |
 | **Anhang I Teil II (8) & Anhang VII — Technische Dokumentation & Reproduzierbarkeit** | Zweckbestimmung, Architektur (Abschnitt 2), Risikobewertung (Abschnitt 3), Traceability Matrix (Abschnitt 5), Krypto-Inventar (Abschnitt 6) sowie **Cross-OS Reproducible Builds (Linux vs. Windows vs. macOS)** inkl. Tarball-Hashes | [`scripts/verify-reproducible-build.mjs`](../scripts/verify-reproducible-build.mjs), [`scripts/compare-cross-os-builds.mjs`](../scripts/compare-cross-os-builds.mjs), [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
 
@@ -178,7 +178,7 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 
 | NIS2-Artikel (RL 2022/2555) | Anforderung an den Betreiber (CPO / eMSP) | Konkreter Nachweis durch `ChargyCore.TS` |
 |---|---|---|
-| **Art. 21 Abs. 2 lit. d — Sicherheit der Lieferkette** | Nachvollziehbarkeit von Komponenten, Drittbibliotheken und Build-Integrität bei Zulieferern | Deterministische **CycloneDX-1.6- & SPDX-2.3-SBOMs**, lockfile-gepinnte Abhängigkeiten (`package-lock.json`), **Cross-OS Reproducible Builds (Linux/Windows/macOS)** mit `SHA512SUMS.txt` & `TARBALL-SHA512SUMS.txt`, automatisierter `npm audit`-Check |
+| **Art. 21 Abs. 2 lit. d — Sicherheit der Lieferkette** | Nachvollziehbarkeit von Komponenten, Drittbibliotheken und Build-Integrität bei Zulieferern | Deterministische & **offline schema-validierte CycloneDX-1.6- & SPDX-2.3-SBOMs**, lockfile-gepinnte Abhängigkeiten (`package-lock.json`), **Cross-OS Reproducible Builds (Linux/Windows/macOS)** mit `SHA512SUMS.txt` & `TARBALL-SHA512SUMS.txt`, automatisierter `npm audit`-Check |
 | **Art. 21 Abs. 2 lit. e — Sicherheit bei Erwerb, Entwicklung & Wartung inkl. Schwachstellenmanagement** | Geordneter Prozess für Schwachstellenmeldungen, Patches und sichere Entwicklung | [`SECURITY.md`](../SECURITY.md) (Private Vulnerability Reporting + PGP `0xC6CBE6A4`), strikte statische Analyse (`tsc`, `eslint --max-warnings=0`), dokumentierte Patch- & PTB-Freeze-Regeln (Abschnitt 8), lückenloses [`CHANGELOG.md`](../CHANGELOG.md) |
 | **Art. 21 Abs. 2 lit. f — Bewertung der Wirksamkeit von Risikomanagementmaßnahmen** | Kontinuierliche, reproduzierbare technische Verifikation statt bloßer Papierkonzepte | Automatisierte CI-Prüfung über 3 Betriebssysteme & 3 Node-Versionen: 513 Node-Tests (45 Suites), 8 Bundle-/SBOM-Tests, 8 gepackte Chromium-E2E-Tests (inkl. signiertem CTR-EV), **22 erzwungene Branch-Coverage-Gates** (13 zentrale Krypto-/Trust-Module bei 82–95 % + 9 CTR-EV-/mCBOR-/COSE-Module bei 72–85 %) und Adversarial-/Fuzz-Tests (`tests/AdversarialSecurity.tests.ts`) |
 | **Art. 21 Abs. 2 lit. h — Konzepte und Verfahren für Kryptografie und Verschlüsselung** | Vollständige Transparenz über eingesetzte Algorithmen, Schlüssellängen, Altlasten und Post-Quantum-Readiness | Vollständiges Kryptografie-Inventar (Abschnitt 6) mit klarer Abgrenzung historischer Eichrechts-Kurven (`secp192r1`/`secp224k1`, in OCMF gesperrt), Verzicht auf `elliptic` und vorhandenem **NIST-FIPS-204-Post-Quantum-Migrationspfad (`ML-DSA-44/65/87`)** |
@@ -275,7 +275,7 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 
 ## 7. SBOM, Checksummen & Cross-OS Reproducible-Build-Prüfung (Linux vs. Windows vs. macOS)
 
-Für eine lückenlose Nachvollziehbarkeit im PTB-Einfrierprozess (Software-Identifikation über SHA-512), für **EU CRA Anhang I Teil II** (maschinenlesbare SBOM & Lieferkettenintegrität) sowie für **EU NIS2 Art. 21(2)(d)** stehen reproduzierbare, Zero-Dependency-Skripte direkt im Repository bereit und laufen automatisch in GitHub Actions.
+Für eine lückenlose Nachvollziehbarkeit im PTB-Einfrierprozess (Software-Identifikation über SHA-512), für **EU CRA Anhang I Teil II** (maschinenlesbare SBOM & Lieferkettenintegrität) sowie für **EU NIS2 Art. 21(2)(d)** stehen reproduzierbare Skripte (ohne Abhängigkeiten, bis auf die Ajv-basierte Schemaprüfung) direkt im Repository bereit und laufen automatisch in GitHub Actions.
 
 ### 7.1 Lokale & CI-Befehle
 
@@ -286,6 +286,7 @@ Für eine lückenlose Nachvollziehbarkeit im PTB-Einfrierprozess (Software-Ident
 | `npm run verify:cross-os` | [`scripts/compare-cross-os-builds.mjs`](../scripts/compare-cross-os-builds.mjs) | Vergleicht mehrere `build-manifest.json`-Dateien aus unabhängigen Betriebssystem-Builds (Linux, Windows, macOS) auf 100 % Byte-Identität aller 14 veröffentlichten Dateien sowie der `.tar`- und `.tgz`-Tarball-Hashes und erzeugt JSON-/Markdown-Berichte |
 | `npm run checksums` | [`scripts/verify-reproducible-build.mjs`](../scripts/verify-reproducible-build.mjs) (`--checksums-only`) | Erzeugt die Prüfsummendateien über den aktuellen Build-Stand inkl. Tarball ohne zweiten Build-Durchlauf |
 | `npm run sbom` | [`scripts/generate-sbom.mjs`](../scripts/generate-sbom.mjs) | Erzeugt deterministische SBOMs in **CycloneDX 1.6** (`artifacts/sbom.cdx.json`) und **SPDX 2.3** (`artifacts/sbom.spdx.json`) direkt aus `package.json` und `package-lock.json` (unterstützt `SOURCE_DATE_EPOCH`) |
+| `npm run sbom:validate` | [`scripts/validate-sboms.mjs`](../scripts/validate-sboms.mjs) | Validiert `artifacts/sbom.cdx.json` und `artifacts/sbom.spdx.json` **100 % offline** gegen die SHA-256-gepinnten offiziellen Schemas in `schemas/` (Ajv 8, Strict Mode; optional `--remote` für hashgeprüften Online-Abruf) |
 
 ### 7.2 CI-Verankerung ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
@@ -296,6 +297,7 @@ Neben der Multi-OS/Multi-Node-Testmatrix (`ubuntu-latest` Node 22.18 & 26, `wind
    - `npm run verify:reproducible` (Zwei-Pass-Build- & Tarball-Determinismus über alle 14 veröffentlichten Dateien + `npm pack`-Tarball)
    - Unabhängige Gegenprüfung via GNU coreutils: `sha256sum -c artifacts/SHA256SUMS.txt`, `sha512sum -c artifacts/SHA512SUMS.txt`, `sha256sum -c artifacts/TARBALL-SHA256SUMS.txt`, `sha512sum -c artifacts/TARBALL-SHA512SUMS.txt`
    - Deterministische SBOM-Generierung mit `SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run sbom` und anschließender Byte-Vergleich (`cmp -s`) über eine zweite Generierung
+   - `npm run sbom:validate` (Offline-Validierung gegen die SHA-256-gepinnten offiziellen Schemas für CycloneDX 1.6 und SPDX 2.3 in `schemas/`)
    - `npm run test:coverage` (Erzwingung aller 13 per-File-Branch-Coverage-Gates)
    - `npm audit --omit=dev --audit-level=high` zur Prüfung der Produktions-Abhängigkeiten auf bekannte Schwachstellen
    - Upload aller Audit-Artefakte (`sbom.cdx.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA512SUMS.txt`, `TARBALL-SHA256SUMS.txt`, `TARBALL-SHA512SUMS.txt`, `build-manifest.json`) als Workflow-Artifact `audit-supply-chain-artifacts`
@@ -332,8 +334,9 @@ sha512sum -c artifacts/SHA512SUMS.txt
 sha256sum -c artifacts/TARBALL-SHA256SUMS.txt
 sha512sum -c artifacts/TARBALL-SHA512SUMS.txt
 
-# 7. Deterministische SBOMs (CycloneDX 1.6 & SPDX 2.3) erzeugen
+# 7. Deterministische SBOMs (CycloneDX 1.6 & SPDX 2.3) erzeugen und offline gegen die SHA-256-gepinnten Schemas validieren
 SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" npm run sbom
+npm run sbom:validate
 ```
 
 Die resultierenden SHA-512-Werte von `dist/node/index.js`, `dist/browser/index.js` und dem `.tgz`-Tarball können direkt gegen die im Release-Protokoll bzw. in der Baumusterprüfbescheinigung dokumentierten Hashes abgeglichen werden.
