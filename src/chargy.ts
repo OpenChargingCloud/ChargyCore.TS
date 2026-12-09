@@ -1976,16 +1976,19 @@ export class Chargy {
                     else if (JSONContent["format"] === "ptb")
                         processedFile.result = await new PTB(this).TryToParsePTBContainer(JSONContent);
 
-                    else if (Array.isArray(JSONContext) && JSONContext.includes(ctrContext))
-                        processedFile.result = withoutStoredReadingResults(JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord);
+                    else if ((Array.isArray(JSONContext) && JSONContext.includes(ctrContext)) ||
+                             (typeof JSONContext === "string" && JSONContext.startsWith(ctrContext)))
+                    {
+                        if (!chargeTransparencyRecord.IsAChargeTransparencyRecord(JSONContent))
+                            throw new Error("Expected chargingSessions to be an array of objects with string @id. Optional begin and end must be strings.");
+
+                        processedFile.result = withoutStoredReadingResults(JSONContent);
+                    }
 
                     else if (chargyLib.isMandatoryString(JSONContext))
                     {
 
-                        if (JSONContext.startsWith(ctrContext))
-                            processedFile.result = withoutStoredReadingResults(JSONContent as chargeTransparencyRecord.IChargeTransparencyRecord);
-
-                        else if (JSONContext.startsWith("https://open.charging.cloud/contexts/publicKey+json"))
+                        if (JSONContext.startsWith("https://open.charging.cloud/contexts/publicKey+json"))
                             processedFile.result = JSONContent as publicKeyInfo.IPublicKey;
 
                         else if (JSONContext.startsWith("https://www.lichtblick.de/contexts/charging-station-json") ||

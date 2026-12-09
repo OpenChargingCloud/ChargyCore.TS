@@ -37,11 +37,11 @@ export function IsAChargeTransparencyRecord(data: unknown): data is IChargeTrans
     if (!chargyLib.isMandatoryJSONObject(data))
         return false;
 
-    const chargeTransparencyRecord = data as IChargeTransparencyRecord;
-
-    return chargeTransparencyRecord.begin            !== undefined &&
-           //chargeTransparencyRecord.end              !== undefined &&
-           chargeTransparencyRecord.chargingSessions !== undefined;
+    const sessions = chargyLib.asJSONArray(data["chargingSessions"]);
+    return sessions !== undefined &&
+           (data["begin"] === undefined || typeof data["begin"] === "string") &&
+           (data["end"] === undefined || typeof data["end"] === "string") &&
+           sessions.every(session => chargyLib.isMandatoryJSONObject(session) && typeof session["@id"] === "string");
 
 }
 
@@ -63,6 +63,7 @@ export interface IChargeTransparencyRecord extends chargyLib.JSONObject
     chargingTariffs?:            Array<chargyInterfaces.IChargingTariff>          | undefined;
     publicKeys?:                 Array<publicKeyInfo.   IPublicKey>               | undefined;
     keyIdGeneration?:            Array<string>                                    | undefined;
+    /** Required on session records accepted by the importer. Partial records used for merging may omit it. */
     chargingSessions?:           Array<IChargingSession>                          | undefined;
     eMobilityProviders?:         Array<chargyInterfaces.IEMobilityProvider>       | undefined;
 

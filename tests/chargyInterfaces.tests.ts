@@ -111,6 +111,49 @@ describe('CTR-EV file import', () => {
         }
     });
 
+    test("imports a session record without a record-level begin", async () => {
+        const { begin: _begin, ...withoutBegin } = fixture;
+        const record = await importRecord(JSON.stringify(withoutBegin));
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
+        expect(record.begin).toBeUndefined();
+        expect(record.chargingSessions?.[0]?.evVerificationResult?.evMeasurementResults[0]?.valueResults[0]?.signatureVerification.status)
+            .toBe("allValid");
+    });
+
+    test("reports malformed CTR envelopes for both context forms", async () => {
+        for (const context of [baseContext, [baseContext, evContext]]) {
+            for (const fields of [
+                {}, { chargingSessions: null }, { chargingSessions: {} }, { chargingSessions: "session" },
+                { chargingSessions: [null] }, { chargingSessions: [{}] }, { chargingSessions: [{ "@id": 1 }] },
+                { chargingSessions: [], begin: null }, { chargingSessions: [], begin: 1 }, { chargingSessions: [], end: {} }
+            ]) {
+                const input = { "@context": context, ...fields };
+                expect(IsAChargeTransparencyRecord(input)).toBe(false);
+                expect(await importRecord(JSON.stringify(input))).toMatchObject({
+                    status: SessionVerificationResult.InvalidSessionFormat, certainty: 0
+                });
+            }
+        }
+        expect(IsAChargeTransparencyRecord(await importRecord(JSON.stringify({
+            "@context": baseContext, chargingSessions: []
+        })))).toBe(true);
+    });
+
+    test("keeps a malformed record out of the merged sessions and reports its source file", async () => {
+        const inputs = [
+            { "@context": baseContext, chargingSessions: [{ "@id": "session" }] },
+            { "@context": baseContext, chargingSessions: "invalid" }
+        ];
+        const record = await new Chargy({}, ["en"]).DetectAndConvertContentFormat(inputs.map((input, i) => ({
+            name: `record-${i}.json`, data: new TextEncoder().encode(JSON.stringify(input))
+        })));
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected merged CTR");
+        expect(record.chargingSessions?.map(session => session["@id"])).toEqual(["session"]);
+        expect(record.invalidDataSets).toMatchObject([{
+            name: "record-1.json", result: { status: SessionVerificationResult.InvalidSessionFormat }
+        }]);
+    });
+
     test("discards stored EV verification results on a session without EV evidence", async () => {
         const record = await importRecord(JSON.stringify({
             "@context": baseContext, begin: "2026-12-01T10:00:00Z",
