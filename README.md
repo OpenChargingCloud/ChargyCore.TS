@@ -11,22 +11,18 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.19.2 is prepared for release.** This patch release hardens parser, archive,
-and cryptographic boundaries (disjoint 64-bit serialization, strict OCMF
-duplicate-JSON-key rejection, streaming BZIP2 bomb protection, fail-closed
-corrupted PDF handling, meter-key conflict detection on merge, and a `1500 kWh`
-e-truck plausibility limit), raises branch coverage of `OCMF.ts` and
-`MeterKeyVerification.ts` above 85 % with 13 enforced CI coverage gates, expands
-packed Chromium E2E verification to PDF/A-3 and QR-PNG, adds Linux/Windows/macOS
-cross-OS reproducible build & tarball verification in CI, and expands
-[`documentation/AUDIT.md`](documentation/AUDIT.md) for EU MID, EU CRA, and
-EU NIS2. See the [changelog](CHANGELOG.md#0192---2026-12-01) for details.
+**0.22.0 is prepared for release.** This minor release contains one breaking
+change: `Ed25519ctx` now needs a non-empty context (RFC 8032), for signing and
+verifying alike; use `Ed25519` for signatures without a context. It also reports
+a malformed charge transparency record as `InvalidSessionFormat` instead of
+importing it, and moves to `@noble/curves` 2.5.0, `@noble/hashes` 2.5.0 and
+`@noble/post-quantum` 0.8.0, with a single copy of each. See the
+[changelog](CHANGELOG.md#0220---2026-12-09) for details and migration notes.
 
-0.19.1 kept concurrent imports on one Chargy instance apart, read Alfen's signed
-scale byte and 64-bit meter readings correctly, preserved embedded keys,
-contracts and tariffs in batch imports and CTR merges, and shipped bundled
-NodeNext-compatible type declarations. See the
-[changelog](CHANGELOG.md#0191---2026-11-30) for details.
+0.21.1 stopped a charge transparency record read as JSON from bringing its own
+verification results along. Only 0.21.1 and later receive security updates
+(see [`SECURITY.md`](SECURITY.md) and the
+[changelog](CHANGELOG.md#0211---2026-12-05)).
 
 0.19.0 introduced the strict DOM-free WELMEC 7.2 /
 PTB-A 50.7 core separation (`BuildMeasurementDetails()` / `ChargyGUI.TS`), removes
@@ -219,7 +215,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.19.2 is prepared for npm release. The commands below record the release
+Version 0.22.0 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -242,10 +238,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.19.2 -m "v0.19.2"
-git push origin master v0.19.2
-git push git1 master v0.19.2
-git push git2 master v0.19.2
+git tag -s v0.22.0 -m "v0.22.0"
+git push origin master v0.22.0
+git push git1 master v0.22.0
+git push git2 master v0.22.0
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -253,10 +249,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.19.2.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.22.0.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.19.2` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.22.0` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. WWCP POI 0.2.0 is also published.
 Applications using POI must update that separate package as well; Core intentionally

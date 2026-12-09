@@ -13,7 +13,7 @@ This document is the central technical audit guide for the **`@open-charging-clo
 | Attribute | Value |
 |---|---|
 | Package name | `@open-charging-cloud/chargy-core` |
-| Current version | `0.21.1` (see [`package.json`](../package.json)) |
+| Current version | `0.22.0` (see [`package.json`](../package.json)) |
 | License | `AGPL-3.0-only` ([`LICENSE`](../LICENSE)) |
 | Target runtimes | Node.js `>= 22.18` (`dist/node/index.js`) & Browser ESM (`dist/browser/index.js`), 100 % DOM- and HTML-free |
 | Language / Build | TypeScript 6 (`strict: true`, `noImplicitAny`, `strictNullChecks`), `tsup`, ESLint `strictTypeChecked` (`--max-warnings=0`) |

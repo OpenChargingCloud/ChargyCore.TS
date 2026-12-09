@@ -9,6 +9,59 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.22.0] - 2026-12-09
+
+### Changed
+
+- **BREAKING — Ed25519ctx needs a non-empty context (`assertRawEdDSAOptions` in
+  `src/SignatureCrypto.ts`):** signing or verifying with `Ed25519ctx` without a
+  `context`, or with an empty one, now throws a `TypeError`. A signed JSON
+  message whose `Ed25519ctx` signature carries no `context`/`contextHEX`
+  verifies as `InvalidSignature`.
+  - *Why:* RFC 8032 says the Ed25519ctx context should not be empty, and
+    `@noble/curves` 2.5.0 rejects an empty one. The check in ChargyCore gives
+    the same, clear message whichever `@noble/curves` version is installed.
+  - *Migration:* pass a non-empty `context` (for example
+    `"ChargyCore/session-signature/v1"`), or sign with `Ed25519` if no
+    domain separation is wanted. Signatures that were made with an empty
+    context can no longer be verified.
+- **`IsAChargeTransparencyRecord` checks the record's shape:** `chargingSessions`
+  must be an array of objects with a string `@id`; `begin` and `end` are
+  optional but must be strings when present. A record-level `begin` is no
+  longer required.
+
+### Fixed
+
+- **A malformed charge transparency record is reported instead of imported
+  (`src/chargy.ts`):** a JSON file with the CTR `@context` whose
+  `chargingSessions` is missing, not an array, or holds sessions without a
+  string `@id`, or whose `begin`/`end` is not a string, now ends as
+  `InvalidSessionFormat`. In a batch import it lands in `invalidDataSets`
+  under its file name, and the valid records are still merged. Before, such
+  a file was taken as a CTR as it was. This holds for a CTR `@context` given
+  as a string and as an array.
+
+### Internal
+
+- The nightly `npm audit` summary moved to `scripts/summarize-npm-audit.mjs`,
+  with tests in `tests/build/npm-audit-summary.test.js`. It checks that the
+  report is complete and consistent and that npm finished, and reports an
+  audit that could not be read as unavailable instead of as a clean result.
+
+### Internal dependencies
+
+- The Noble cryptography stack moved to `@noble/curves` 2.5.0,
+  `@noble/hashes` 2.5.0 and `@noble/post-quantum` 0.8.0, again together:
+  `@noble/post-quantum` 0.7.1 pins curves and hashes to exactly 2.4.0, and
+  0.8.0 pins them to exactly 2.5.0. `@noble/ciphers` is no longer a
+  dependency of `@noble/post-quantum`.
+- `@vanaheimr/cose` 0.15.0 → 0.15.1, which asks for `@noble/post-quantum`
+  `^0.8.0`. 0.15.0 still wanted `^0.7.1` and so brought its own nested copies
+  of post-quantum 0.7.1, curves 2.4.0 and hashes 2.4.0. Now every Noble
+  package is installed once.
+- Build-time: `@oozcitak/dom` 3.0.1, `typescript-eslint` 8.75.0, `vite` 8.4.2.
+
 ### Security
 
 - **Only 0.21.1 and later are supported for security updates** (`SECURITY.md`).
