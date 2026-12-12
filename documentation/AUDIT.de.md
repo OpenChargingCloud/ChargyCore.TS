@@ -63,7 +63,7 @@ flowchart TD
 
 **Grenzen der Trennung**
 - Die GUI rendert die Prüfergebnisse. Der XML-Import in `src/chargy.ts` nutzt `DOMParser`, der [QR-Adapter](../src/qrcode/browser.ts) im Browser nutzt Canvas. Der [Bundle-Test](../tests/build/bundle-conditions.test.js) prüft `dist/node/index.js` auf `innerHTML`, `document.createElement` und `requestFullscreen`.
-- [IMeasurementDetailModel](../src/MeasurementDetails.ts) verwendet `readonly` für die TypeScript-Schnittstelle. OCMF enthält Funktionen zur Beschriftung. Ein unveränderlicher, serialisierbarer Prüfbericht erfordert eine separate Darstellung.
+- [IMeasurementDetailModel](../src/MeasurementDetails.ts) verwendet `readonly` für die TypeScript-Schnittstelle. OCMF enthält Funktionen zur Beschriftung. Der [Prüfbericht](VerificationReport.md) hält die Ergebnisse für die maschinelle Verarbeitung separat und unveränderlich fest.
 - `ChargyCore.TS` speichert keine DOM-Knoten an Mess- oder Sitzungsobjekten (kein `GUI`-Feld an `IChargingSession`); die Zuordnung erfolgt extern über `SessionElementRegistry` (`WeakMap`) in `ChargyGUI.TS`.
 - `ChargyCore.TS` trifft **keine Vertrauensanker-Entscheidungen** (keine Root-CA-Verwaltung, kein persistenter Trust-Store); es prüft rein mathematisch gegen den im Datensatz oder explizit übergebenen öffentlichen Schlüssel.
 
@@ -228,6 +228,12 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 | [ChargePoint und OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signiert die Sitzung. Bei OCMF prüft der Kern je Reihe die angezeigten Transaktionsgrenzen B und E/L/R/A/P. Eine streng steigende Zeitfolge belegt keine Uhrengenauigkeit. |
 | [Erneuter Import](../tests/CTRJSONReverification.tests.ts) | Ein gültiger und ein ungeprüfter Messwert ergeben `signature=partial`. Die Einzelursache steht in `values[].result.status`, sofern ein Prüfergebnis vorliegt. |
 | [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` und `evReconciliation.charge=withinTolerance` können gleichzeitig vorliegen. Die Energiebilanz autorisiert keinen Schlüssel. |
+
+#### Maschinenlesbarer Prüfbericht v1
+
+Die [Berichtserstellung](../src/VerificationReport.ts) bildet die Hashes über dieselben Bytes, die eine neue Prüfinstanz verarbeitet. [Schema und Konsistenzprüfungen](../src/VerificationReportSchema.ts) sowie [Metrological CBOR und COSE](../src/VerificationReportCose.ts) lassen sich mit der [Formatbeschreibung](VerificationReport.md) abgleichen.
+
+Mit `npm run test:node -- tests/VerificationReport.tests.ts` reproduzieren die [Tests](../tests/VerificationReport.tests.ts) das Beispiel, prüfen die ES384-Signatur unabhängig mit Node/OpenSSL und weisen veränderte Bytes, falsche Schlüssel und fehlende Tags für Messgrößen zurück. Für ein Audit zuerst den Bericht mit einem separat autorisierten Prüfschlüssel verifizieren, dann die Prüfung mit Originaldaten und eigenen Regeln wiederholen und die einzelnen Dimensionen bewerten. Ein korrekt signierter Bericht kann ungültige Zählersignaturen dokumentieren. Die Berechtigung des Zählerschlüssels ist separat zu prüfen.
 
 #### Übergreifende Anforderungen und Testnachweise
 

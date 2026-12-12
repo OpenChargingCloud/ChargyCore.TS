@@ -1,4 +1,7 @@
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json" with { type: "json" };
+import schema from "@open-charging-cloud/chargy-core/verification-report.schema.json" with { type: "json" };
+import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
+         type IVerificationReport } from "@open-charging-cloud/chargy-core";
 import { Chargy, IsAChargeTransparencyRecord, parseMetrologicalEnergyToKWh, SessionVerificationResult } from "@open-charging-cloud/chargy-core";
 import type { IChargeTransparencyRecord, ISessionVerificationDimensions } from "@open-charging-cloud/chargy-core";
 
@@ -11,6 +14,9 @@ if (!("status" in result) || result.status !== SessionVerificationResult.NoCharg
     throw new Error("Unexpected empty-input result");
 
 const data = new TextEncoder().encode(JSON.stringify(signedEVRecord));
+const report: IVerificationReport = await createVerificationReport([{ name: "ev.json", data }]);
+if (schema.type !== "object" || decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report)).sessions[0]?.dimensions.ev !== "warning")
+    throw new Error("Missing packaged verification report schema or EV result");
 const evRecord = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([{ name: "ev.json", data }]);
 if (!IsAChargeTransparencyRecord(evRecord) || evRecord.chargingSessions?.[0]?.evVerificationResult?.evMeasurementResults[0]?.valueResults[0]?.signatureVerification.status !== "allValid")
     throw new Error("Expected a verified EV reading from the packed package");

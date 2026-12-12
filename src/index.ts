@@ -81,6 +81,9 @@ export * as PublicKeyInfo from "./interfaces/IPublicKeyInfo";
 export * as SimpleURL from "./interfaces/IURL";
 
 export * from "./MeterKeyVerification";
+export * from "./VerificationReportSchema";
+export * from "./VerificationReportCose";
+export { createVerificationReport, reproduceVerificationReport, type IVerificationReportOptions } from "./VerificationReport";
 export * from "./SessionPriceContext";
 export * from "./LiveSessionContinuity";
 export * from "./EVMetrologicalCBOR";

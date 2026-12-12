@@ -63,7 +63,7 @@ flowchart TD
 
 **Scope of separation**
 - The GUI renders verification results. XML import in `src/chargy.ts` uses `DOMParser` and the browser [QR adapter](../src/qrcode/browser.ts) uses canvas. The [bundle test](../tests/build/bundle-conditions.test.js) checks `dist/node/index.js` for `innerHTML`, `document.createElement` and `requestFullscreen`.
-- [IMeasurementDetailModel](../src/MeasurementDetails.ts) uses TypeScript `readonly` properties. OCMF includes label resolvers. An immutable, serializable audit record would need a separate representation.
+- [IMeasurementDetailModel](../src/MeasurementDetails.ts) uses TypeScript `readonly` properties. OCMF includes label resolvers. The [verification report](VerificationReport.md) stores a separate frozen snapshot for machine processing.
 - `ChargyCore.TS` never attaches DOM nodes to measurement or session objects (no `GUI` property on `IChargingSession`); presentation mapping is maintained externally via `SessionElementRegistry` (`WeakMap`) in `ChargyGUI.TS`.
 - `ChargyCore.TS` makes **no trust-anchor decisions** (no root CA store, no persistent PKI database); it verifies purely mathematically against the public key supplied in the record or explicitly handed in by the caller.
 
@@ -228,6 +228,12 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 | [ChargePoint and OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signs the session. OCMF checks the displayed B and E/L/R/A/P transaction boundaries per series. Increasing timestamps provide no evidence of clock accuracy. |
 | [Reimport](../tests/CTRJSONReverification.tests.ts) | One valid and one unchecked reading yield `signature=partial`. Individual reasons appear in `values[].result.status` where available. |
 | [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` can coexist with `evReconciliation.charge=withinTolerance`. The energy balance cannot authorize a key. |
+
+#### Machine-readable verification report v1
+
+[Report generation](../src/VerificationReport.ts) hashes the same bytes it passes to a fresh verifier. Review the [schema and consistency checks](../src/VerificationReportSchema.ts) and [Metrological CBOR and COSE code](../src/VerificationReportCose.ts) against the [wire profile](VerificationReport.md).
+
+Run `npm run test:node -- tests/VerificationReport.tests.ts`. The [tests](../tests/VerificationReport.tests.ts) reproduce the sample, independently check the ES384 signature with Node/OpenSSL and reject altered bytes, wrong keys and missing quantity tags. Verify with a separately authorized report key, replay with the original inputs and local policy, then assess each dimension. Even a correctly signed report can identify invalid meter signatures. Meter-key authorization remains a separate check.
 
 #### Cross-cutting requirements and test evidence
 

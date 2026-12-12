@@ -18,6 +18,10 @@ versions and are always listed first below.
 
 ### Added
 
+- Offline verification reports v1 with input and policy digests, session
+  dimensions, OCMF evidence, EV findings and replay against original files.
+  Canonical JSON, JSON Schema, Metrological CBOR with energy quantities and
+  optional COSE_Sign1 signatures are available in Node.js and browsers.
 - Session imports now expose `verificationResult.dimensions` with the original
   verifier status, signature scope and reading counts, public key and trust
   status, transaction boundaries, timestamp order, import plausibility and EV

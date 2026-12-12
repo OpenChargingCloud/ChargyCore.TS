@@ -306,6 +306,31 @@ with a limit of 10 kWh, existing consumers still see
 gives valid signatures with incomplete boundaries. Neither case establishes
 that a key was authorized for the meter or that an invoice is correct.
 
+## Machine-readable verification reports
+
+`createVerificationReport` runs the offline checks on copies of the input
+bytes and returns a frozen v1 report with SHA-256 input and policy digests,
+session dimensions, individual readings and EV findings.
+
+```ts
+import {
+    createVerificationReport, serializeVerificationReport,
+    encodeVerificationReportToMcbor, reproduceVerificationReport
+} from "@open-charging-cloud/chargy-core";
+
+const files = [{ name: "session.chargy", data }]; // data is a Uint8Array
+const report = await createVerificationReport(files);
+const json = serializeVerificationReport(report);
+const mcbor = encodeVerificationReportToMcbor(report);
+const reproduced = await reproduceVerificationReport(report, files);
+```
+
+For EVQI exchange, `signVerificationReportCose` wraps the Metrological CBOR
+in COSE_Sign1. `verifyVerificationReportCose` authenticates the report with a
+caller-selected key. A valid report signature can cover failed measurements.
+See the [report profile and signing example](documentation/VerificationReport.md)
+and [JSON Schema](schemas/verification-report-v1.schema.json).
+
 ## Station energy plausibility
 
 `Chargy.DetectAndConvertContentFormat` reports `totalEnergyPlausibility` on

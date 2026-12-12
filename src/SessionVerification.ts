@@ -93,6 +93,24 @@ function signatureStatus(status: Session, scope: ISessionVerificationDimensions[
     return readings.notEvaluated > 0 || status === Session.InvalidSignature ? "partial" : "valid";
 }
 
+/** Shared by the session verifier and the report reader's consistency check. */
+export function readingOutcome(status: Reading | null): keyof ISessionVerificationDimensions["readings"] {
+    switch (status) {
+        case Reading.ValidSignature:
+        case Reading.ValidStartValue:
+        case Reading.ValidIntermediateValue:
+        case Reading.ValidStopValue:
+            return "valid";
+        case Reading.InvalidSignature:
+        case Reading.InvalidStartValue:
+        case Reading.InvalidIntermediateValue:
+        case Reading.InvalidStopValue:
+            return "invalid";
+        default:
+            return "notEvaluated";
+    }
+}
+
 /** Internal projection. Only call after clearing imported results and running both verifiers. */
 export function sessionVerificationDimensions(
     session:             IChargingSession,
@@ -128,22 +146,7 @@ export function sessionVerificationDimensions(
         for (const value of measurement.values) {
             const status = value.result?.status ?? Reading.Unvalidated;
             statuses.add(status);
-            switch (status) {
-                case Reading.ValidSignature:
-                case Reading.ValidStartValue:
-                case Reading.ValidIntermediateValue:
-                case Reading.ValidStopValue:
-                    readings.valid++;
-                    break;
-                case Reading.InvalidSignature:
-                case Reading.InvalidStartValue:
-                case Reading.InvalidIntermediateValue:
-                case Reading.InvalidStopValue:
-                    readings.invalid++;
-                    break;
-                default:
-                    readings.notEvaluated++;
-            }
+            readings[readingOutcome(status)]++;
         }
     }
 

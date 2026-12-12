@@ -21,6 +21,8 @@
     "SECURITY.md",
     "documentation/AUDIT.md",
     "documentation/AUDIT.de.md",
+    "documentation/VerificationReport.md",
+    "schemas/verification-report-v1.schema.json",
     "documentation/CTR_EV_JCS.md"
   ],
   "exports": {
@@ -33,6 +35,7 @@
     },
     "./i18n.json": "./i18n.json",
     "./validationRules.json": "./validationRules.json",
+    "./verification-report.schema.json": "./schemas/verification-report-v1.schema.json",
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",

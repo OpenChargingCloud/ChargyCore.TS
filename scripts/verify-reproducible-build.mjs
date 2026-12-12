@@ -72,6 +72,8 @@ function hashDistAndPublishedFiles() {
         "CHANGELOG.md",
         "documentation/AUDIT.md",
         "documentation/AUDIT.de.md",
+        "documentation/VerificationReport.md",
+        "schemas/verification-report-v1.schema.json",
         "documentation/CTR_EV_JCS.md"
     ].map(name => path.join(rootDir, name)).filter(existsSync);
 

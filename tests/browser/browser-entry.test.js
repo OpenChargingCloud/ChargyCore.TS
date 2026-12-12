@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import i18n from "@open-charging-cloud/chargy-core/i18n.json";
+import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
+  createVerificationReport,
+  signVerificationReportCose,
+  verifyVerificationReportCose,
   Chargy,
   Alfen,
   OCMF,
@@ -21,6 +25,17 @@ import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json?raw";
 
 describe("browser package entry", () => {
+
+  test("signs a report in Chromium and verifies it with an explicitly supplied public key", async () => {
+    const report = await createVerificationReport([
+      { name: "session.xml", data: new TextEncoder().encode(signedXML) }
+    ]);
+    const key = CoseKey.fromPrivateScalar(CoseCurves.P384, new Uint8Array(48).fill(5), { algorithm: CoseAlgorithms.ES384 });
+    const bytes = signVerificationReportCose(report, key);
+    const checked = verifyVerificationReportCose(bytes, key.publicKey());
+    expect(checked).toEqual({ verified: true, algorithm: "ES384", report });
+    expect(checked.report.sessions[0].dimensions.signature).toBe("valid");
+  });
 
   test("imports a signed CTR-EV reading in Chromium", async () => {
     const record = await new Chargy(i18n, ["en"]).DetectAndConvertContentFormat([{

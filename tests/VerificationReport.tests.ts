@@ -1,0 +1,239 @@
+/*
+ * Copyright (c) 2018-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of ChargyCore <https://github.com/OpenChargingCloud/ChargyCore.TS>
+ *
+ * Licensed under the Affero GPL license, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.gnu.org/licenses/agpl.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
+import Ajv from "ajv";
+import { describe, expect, test } from "vitest";
+import { CoseAlgorithms, CoseCurves, CoseHeaders, CoseKey, CoseSign1 } from "@vanaheimr/cose";
+import { cbor, encode, jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
+import {
+    createVerificationReport, decodeVerificationReportMcbor, encodeVerificationReportToMcbor,
+    parseVerificationReport, reproduceVerificationReport, serializeVerificationReport,
+    signVerificationReportCose, verificationReportSchema, verifyVerificationReportCose,
+    SessionVerificationResult, WarningLevel
+} from "@open-charging-cloud/chargy-core";
+import packageInfo from "../package.json";
+import schema from "../schemas/verification-report-v1.schema.json";
+
+const name = "completed-session-with-evse-proof.chargy";
+function fixture(path: string): Buffer {
+    return readFileSync(new URL("./fixtures/" + path, import.meta.url));
+}
+function input(): { name: string; data: Buffer } {
+    return { name, data: fixture("POISession/" + name) };
+}
+function sha256(bytes: Uint8Array | string): string {
+    return createHash("sha256").update(bytes).digest("hex");
+}
+function testKey(): CoseKey {
+    return CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(3), { algorithm: CoseAlgorithms.ES256 });
+}
+
+describe("Offline verification reports", () => {
+    test("snapshots the exact input view, policy and verified readings before caller mutation", async () => {
+        const original = input();
+        const data = Buffer.concat([Buffer.of(1), original.data, Buffer.of(2)]).subarray(1, -1);
+        const limit = { operator: ">", threshold: "10", unit: "kWh", level: WarningLevel.low } as const;
+        const rule: [">", string, string] = [">", "10", "kWh"];
+        const createdAt = new Date("2026-11-02T10:00:00Z");
+        const pending = createVerificationReport([{ name: "D:\\private\\" + name, data }], {
+            createdAt, validationRules: { chargingSession: { totalEnergy: { rule, level: limit.level } } }
+        });
+        data.fill(0);
+        rule[1] = "1500";
+        createdAt.setFullYear(2025);
+        const report = await pending;
+        expect(report.inputs).toEqual([{ name, mediaType: null, bytes: original.data.length, sha256: sha256(original.data) }]);
+        expect(report.createdAt).toBe("2026-11-02T10:00:00.000Z");
+        expect(report.policy.totalEnergy).toEqual(limit);
+        expect(report.recordWarningCount).toBe(1);
+        expect(report.sessions[0]).toMatchObject({
+            status: SessionVerificationResult.InplausibleMeasurement,
+            dimensions: { signature: "valid", keyTrust: "not-evaluated", totalEnergyPlausibility: "implausible" }
+        });
+        const measurement = report.sessions[0]?.measurements[0];
+        expect(measurement?.energyDelta).toBe("39600000 J");
+        const source = JSON.parse(original.data.toString()) as { ocmfBegin: string; ocmfEnd: string; publicKey: string };
+        expect(measurement?.readings.map(r => r.ocmf?.documentSha256)).toEqual([sha256(source.ocmfBegin), sha256(source.ocmfEnd)]);
+        expect(measurement?.readings[0]?.ocmf).toMatchObject({
+            payloadSha256: "d19a88d74b7c9a87635dec91595270d67678fdba1ed1d05dd0caaa93ca544212",
+            signatureAlgorithm: "ECDSA-secp256r1-SHA256",
+            ecPointSha256: sha256(Buffer.from(source.publicKey, "base64").subarray(-65))
+        });
+        expect(Object.isFrozen(measurement?.readings[0])).toBe(true);
+        expect(await reproduceVerificationReport(report, [original])).toBe(false);
+        rule[1] = "10";
+        expect(await reproduceVerificationReport(report, [original], {
+            validationRules: { chargingSession: { totalEnergy: { rule, level: limit.level } } }
+        })).toBe(true);
+        expect(serializeVerificationReport(report)).not.toMatch(/PRIVATE|D:|OCMF[|]|contractId|certificate|publicKeys/);
+    });
+
+    test("distinguishes identical verification results over byte-different sources and different trust inputs", async () => {
+        const file = input();
+        const report = await createVerificationReport([file]);
+        const additionalLF = { name, data: Buffer.concat([file.data, Buffer.of(10)]) };
+        expect((await createVerificationReport([additionalLF])).sessions).toEqual(report.sessions);
+        expect(await reproduceVerificationReport(report, [additionalLF])).toBe(false);
+        expect(await reproduceVerificationReport(report, [file], { evPublicKeys: [] })).toBe(false);
+        const ev = await createVerificationReport([{ name: "ev.json", data: fixture("CTR-EV/full-session-ctr-ev.json") }]);
+        expect(ev.sessions[0]?.dimensions.ev).toBe("warning");
+        expect(ev.sessions[0]?.evFindingCodes.length).toBeGreaterThan(0);
+        expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(ev))).toEqual(ev);
+    });
+
+    test("keeps repeated signed starts distinct from a complete charging transaction", async () => {
+        const filename = "ptb-ocmf-testdata-01.json";
+        const report = await createVerificationReport([{ name: filename, data: fixture("PTBContainer/" + filename) }]);
+        const session = report.sessions[0];
+        expect(session?.dimensions).toMatchObject({
+            signature: "valid", completeness: "incomplete", timestampOrder: "non-increasing"
+        });
+        const readings = session?.measurements[0]?.readings;
+        expect(readings?.[0]?.ocmf?.signatureAlgorithm).toBe("ECDSA-secp256r1-SHA256");
+        expect(readings?.[1]?.ocmf).toEqual(readings?.[0]?.ocmf);
+        const altered = parseVerificationReport(serializeVerificationReport(report).replace('"incomplete"', '"complete"'));
+        expect(await reproduceVerificationReport(altered, [{ name: filename, data: fixture("PTBContainer/" + filename) }])).toBe(false);
+    });
+
+    test("preserves failures, mixed imports and absent data without fabricating a session", async () => {
+        const invalid = { name: "bad.json", data: new TextEncoder().encode("{invalid}") };
+        expect((await createVerificationReport([])).importStatus).toBe(SessionVerificationResult.NoChargeTransparencyRecordsFound);
+        const failed = await createVerificationReport([invalid]);
+        expect(failed.importStatus).toBe(SessionVerificationResult.InvalidSessionFormat);
+        expect(failed.sessions).toEqual([]);
+        expect((await createVerificationReport([input(), invalid])).invalidDataSetCount).toBe(1);
+        await expect(createVerificationReport([{ name, path: "ignored" }])).rejects.toThrow(/bytes/);
+        const url = await createVerificationReport([{ name: "url", data: Buffer.from("https://example.org/") }]);
+        expect(url.importStatus).toBe("unsupported");
+    });
+
+    test("does not accept cached signatures, infer energy for voltage or confuse IDs with quantities", async () => {
+        const ctr = {
+            "@context": "https://open.charging.cloud/contexts/CTR+json", "@id": "1 Wh",
+            chargingSessions: [{ "@id": "7 kWh", verificationResult: { status: "ValidSignature" },
+                measurements: ["1.8.0", "2.8.0", "32.7.0"].map(obis => ({
+                    energyMeterId: "1 J", name: obis, obis, scale: -3, unit: obis === "32.7.0" ? "V" : "Wh",
+                    values: ["99999999999999999999.1234", "99999999999999999999.1235"].map(value =>
+                        ({ value, result: { status: "ValidSignature" } }))
+                })) }]
+        };
+        const data = new TextEncoder().encode(JSON.stringify(ctr)).buffer;
+        const report = await createVerificationReport([{ name: "7 kWh", data }], { validationRules: {} });
+        expect(report.policy.totalEnergy).toBeNull();
+        expect(report.sessions[0]?.dimensions.signature).toBe("not-evaluated");
+        expect(report.sessions[0]?.measurements.map(m => [m.direction, m.energyDelta])).toEqual([
+            ["charge", "0.00036 J"], ["discharge", "0.00036 J"], [null, null]
+        ]);
+        expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report))).toEqual(report);
+    });
+});
+
+describe("Verification report v1 interoperability", () => {
+    const json = fixture("VerificationReport/ptb.json").toString();
+    const mcbor = fixture("VerificationReport/ptb.mcbor");
+    const cose = fixture("VerificationReport/ptb.cose");
+    const signer = CoseKey.parse(fixture("VerificationReport/signer-public.cose"));
+
+    test("validates the frozen schema and report, including software version on live reports", async () => {
+        expect(schema).toEqual(verificationReportSchema);
+        const validate = new Ajv().compile(schema);
+        const frozen = parseVerificationReport(json);
+        const live = await createVerificationReport([input()]);
+        expect(validate(frozen)).toBe(true);
+        expect(validate(live)).toBe(true);
+        expect(live.software.version).toBe(packageInfo.version);
+        expect(live).toEqual({ ...frozen, software: live.software });
+        expect(serializeVerificationReport(frozen)).toBe(json);
+        expect(encodeVerificationReportToMcbor(frozen)).toEqual(new Uint8Array(mcbor));
+        expect(decodeVerificationReportMcbor(mcbor)).toEqual(frozen);
+        expect(mcbor.toString("hex").match(/d9acdc/g)).toHaveLength(3);
+        expect(validate({ ...frozen, trusted: true })).toBe(false);
+        expect(() => signVerificationReportCose(frozen, testKey())).toThrow(/fresh/);
+    });
+
+    test("verifies the P-384 COSE fixture independently with OpenSSL using the signed byte string", () => {
+        expect(sha256(cose)).toBe("9fb1c29973fde3849920fc73a7b1b2538652c63cfdd0639261c16e4acaa5beda");
+        expect(signer.isPrivate).toBe(false);
+        const envelope = CoseSign1.parse(cose);
+        expect(envelope.payload).toEqual(mcbor);
+        const sigStructure = encode(cbor.array([
+            cbor.text("Signature1"), cbor.bytes(envelope.protectedHeaderBytes), cbor.bytes(new Uint8Array()), cbor.bytes(mcbor)
+        ]));
+        const point = Buffer.from(signer.publicKeyBytes());
+        const key = createPublicKey({ format: "jwk", key: {
+            kty: "EC", crv: "P-384", x: point.subarray(1, 49).toString("base64url"), y: point.subarray(49).toString("base64url")
+        } });
+        expect(verify("sha384", sigStructure, { key, dsaEncoding: "ieee-p1363" }, envelope.signature)).toBe(true);
+        expect(verifyVerificationReportCose(cose, signer)).toEqual({
+            verified: true, algorithm: "ES384", report: parseVerificationReport(json)
+        });
+    });
+
+    test("rejects ambiguous JSON, inconsistent policy, invalid dates and missing quantity tags", () => {
+        const report = parseVerificationReport(json);
+        for (const change of [
+            { "@context": "unknown" }, { extra: true }, { policySha256: "0".repeat(64) },
+            { createdAt: "2026-02-30T00:00:00.000Z" }, { importStatus: "unsupported" },
+            { recordWarningCount: -1 }, { recordId: "\uD800" }
+        ]) expect(() => parseVerificationReport(JSON.stringify({ ...report, ...change }))).toThrow();
+        expect(() => parseVerificationReport('{"createdAt":null,' + json.slice(1))).toThrow();
+        expect(() => parseVerificationReport(json.replace('"valid":2', '"valid":1'))).toThrow(/counts/);
+        expect(() => parseVerificationReport(json.replace('"valid":2', '"valid":1').replace('"invalid":0', '"invalid":1'))).toThrow(/counts/);
+        expect(() => parseVerificationReport(json.replace('"status":"ValidSignature"', '"status":"InvalidSignature"'))).toThrow(/OCMF/);
+        const plain = jsonToMcbor(report as unknown as JsonValue);
+        expect(() => decodeVerificationReportMcbor(plain)).toThrow(/quantity tag/);
+        expect(() => decodeVerificationReportMcbor(cose)).toThrow();
+    });
+
+    test("signs a report about invalid meter data and rejects wrong keys, changed bytes and detached envelopes", async () => {
+        const corrupted = input().data.toString().replace(/\\"RV\\":1000/, '\\"RV\\":1001');
+        const report = await createVerificationReport([{ name, data: Buffer.from(corrupted) }]);
+        expect(report.sessions[0]?.dimensions.signature).toBe("invalid");
+        const key = testKey();
+        const unspecified = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(3));
+        expect(() => signVerificationReportCose(report, unspecified)).toThrow(/algorithm/);
+        const signed = signVerificationReportCose(report, key);
+        const other = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(4), { algorithm: CoseAlgorithms.ES256 });
+        expect(verifyVerificationReportCose(signed, other.publicKey()).verified).toBe(false);
+        expect(verifyVerificationReportCose(signed, unspecified.publicKey()).verified).toBe(false);
+        const checked = verifyVerificationReportCose(signed, key.publicKey());
+        expect(checked.verified).toBe(true);
+        if (!checked.verified) throw new Error("Missing verified report");
+        expect(checked.report.sessions[0]?.dimensions.signature).toBe("invalid");
+        expect(verifyVerificationReportCose(signed, signer).verified).toBe(false);
+        const envelope = CoseSign1.parse(signed);
+        const dirty = Buffer.from(signed);
+        dirty[dirty.length - 1] = (dirty.at(-1) ?? 0) ^ 1;
+        const unprotected = CoseHeaders.create(null, Uint8Array.of(42));
+        const malformed = [
+            new Uint8Array(), mcbor, dirty,
+            new CoseSign1(envelope.protectedHeaderBytes, null, null, envelope.signature).toBytes(),
+            new CoseSign1(envelope.protectedHeaderBytes, null, mcbor, envelope.signature).toBytes(),
+            new CoseSign1(envelope.protectedHeaderBytes, unprotected, envelope.payload, envelope.signature).toBytes(),
+            new CoseSign1(envelope.protectedHeaderBytes, null, envelope.payload, envelope.signature, false).toBytes(),
+            CoseSign1.sign(mcbor, key).toBytes(),
+            CoseSign1.signWithHeaders(jsonToMcbor({ bogus: true }), key, envelope.protectedHeader).toBytes()
+        ];
+        for (const bytes of malformed) {
+            const result = verifyVerificationReportCose(bytes, key.publicKey());
+            expect(result.verified).toBe(false);
+            expect(result).not.toHaveProperty("report");
+        }
+    });
+});

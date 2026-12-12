@@ -16,6 +16,8 @@
 # data byte; secrrct is the signed ChargePoint plaintext, where the signature
 # covers exactly the bytes in the file.
 *.sign                              binary
+*.mcbor                             binary
+*.cose                              binary
 secrrct                             binary
 
 # Archives and images.
