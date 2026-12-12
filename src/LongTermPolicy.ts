@@ -48,6 +48,10 @@ export interface ICryptoAssessment {
     readonly key: "valid" | "notYetValid" | "expired" | "revoked" | "unknown" | "stale";
 }
 
+function isNonEmptyString(value: unknown): value is string {
+    return typeof value === "string" && value.trim().length > 0;
+}
+
 /** Monotone retirement timelines make endpoint checks sufficient between renewals. */
 export class PolicyTimeline {
     readonly policy: ILongTermPolicy;
@@ -58,11 +62,11 @@ export class PolicyTimeline {
         this.policy = structuredClone(input);
         const { id, version, algorithms, keys } = this.policy;
         if (Object.keys(this.policy).length !== 4 || !Array.isArray(algorithms) || !Array.isArray(keys) ||
-            !id.trim() || !Number.isSafeInteger(version) || version < 1)
+            !isNonEmptyString(id) || !Number.isSafeInteger(version) || version < 1)
             throw new Error("Invalid long-term policy identifier or version");
         for (const rule of this.policy.algorithms) {
             const { algorithm, validFrom, deprecatedFrom, forbiddenFrom } = rule;
-            if (Object.keys(rule).length !== 4 || !algorithm.trim() || this.algorithms.has(algorithm) || !instant(validFrom) ||
+            if (Object.keys(rule).length !== 4 || !isNonEmptyString(algorithm) || this.algorithms.has(algorithm) || !instant(validFrom) ||
                 (deprecatedFrom !== null && (!instant(deprecatedFrom) || deprecatedFrom < validFrom)) ||
                 (forbiddenFrom !== null && (!instant(forbiddenFrom) || forbiddenFrom < (deprecatedFrom ?? validFrom))))
                 throw new Error("Invalid or duplicate algorithm timeline");

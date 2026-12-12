@@ -28,6 +28,8 @@ import {
 } from "@open-charging-cloud/chargy-core";
 import bindings from "./fixtures/VerificationReport/historical.key-policy.json";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "../src/EvidenceArchive";
+import { evidenceTimestampContentType } from "../src/EvidenceTimestamps";
+import { signEvidencePayload } from "../src/VerificationReportCose";
 
 const name = "historical-session.chargy";
 const file = { name, data: readFileSync(new URL("./fixtures/POISession/" + name, import.meta.url)) };
@@ -192,5 +194,19 @@ describe("Offline long-term evidence", () => {
         expect(checked.unassessedReadings).toBeGreaterThan(0);
         expect(checked.reportSignature).toBeNull();
         expect(checked.measurements).toHaveLength(0);
+
+        // Non-object CBOR payload in timestamp envelope yields a structured Error, not a TypeError
+        const nullToken = signEvidencePayload(new Uint8Array([0xf6]), clock, evidenceTimestampContentType);
+        expect(() => appendEvidenceTimestamp(vep, nullToken)).toThrow(/Invalid timestamp envelope/);
+
+        // Non-string policy id / algorithm throws a descriptive policy Error, not a TypeError
+        await expect(verifyLongTermEvidence(renewed, {
+            ...options,
+            policy: { ...policy, id: 123 as unknown as string }
+        })).rejects.toThrow(/Invalid long-term policy identifier/);
+        await expect(verifyLongTermEvidence(renewed, {
+            ...options,
+            policy: { ...policy, algorithms: [{ algorithm: null as unknown as string, validFrom: 0, deprecatedFrom: null, forbiddenFrom: null }] }
+        })).rejects.toThrow(/Invalid or duplicate algorithm timeline/);
     });
 });

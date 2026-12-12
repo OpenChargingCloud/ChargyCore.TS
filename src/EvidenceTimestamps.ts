@@ -81,7 +81,10 @@ function collect(chain: IChain, bytes: Uint8Array, cache: Map<EvidenceHash, stri
     if (!keyId || !envelope.payload || !envelope.isTagged || !envelope.unprotectedHeader.isEmpty ||
         envelope.protectedHeader.contentType?.type !== "text" || envelope.protectedHeader.contentType.value !== evidenceTimestampContentType)
         throw new Error("Invalid timestamp envelope");
-    const stamp = mcborToJson(envelope.payload) as unknown as IStamp;
+    const decoded = mcborToJson(envelope.payload);
+    if (decoded === null || typeof decoded !== "object" || Array.isArray(decoded))
+        throw new Error("Invalid timestamp envelope");
+    const stamp = decoded as unknown as IStamp;
     if (!bytesEqual(envelope.payload, encode(request(chain, stamp.hash, cache), stamp.issuedAt)))
         throw new Error("Timestamp does not bind this VEP and its complete history");
     if (stamp.issuedAt <= (chain.tokens.at(-1)?.stamp.issuedAt ?? -1))
