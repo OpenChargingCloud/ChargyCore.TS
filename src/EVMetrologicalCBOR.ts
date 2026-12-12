@@ -196,6 +196,12 @@ export function parseMetrologicalEnergyToJoules(text: string): Decimal | null {
     return parseMetrologicalMeasurement(text)?.energyJoules ?? null;
 }
 
+/** Keep the declared factor separate from the uncertainty magnitude. */
+export function energyCoverageFactor(text: string): string {
+    const k = parseMetrologicalMeasurement(text)?.metrologicalValue.uncertainty?.coverageFactor;
+    return k ? new Decimal(`${mantissaOf(k).toString()}e${exponentOf(k)}`).toFixed() : "1";
+}
+
 /** Absolute stated energy uncertainty, preserving the prefix and reported coverage. */
 export function energyUncertaintyJoules(text: string): Decimal | null {
     const parsed = parseMetrologicalMeasurement(text);

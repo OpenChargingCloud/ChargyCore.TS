@@ -19,6 +19,7 @@ import type { IEVSignatureContext } from '../EVSignaturePolicy';
 import type { IMeterKeyEvidence, MeterKeyTrustStatus } from '../MeterKeyTrust';
 import type { IProofCheck } from '../EmbeddedEvidence';
 import type { EnergyIssue } from '../EnergyQuantities';
+import type { IEnergyBalancePolicy } from "../MeasurementUncertainty";
 import type { Decimal }               from 'decimal.js';
 import * as chargyLib             from './chargyLib'
 import type { IPublicKey }        from './IPublicKeyInfo';
@@ -957,6 +958,7 @@ export interface IValidationRule<T> {
 export interface IValidationRules {
     chargingSession?: {
         totalEnergy?: IValidationRule<EnergyValidationRule>;
+        energyBalance?: IEnergyBalancePolicy;
     };
 }
 

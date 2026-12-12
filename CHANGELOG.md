@@ -26,6 +26,11 @@ versions and are always listed first below.
 
 ### Added
 
+- Opt-in verification report v4 and decision log entries for EV energy
+  balances. Propagate absolute and relative uncertainties with coverage
+  factors, correlated endpoints, explicit quantization and alignment terms.
+  Compare the exact variance against a caller-defined tolerance. Preserve
+  the legacy reconciliation result and report calibration claims separately.
 - Verification Evidence Package v1 captures original inputs, policy, reports
   and optional build evidence for offline replay. The manifest and report
   support independent COSE signatures.

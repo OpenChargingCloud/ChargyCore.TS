@@ -29,8 +29,9 @@ import { isISessionCryptoResult1, SessionVerificationResult, VerificationResult,
 import type { IOCMFMeasurementValue } from "./OCMF";
 import { ocmfSessionContext } from "./SessionVerification";
 import { snapshotKeyPolicy, type MeterKeyPolicy } from "./EmbeddedEvidence";
+import { normalizeBalancePolicy } from "./MeasurementUncertainty";
 import {
-    parseVerificationReport, serializeVerificationReport, verificationReportContext, verificationReportContextV2, verificationReportContextV3,
+    parseVerificationReport, serializeVerificationReport, verificationReportContext, verificationReportContextV2, verificationReportContextV3, verificationReportContextV4,
     type IVerificationReport, type IVerificationReportMeasurement, type IVerificationReportReading, type IVerificationReportSession
 } from "./VerificationReportSchema";
 
@@ -103,11 +104,15 @@ function describeMeasurement(session: IChargingSession, measurement: IMeasuremen
     };
 }
 
-function describeSession(session: IChargingSession): IVerificationReportSession {
+function describeSession(session: IChargingSession, withBalance: boolean): IVerificationReportSession {
     const result = session.verificationResult;
     if (!result?.dimensions) throw new Error("Session has no fresh verification dimensions");
     const hashes = new Map<string, string>();
+    const reconciliation = session.evVerificationResult?.reconciliationResult;
     return {
+        ...(withBalance ? { energyBalances: {
+            charge: reconciliation?.charge?.metrology ?? null, discharge: reconciliation?.discharge?.metrology ?? null
+        } } : {}),
         id: session["@id"],
         context: stringOrNull(session["@context"]),
         evseId: stringOrNull(session.EVSEId),
@@ -145,8 +150,10 @@ export async function createVerificationReport(
         : JSON.parse(JSON.stringify(options.evPublicKeys)) as IDocumentPublicKey[];
     const verifier = new Chargy({}, ["en"], structuredClone(options.validationRules), false, undefined, keys);
     const limit = verifier.validationRules.chargingSession?.totalEnergy;
+    const balance = verifier.validationRules.chargingSession?.energyBalance;
     const keyPolicy = options.meterKeyTrust === undefined ? undefined : snapshotKeyPolicy(options.meterKeyTrust);
     const policy = {
+        ...(balance ? { energyBalance: normalizeBalancePolicy(balance) } : {}),
         totalEnergy: limit === undefined ? null : {
             operator: limit.rule[0], threshold: limit.rule[1], unit: limit.rule[2], level: limit.level
         },
@@ -156,7 +163,7 @@ export async function createVerificationReport(
     const result = await verifier.DetectAndConvertContentFormat(copies, keyPolicy);
     const record = result === verifier.internalCTR && IsAChargeTransparencyRecord(result) ? result : undefined;
     const report: IVerificationReport = {
-        "@context": keyPolicy === undefined ? verificationReportContext :
+        "@context": balance ? verificationReportContextV4 : keyPolicy === undefined ? verificationReportContext :
             "verifiers" in keyPolicy ? verificationReportContextV3 : verificationReportContextV2,
         software: { name: packageInfo.name, version: packageInfo.version },
         createdAt, inputs, policy,
@@ -168,7 +175,7 @@ export async function createVerificationReport(
         invalidDataSetCount: record?.invalidDataSets?.length ?? 0,
         recordWarningCount: record?.warnings?.length ?? 0,
         recordErrorCount: record?.errors?.length ?? 0,
-        sessions: (record?.chargingSessions ?? []).map(describeSession)
+        sessions: (record?.chargingSessions ?? []).map(s => describeSession(s, !!balance))
     };
     const snapshot = parseVerificationReport(serializeVerificationReport(report));
     freshReports.add(snapshot);

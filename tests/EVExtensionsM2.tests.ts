@@ -1033,6 +1033,11 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(rec?.charge?.verdict).toBe("withinTolerance");
         expect(rec?.charge?.residual).toBe("0 kWh");
         expect(rec?.charge?.evAuxiliaryEnergy).toBe("0.5 kWh");
+        const balances = verifyEVReconciliation(session, evResults, { energyBalance: {
+            tolerance: "250 Wh", coverageFactor: "1", unlistedCorrelations: "independent", alignmentUncertainty: "1 Wh"
+        } });
+        expect(balances?.charge?.metrology?.budget).toMatchObject({ residual: "0 J", decision: "conforming" });
+        expect(balances?.discharge?.metrology?.budget).toMatchObject({ residual: "1620000 J", decision: "nonConforming" });
 
         expect(rec?.discharge?.verdict).toBe("deviation");
         expect(rec?.discharge?.declaredVerdict).toBe("withinTolerance");

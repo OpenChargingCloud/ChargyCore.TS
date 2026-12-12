@@ -51,6 +51,7 @@ try {
         "tests/browser/browser-entry.test.js",
         "tests/browser/consumer.mts",
         "tests/fixtures/CTR-EV/signed-reading.json",
+        "tests/fixtures/CTR-EV/full-session-ctr-ev.json",
         "tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy",
         "tests/fixtures/POISession/historical-session.chargy",
         "tests/fixtures/POISession/composite/MLDSA65-ECDSA-P384-SHA512.chargy",

@@ -288,6 +288,22 @@ Run `npm run test:node -- tests/MeterKeyTrust.tests.ts` to repeat the [reference
 
 [Report generation](../src/VerificationReport.ts) hashes the same bytes it passes to a fresh verifier. Review the [schema and consistency checks](../src/VerificationReportSchema.ts) and [Metrological CBOR and COSE code](../src/VerificationReportCose.ts) against the [wire profile](VerificationReport.md).
 
+### Review uncertainty and the guard-band decision
+
+Run `npm run test:node -- tests/MeasurementUncertainty.tests.ts tests/EVExtensionsM2.tests.ts`.
+For the [v4 balance](VerificationReport.md#energy-balances-in-v4) of
+`full-session-ctr-ev.json`, check the common interval and reproduce the zero
+residual from 25 kWh, 24.9 kWh and 0.1 kWh of cable losses. The example
+assumes independent standard contributions of 50 Wh per endpoint, 25 Wh
+for losses and 1 Wh for alignment. The exact variance is 137712960000 J².
+At k = 2 and a test tolerance of 120 Wh the decision is `indeterminate`.
+The original compatibility check still reads `withinTolerance`. Removing
+the required alignment term must yield `notEvaluated`.
+
+Review the evidence for correlation and quantization assumptions separately.
+EV meter calibration claims and DCC references are unverified. They do not
+authorize a correction or establish metrological traceability.
+
 ### Review the evidence package and decision log
 
 1. With WWCP/POI installed, run `npm run build` and `node scripts/create-evidence-example.mjs`.

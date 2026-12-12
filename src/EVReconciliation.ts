@@ -18,6 +18,7 @@
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
 import { joulesToKWh, stationDeltaEnergy, stationEnergyDirection, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
 import Decimal from 'decimal.js';
+import { calculateEnergyBalance, type IEnergyBalancePolicy, type IEnergyBalanceTerm } from "./MeasurementUncertainty";
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {
@@ -36,7 +37,7 @@ import { type IClockComparisonVerificationOptions, alignEVTimestampToPeer, inter
 import {
     formatKWhAsMetrologicalText,
     formatMsAsMetrologicalText, parseMetrologicalDurationToMs,
-    energyUncertaintyJoules, parseMetrologicalEnergyToJoules, parseMetrologicalEnergyToKWh
+    energyCoverageFactor, energyUncertaintyJoules, parseMetrologicalEnergyToJoules, parseMetrologicalEnergyToKWh
 } from './EVMetrologicalCBOR';
 
 
@@ -60,7 +61,39 @@ export function worstStatus(...statuses: EVVerificationStatus[]): EVVerification
     return "valid";
 }
 
-interface EnergyPoint { time: string; energy: Decimal | null; uncertainty: Decimal | null; }
+interface EnergyPoint {
+    time: string;
+    energy: Decimal | null;
+    uncertainty: Decimal | null;
+    source: string | null;
+    uncertainAlignment?: boolean;
+}
+
+function balanceTerm(id: string, sign: "+" | "-", value: Decimal, u: Decimal | null, source: string | null): IEnergyBalanceTerm {
+    return {
+        id, sign, energy: value.toFixed() + " J",
+        uncertainty: id.startsWith("station.") ? source : u ? u.toFixed() + " J" : null,
+        coverageFactor: source !== null && !id.startsWith("station.") ? energyCoverageFactor(source) : "1", source
+    };
+}
+
+function endpointTerms(direction: "charge" | "discharge", begin: number, end: number,
+                       registers: ReadonlyMap<string, Map<number, EnergyPoint>>, policy: IEnergyBalancePolicy): IEnergyBalanceTerm[] {
+    const terms: IEnergyBalanceTerm[] = [];
+    let uncertain = false;
+    for (const [id, points] of registers) {
+        const positive = id === "station" ? direction === "charge" : id === "vehicle" && direction === "discharge";
+        for (const time of [begin, end]) {
+            const point = points.get(time);
+            if (!point?.energy) return [];
+            uncertain ||= point.uncertainAlignment === true;
+            terms.push(balanceTerm(id + (time === begin ? ".begin" : ".end"),
+                (time === end) === positive ? "+" : "-", point.energy, point.uncertainty, point.source));
+        }
+    }
+    if (uncertain) terms.push({ id: "alignment", sign: "+", energy: "0 J", uncertainty: policy.alignmentUncertainty ?? null });
+    return terms;
+}
 
 function orderedPoints(points: EnergyPoint[]): Map<number, EnergyPoint> {
     const indexed = new Map<number, EnergyPoint>();
@@ -110,7 +143,9 @@ function energyText(value: Decimal): string { return formatKWhAsMetrologicalText
 export function verifyEVReconciliation(
     session: IChargingSession,
     evResults: readonly IEVMeasurementSeriesVerificationResult[],
-    options: IClockComparisonVerificationOptions & { document?: chargyLib.JSONObject } = {}
+    options: IClockComparisonVerificationOptions & {
+        document?: chargyLib.JSONObject; energyBalance?: IEnergyBalancePolicy | undefined
+    } = {}
 ): IEVReconciliationVerificationResult | undefined {
     const model = session.evReconciliation;
     if (!model && (evResults.length === 0 || (session.measurements?.length ?? 0) === 0)) return undefined;
@@ -149,6 +184,7 @@ export function verifyEVReconciliation(
         if (ev?.delta !== undefined) result.evEnergy = ev.delta;
 
         const stationPoints = orderedPoints((station?.values ?? []).map(v => ({ time: v.timestamp,
+            source: typeof v.measurementUncertainty === "string" ? v.measurementUncertainty : null,
             energy: station ? stationReadingJoules(session, station, v) : null,
             uncertainty: v.measurementUncertainty === undefined ? null : parseMetrologicalEnergyToJoules(v.measurementUncertainty) })));
         const vehiclePoints = (r?: IEVMeasurementSeriesVerificationResult): Map<number, EnergyPoint> => {
@@ -171,6 +207,7 @@ export function verifyEVReconciliation(
             }
             return orderedPoints(m.values.map(v => {
                 let time = v.timestamp;
+                let uncertainAlignment = false;
                 if (needsAlignment) {
                     const offset = clock ? interpolateClockOffset(clock, time, stepThreshold) : null;
                     const aligned = offset?.offsetMs.plus(Date.parse(time));
@@ -179,6 +216,7 @@ export function verifyEVReconciliation(
                             time = new Date(aligned.toNumber()).toISOString();
                         } else {
                             // With non-zero clock uncertainty, snap to a unique station endpoint inside ±uncertaintyMs.
+                            uncertainAlignment = true;
                             const matchingStationTimes = [...stationPoints.keys()].filter(stMs =>
                                 aligned.minus(stMs).abs().lte(offset.uncertaintyMs)
                             );
@@ -190,7 +228,8 @@ export function verifyEVReconciliation(
                         time = "";
                     }
                 }
-                return { time, energy: parseMetrologicalEnergyToJoules(v.value), uncertainty: energyUncertaintyJoules(v.value) };
+                return { time, energy: parseMetrologicalEnergyToJoules(v.value), uncertainty: energyUncertaintyJoules(v.value),
+                         source: v.value, uncertainAlignment };
             }));
         };
         const primary = vehiclePoints(ev);
@@ -198,6 +237,7 @@ export function verifyEVReconciliation(
         const auxiliary = needsAux ? vehiclePoints(aux) : undefined;
         const common = [...stationPoints.keys()].filter(time => primary.has(time) && (!auxiliary || auxiliary.has(time)));
         const begin = common[0], end = common.at(-1);
+        const lossTerms: IEnergyBalanceTerm[] = [];
         if (begin === undefined || end === undefined || end <= begin) {
             unresolved(needsAux && !aux ? "BMS balance requires a unique auxiliary register." : "No common pair of observed, clock-aligned register endpoints.");
         } else {
@@ -227,6 +267,7 @@ export function verifyEVReconciliation(
                     if (!loss || loss.lt(0)) { unresolved("Missing or invalid interval estimate: " + term); complete = false; continue; }
                     residual = subtractQuantities(residual, loss);
                     const uncertainty = energyUncertaintyJoules(text ?? "");
+                    if (options.energyBalance) lossTerms.push(balanceTerm(term, "-", loss, uncertainty, text ?? null));
                     bound = bound && uncertainty ? subtractQuantities(bound, uncertainty.neg()) : null;
                 }
                 if (complete) {
@@ -238,6 +279,23 @@ export function verifyEVReconciliation(
                     } else unresolved("Absolute uncertainty missing for an interval endpoint or loss estimate.");
                 }
             }
+        }
+        // A separate decision under an external policy, independent of the legacy compatibility check.
+        if (options.energyBalance) {
+            const registers = new Map([["station", stationPoints], ["vehicle", primary]]);
+            if (auxiliary) registers.set("auxiliary", auxiliary);
+            const inputs = result.residual !== undefined && begin !== undefined && end !== undefined
+                ? endpointTerms(direction, begin, end, registers, options.energyBalance) : [];
+            result.metrology = {
+                interval: result.interval ?? null,
+                stationMeterId: station?.energyMeterId ?? null, vehicleMeterId: ev?.energyMeterId ?? null,
+                auxiliaryMeterId: needsAux ? aux?.energyMeterId ?? null : null,
+                calibration: {
+                    declared: typeof ev?.calibrated === "boolean" ? ev.calibrated : null,
+                    dccHash: ev?.dccHash ?? null, dccUrl: ev?.dccUrl ?? null, verification: "notEvaluated"
+                },
+                budget: calculateEnergyBalance(inputs.length ? [...inputs, ...lossTerms] : [], options.energyBalance)
+            };
         }
         if (declared?.verdict !== undefined && declared.verdict !== result.verdict) {
             const directContradiction =

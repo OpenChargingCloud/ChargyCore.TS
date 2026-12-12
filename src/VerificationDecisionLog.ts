@@ -39,6 +39,7 @@ const implementations = {
     "EV.Finding": "VerificationReport.ts",
     "Reading.Verification": "VerificationReport.ts",
     "Energy.ImportLimit": "EnergyQuantities.ts",
+    "Metrology.EnergyBalance": "MeasurementUncertainty.ts",
     "Energy.TotalPlausibility": "chargy.ts",
     "MeterKey.InclusionProof": "EmbeddedEvidence.ts",
     "MeterKey.Publication": "WWCPPOIEvidence.ts",
@@ -60,6 +61,14 @@ export interface IVerificationDecision {
     /** JSON Pointers relative to the report identified by reportSha256. */
     readonly evidence: readonly string[];
     readonly operands?: { readonly delta: string; readonly operator: string | null; readonly threshold: string | null };
+    readonly guardBand?: {
+        readonly direction: "charge" | "discharge";
+        readonly tolerance: string;
+        readonly residual: string | null;
+        readonly varianceJoulesSquared: string | null;
+        readonly coverageFactor: string;
+        readonly expandedUncertainty: string | null;
+    };
 }
 
 export interface IVerificationDecisionLog {
@@ -79,10 +88,11 @@ export function createVerificationDecisionLog(input: IVerificationReport): IVeri
     const report = parseVerificationReport(json);
     const decisions: IVerificationDecision[] = [];
     function add(ruleId: IVerificationDecision["ruleId"], result: string, evidence: string[],
-                 reason = code(result), operands?: IVerificationDecision["operands"]): void {
+                 reason = code(result), operands?: IVerificationDecision["operands"], guardBand?: IVerificationDecision["guardBand"]): void {
         decisions.push(Object.freeze({
             ruleId, ruleVersion: 1 as const, implementation: implementations[ruleId], result, reason,
-            evidence: Object.freeze(evidence), ...(operands === undefined ? {} : { operands: Object.freeze(operands) })
+            evidence: Object.freeze(evidence), ...(operands === undefined ? {} : { operands: Object.freeze(operands) }),
+            ...(guardBand === undefined ? {} : { guardBand: Object.freeze(guardBand) })
         }));
     }
     add("Record.Import", report.importStatus, ["/importStatus", "/inputs", "/recordWarningCount", "/recordErrorCount"]);
@@ -92,6 +102,17 @@ export function createVerificationDecisionLog(input: IVerificationReport): IVeri
         const s = "/sessions/" + String(i);
         const d = s + "/dimensions";
         const dim = session.dimensions;
+        for (const direction of ["charge", "discharge"] as const) {
+            const balance = session.energyBalances?.[direction];
+            const rule = report.policy.energyBalance;
+            if (balance && rule) {
+                const { decision, reason, residual, expandedUncertainty, varianceJoulesSquared } = balance.budget;
+                add("Metrology.EnergyBalance", decision,
+                    [s + "/energyBalances/" + direction, "/policy/energyBalance", d + "/evReconciliation/" + direction],
+                    reason, undefined, { direction, residual, varianceJoulesSquared, expandedUncertainty,
+                        coverageFactor: rule.coverageFactor, tolerance: rule.tolerance });
+            }
+        }
         session.errorCodes.forEach((finding, j) => {
             add("Session.Finding", "reported", [s + "/errorCodes/" + String(j), s + "/status"], finding || "UNSPECIFIED");
         });

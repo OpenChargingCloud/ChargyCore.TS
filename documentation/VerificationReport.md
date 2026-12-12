@@ -4,12 +4,13 @@ A report records the findings of one offline Chargy Core run over an ordered
 list of files. Its default context is `https://open.charging.cloud/contexts/ChargyVerificationReport/v1`.
 Supplying `meterKeyTrust.bindings` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v2`.
 Supplying `meterKeyTrust.verifiers` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v3`.
-Choose one mode per run.
+Choose one key trust mode per run. Adding a local energy balance rule selects
+[v4](#energy-balances-in-v4) with or without either key trust mode.
 
 For offline replay with original files, see the
 [Verification Evidence Package](VerificationEvidencePackage.md). Its
 [decision log](VerificationEvidencePackage.md#decision-log-v1) indexes rules
-and evidence by report digest and JSON Pointer across all three versions.
+and evidence by report digest and JSON Pointer across all four versions.
 This is a Chargy exchange profile for use with EVQI. The context is an identifier.
 The reader needs no schema server, URL resolution or signing service.
 
@@ -373,3 +374,103 @@ The tests compare both serializations byte for byte and independently verify
 the COSE Sig_structure with Node/OpenSSL. When the package version changes,
 the test compares the frozen vector with the live report after accounting
 for the version field. Production replay always compares the full version.
+
+## Energy balances in v4
+
+The [v4 schema](../schemas/verification-report-v4.schema.json) is exported as
+`verificationReportSchemaV4` and `@open-charging-cloud/chargy-core/verification-report-v4.schema.json`.
+Opt in with a locally chosen rule. The following settings apply to the
+`full-session-ctr-ev.json` test fixture only.
+
+```ts
+const report = await createVerificationReport(files, {
+    validationRules: {
+        ...existingRules,
+        chargingSession: {
+            ...existingRules.chargingSession,
+            energyBalance: {
+                tolerance: "120 Wh",
+                coverageFactor: "2",
+                unlistedCorrelations: "independent",
+                alignmentUncertainty: "1 Wh"
+            }
+        }
+    }
+});
+const charge = report.sessions[0]?.energyBalances?.charge;
+```
+
+Keep the existing rules when adding this option. As with other options, a
+supplied rules object replaces the defaults. The rule applies to every
+evaluated direction in the run. Omit it to preserve the original report
+profile. The policy digest binds the normalized configuration. The evidence
+package also preserves the supplied validation rules for replay.
+
+### Reading the budget
+
+Each direction with a reconciliation result records the common interval,
+meter IDs and a budget. A null direction has no reconciliation result.
+Charging subtracts vehicle energy from station energy. V2G reverses those
+signs. The same interval endpoints and applicable auxiliary and loss terms
+are used as in the original reconciliation. The original `withinTolerance`
+verdict is a check against the sum of stated uncertainties. The v4 decision
+answers a separate question about a tolerance supplied by the auditor.
+
+- Use `station.begin`, `station.end`, `vehicle.begin`, `vehicle.end` and,
+  for BMS measurements, `auxiliary.begin` and `auxiliary.end`. Applicable
+  losses are `estimatedCableLoss` and `estimatedObcLoss`. Each term records
+  its sensitivity sign, nominal energy, uncertainty, source and input k.
+- A stated station endpoint uncertainty is a standard uncertainty in energy
+  units or a percentage of the absolute reading. EV measurements and loss
+  estimates retain the original Metrological Text including any distribution
+  and coverage probability. Divide each magnitude by its declared k, using
+  k = 1 when absent. A meter-level estimate without an explicit relation
+  to the endpoint is never added automatically.
+- A clock match with nonzero time uncertainty requires `alignmentUncertainty`,
+  the independently estimated standard energy uncertainty for the entire
+  interval. Its nominal contribution is zero. No power curve is inferred.
+- Use `correlations: [{ a: "station.begin", b: "station.end", rho: "0.9" }]`
+  for correlations of the standardized contributions before applying their
+  signs. Each unordered pair occurs at most once. The matrix must be positive
+  semidefinite. Choose `unlistedCorrelations: "unknown"` to require all pairs
+  explicitly or `"independent"` to set the other coefficients to zero.
+  Common offsets can cancel. A shared relative gain error still scales the delta.
+- Use `quantization: [{ id: "station.begin", step: "1 Wh", included: false }]`
+  to add an independent, uniformly distributed rounding contribution of
+  variance q²/12. Set `included: true` when already included. No quantization
+  error is inferred from printed digits. Correlated quantization errors
+  require a separate model.
+
+### Decision rule and limits
+
+`calculateEnergyBalance(terms, policy)` also accepts standalone signed sums.
+The model supports up to 16 terms, one quantization entry per term and up
+to 120 distinct correlations. Use decimal strings with up to 64 digits
+on each side of the decimal point for factors, percentages and correlations.
+Provide finite metrological energies within the supported mCBOR range.
+
+For signed contributions cᵢuᵢ, compute V = Σᵢⱼ cᵢuᵢρᵢⱼcⱼuⱼ plus the independent
+rounding variances. The `varianceJoulesSquared` field is an exact integer or
+reduced fraction. Standard and expanded uncertainty fields are display values
+in joules with 34 significant digits and half-even rounding. With residual R,
+external tolerance T and output coverage factor k, compare the square of
+T − |R| against k²V using exact fractions and the sign of the margin.
+
+| Condition, U = k√V | Decision |
+| --- | --- |
+| Absolute residual plus U ≤ T | `conforming` |
+| Absolute residual minus U > T | `nonConforming` |
+| Otherwise, with a complete model | `indeterminate` |
+| Missing data or inconsistent assumptions | `notEvaluated` with reason |
+
+This is one configurable numerical rule. It establishes neither legal
+conformity nor calibration, independence of meters or cryptographic trust.
+Check those dimensions separately. The EV meter's `calibrated` declaration
+and optional DCC hash and URL are recorded as claims. No URL is fetched and
+no certificate signature, issuer, calibration scope or correction is evaluated.
+
+The decoder checks signs, source metadata, interval ordering and recomputes
+the budget. Replay with original files to authenticate and reconstruct inputs.
+In mCBOR the normalized residual, standard and expanded uncertainties and
+term energies use tag 44252. Source text and policy strings remain unchanged.
+See the [tests](../tests/MeasurementUncertainty.tests.ts) for boundary cases.

@@ -25,9 +25,15 @@ export const verificationReportContentType = "application/vnd.openchargingcloud.
 
 function encode(report: IVerificationReport): Uint8Array {
     return jsonToMcbor(report as unknown as JsonValue, {
-        readings: (_text, path) => path[0] === "sessions" && path[2] === "measurements" &&
-            ((path.length === 5 && path[4] === "energyDelta") ||
-             (path.length === 7 && path[4] === "readings" && path[6] === "energy"))
+        readings: (_text, path) => {
+            if (path[0] !== "sessions") return false;
+            if (path[2] === "measurements") return (path.length === 5 && path[4] === "energyDelta") ||
+                (path.length === 7 && path[4] === "readings" && path[6] === "energy");
+            if (path[2] !== "energyBalances" || path[4] !== "budget") return false;
+            return (path.length === 6 && (path[5] === "residual" || path[5] === "combinedStandardUncertainty" ||
+                path[5] === "expandedUncertainty")) ||
+                (path.length === 8 && path[5] === "terms" && (path[7] === "energy" || path[7] === "standardUncertainty"));
+        }
     });
 }
 

@@ -354,6 +354,14 @@ replay with an independently approved policy and compare individual findings.
 The [decision log](documentation/VerificationEvidencePackage.md#decision-log-v1)
 also works with existing reports v1 through v3.
 
+## Measurement uncertainty and EV energy balances
+
+An optional [v4 verification report](documentation/VerificationReport.md#energy-balances-in-v4)
+propagates stated uncertainties through charging and V2G balances. It records
+the contributions, correlations, exact variance and a guard-band decision
+against an independently configured tolerance. The existing reconciliation
+verdict and the cryptographic results remain separate.
+
 ## Station energy plausibility
 
 `Chargy.DetectAndConvertContentFormat` reports `totalEnergyPlausibility` on

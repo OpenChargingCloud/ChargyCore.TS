@@ -21,6 +21,8 @@ import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoU
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
+import { calculateEnergyBalance, type IMetrologicalBalance, type normalizeBalancePolicy } from "./MeasurementUncertainty";
+import { energyCoverageFactor, energyUncertaintyJoules, parseMetrologicalEnergyToJoules } from "./EVMetrologicalCBOR";
 import { ocmfSessionContext, readingOutcome } from "./SessionVerification";
 import { evidenceFailure, type IProofCheck } from "./EmbeddedEvidence";
 import type { IEvidencePublication } from "./PublicKeyEvidence";
@@ -32,6 +34,7 @@ import {
 export const verificationReportContext = "https://open.charging.cloud/contexts/ChargyVerificationReport/v1";
 export const verificationReportContextV2 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v2";
 export const verificationReportContextV3 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v3";
+export const verificationReportContextV4 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v4";
 
 export interface IVerificationReportInput {
     readonly name: string;
@@ -64,6 +67,7 @@ export interface IVerificationReportMeasurement {
 }
 
 export interface IVerificationReportSession {
+    readonly energyBalances?: { charge: IMetrologicalBalance | null; discharge: IMetrologicalBalance | null };
     readonly id: string;
     readonly context: string | null;
     readonly evseId: string | null;
@@ -75,6 +79,7 @@ export interface IVerificationReportSession {
 }
 
 export interface IVerificationReportPolicy {
+    readonly energyBalance?: ReturnType<typeof normalizeBalancePolicy>;
     readonly totalEnergy: {
         readonly operator: ValidationRuleOperator;
         readonly threshold: string;
@@ -86,7 +91,7 @@ export interface IVerificationReportPolicy {
 }
 
 export interface IVerificationReport {
-    readonly "@context": typeof verificationReportContext | typeof verificationReportContextV2 | typeof verificationReportContextV3;
+    readonly "@context": typeof verificationReportContext | typeof verificationReportContextV2 | typeof verificationReportContextV3 | typeof verificationReportContextV4;
     readonly software: { readonly name: string; readonly version: string };
     /** Optional caller-supplied UTC instant. No wall clock is read by the report writer. */
     readonly createdAt: string | null;
@@ -178,14 +183,37 @@ const measurement = object<IVerificationReportMeasurement>({
         }))
     }))
 });
+const balancePolicy = object<ReturnType<typeof normalizeBalancePolicy>>({
+    tolerance: text, coverageFactor: text, unlistedCorrelations: choice("unknown", "independent"),
+    alignmentUncertainty: nullable(text),
+    correlations: list(object({ a: text, b: text, rho: text })),
+    quantization: list(object({ id: text, step: text, included: { type: "boolean" } }))
+});
+const balance = nullable(object<IMetrologicalBalance>({
+    interval: nullable(object({ begin: text, end: text })),
+    stationMeterId: nullable(text), vehicleMeterId: nullable(text), auxiliaryMeterId: nullable(text),
+    calibration: object<IMetrologicalBalance["calibration"]>({
+        declared: nullable({ type: "boolean" }), dccHash: nullable(text), dccUrl: nullable(text), verification: choice("notEvaluated")
+    }),
+    budget: object<IMetrologicalBalance["budget"]>({
+        terms: list(object<IMetrologicalBalance["budget"]["terms"][number]>({
+            id: text, sign: choice("+", "-"), source: nullable(text), energy: text,
+            uncertainty: nullable(text), coverageFactor: text, standardUncertainty: energy
+        })),
+        residual: energy, varianceJoulesSquared: nullable(text), combinedStandardUncertainty: energy,
+        expandedUncertainty: energy, decision: choice("conforming", "nonConforming", "indeterminate", "notEvaluated"), reason: text
+    })
+}));
 function reportSchema(context: IVerificationReport["@context"], dimensions: Field): Field {
-    const withTrust = context !== verificationReportContext;
+    const withTrust = dimensions !== dimensionsV1;
+    const withBalance = context === verificationReportContextV4;
     return object<IVerificationReport>({
         "@context": choice(context),
         software: object<IVerificationReport["software"]>({ name: choice("@open-charging-cloud/chargy-core"), version: text }),
         createdAt: nullable({ type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" }),
         inputs: list(object<IVerificationReportInput>({ name: text, mediaType: nullable(text), bytes: count, sha256: hash })),
-        policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256">>({
+        policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256" | "energyBalance">>({
+            ...(withBalance ? { energyBalance: balancePolicy } : {}),
             totalEnergy: nullable(object<NonNullable<IVerificationReportPolicy["totalEnergy"]>>({
                 operator: choice(">", ">=", "<", "<=", "=", "=="), threshold: text, unit: text, level: choice(...Object.values(WarningLevel))
             })),
@@ -195,7 +223,8 @@ function reportSchema(context: IVerificationReport["@context"], dimensions: Fiel
         policySha256: hash, recordId: nullable(text),
         importStatus: choice("record", "unsupported", ...Object.values(SessionVerificationResult).filter(s => s !== SessionVerificationResult.ValidSignature)),
         invalidDataSetCount: count, recordWarningCount: count, recordErrorCount: count,
-        sessions: list(object<IVerificationReportSession>({
+        sessions: list(object<Omit<IVerificationReportSession, "energyBalances">>({
+            ...(withBalance ? { energyBalances: object({ charge: balance, discharge: balance }) } : {}),
             id: text, context: nullable(text), evseId: nullable(text), status: sessionStatus, dimensions,
             errorCodes: list(text), evFindingCodes: list(text), measurements: list(measurement)
         }))
@@ -204,6 +233,7 @@ function reportSchema(context: IVerificationReport["@context"], dimensions: Fiel
 const schema = reportSchema(verificationReportContext, dimensionsV1);
 const schemaV2 = reportSchema(verificationReportContextV2, dimensionsV2);
 const schemaV3 = reportSchema(verificationReportContextV3, dimensionsV3);
+const schemasV4 = [dimensionsV1, dimensionsV2, dimensionsV3].map(d => reportSchema(verificationReportContextV4, d));
 
 function freeze<T>(value: T): T {
     if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -229,6 +259,12 @@ export const verificationReportSchemaV3: Readonly<Record<string, unknown>> = fre
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "Chargy verification report v3 with public key evidence checks",
     ...schemaV3
+});
+
+export const verificationReportSchemaV4: Readonly<Record<string, unknown>> = freeze({
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "Chargy verification report v4 with metrological energy balances",
+    anyOf: schemasV4
 });
 
 function conforms(field: Field, value: unknown): boolean {
@@ -305,10 +341,53 @@ function checkKeyEvidence(session: IVerificationReportSession, evidence: IMeterK
     }
 }
 
+/** Cross-check reported signs and source text before replaying the arithmetic. */
+function checkBalance(item: IMetrologicalBalance, direction: "charge" | "discharge",
+                      policy: ReturnType<typeof normalizeBalancePolicy>): void {
+    const terms = item.budget.terms;
+    if (terms.length) {
+        const charge = direction === "charge";
+        const expected = new Map([
+            ["station.begin", charge ? "-" : "+"], ["station.end", charge ? "+" : "-"],
+            ["vehicle.begin", charge ? "+" : "-"], ["vehicle.end", charge ? "-" : "+"]
+        ]);
+        if (item.auxiliaryMeterId !== null) {
+            expected.set("auxiliary.begin", "+");
+            expected.set("auxiliary.end", "-");
+        }
+        if (terms.some(t => t.id === "alignment")) expected.set("alignment", "+");
+        if (item.auxiliaryMeterId !== null || terms.some(t => t.id === "estimatedCableLoss")) expected.set("estimatedCableLoss", "-");
+        if (item.auxiliaryMeterId !== null) expected.set("estimatedObcLoss", "-");
+        if (!item.interval || !(Date.parse(item.interval.begin) < Date.parse(item.interval.end)) ||
+            expected.size !== terms.length) throw new Error("Invalid balance interval or register count");
+        const ids = [...expected.keys()];
+        for (const [i, term] of terms.entries()) {
+            if (term.id !== ids[i] || expected.get(term.id) !== term.sign) throw new Error("Invalid balance term");
+            if (term.id === "alignment") {
+                if (term.energy !== "0 J" || term.source !== null || term.coverageFactor !== "1" ||
+                    term.uncertainty !== policy.alignmentUncertainty) throw new Error("Invalid alignment contribution");
+            } else if (term.id.startsWith("station.")) {
+                if (term.coverageFactor !== "1" || term.source !== term.uncertainty) throw new Error("Invalid station uncertainty");
+            } else {
+                const source = term.source ?? "";
+                const u = energyUncertaintyJoules(source);
+                const reading = parseMetrologicalEnergyToJoules(source);
+                if (!reading || term.energy !== reading.toFixed() + " J" ||
+                    term.coverageFactor !== energyCoverageFactor(source) || term.uncertainty !== (u ? u.toFixed() + " J" : null))
+                    throw new Error("Invalid metrological source");
+            }
+        }
+    }
+    const computed = calculateEnergyBalance(terms, policy);
+    if (canonicalJSONStringify(computed) !== canonicalJSONStringify(item.budget))
+        throw new Error("Inconsistent energy uncertainty budget");
+}
+
 /** Structural validation never authenticates the report or its measurements. */
 export function parseVerificationReport(json: string): IVerificationReport {
     const value = parseJSONWithoutDuplicateKeys(json);
-    if (!conforms(schema, value) && !conforms(schemaV2, value) && !conforms(schemaV3, value)) throw new Error("Invalid Chargy verification report");
+    if (!conforms(schema, value) && !conforms(schemaV2, value) && !conforms(schemaV3, value) &&
+        !schemasV4.some(candidate => conforms(candidate, value))) throw new Error("Invalid Chargy verification report");
     const report = value as IVerificationReport;
     if (report.createdAt !== null && new Date(report.createdAt).toISOString() !== report.createdAt)
         throw new Error("Invalid report timestamp");
@@ -317,6 +396,14 @@ export function parseVerificationReport(json: string): IVerificationReport {
     if (report.policySha256 !== bytesToHex(sha256(canonicalJSONBytes(report.policy))))
         throw new Error("Verification policy digest mismatch");
     for (const session of report.sessions) {
+        if (session.energyBalances && report.policy.energyBalance) {
+            for (const direction of ["charge", "discharge"] as const) {
+                const item = session.energyBalances[direction];
+                if ((item === null) !== (session.dimensions.evReconciliation[direction] === "not-evaluated"))
+                    throw new Error("Missing or unexpected energy balance");
+                if (item) checkBalance(item, direction, report.policy.energyBalance);
+            }
+        }
         if (session.dimensions.keyEvidence) checkKeyEvidence(session, session.dimensions.keyEvidence);
         const counts = session.dimensions.readings;
         const actual = { valid: 0, invalid: 0, notEvaluated: 0 };

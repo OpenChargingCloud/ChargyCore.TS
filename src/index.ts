@@ -94,6 +94,7 @@ export { verificationReportContentType, encodeVerificationReportToMcbor, decodeV
          signVerificationReportCose, verifyVerificationReportCose, type VerificationReportCoseResult } from "./VerificationReportCose";
 export * from "./VerificationEvidencePackage";
 export * from "./VerificationDecisionLog";
+export * from "./MeasurementUncertainty";
 export { createVerificationReport, reproduceVerificationReport, type IVerificationReportOptions } from "./VerificationReport";
 export * from "./SessionPriceContext";
 export * from "./LiveSessionContinuity";

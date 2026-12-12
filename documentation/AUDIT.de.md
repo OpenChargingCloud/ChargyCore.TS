@@ -292,6 +292,28 @@ Mit `npm run test:node -- tests/MeterKeyTrust.tests.ts` die [Referenzprüfung](.
 
 Die [Berichtserstellung](../src/VerificationReport.ts) bildet die Hashes über dieselben Bytes, die eine neue Prüfinstanz verarbeitet. [Schema und Konsistenzprüfungen](../src/VerificationReportSchema.ts) sowie [Metrological CBOR und COSE](../src/VerificationReportCose.ts) lassen sich mit der [Formatbeschreibung](VerificationReport.md) abgleichen.
 
+### Messunsicherheit und Toleranzentscheidung prüfen
+
+Mit `npm run test:node -- tests/MeasurementUncertainty.tests.ts tests/EVExtensionsM2.tests.ts`
+die [v4-Bilanz](VerificationReport.md#energy-balances-in-v4) prüfen. Die
+Testregel für `full-session-ctr-ev.json` verwendet 120 Wh Toleranz,
+Erweiterungsfaktor 2, unabhängige Beiträge und 1 Wh Standardunsicherheit
+für die zeitliche Zuordnung. Diese Werte dienen ausschließlich dem Test.
+
+1. Das Residuum beträgt 25 kWh − 24,9 kWh − 0,1 kWh = 0 Wh. Die vier
+   Zählerstände tragen je 50 Wh Standardunsicherheit bei, die Kabelverluste
+   25 Wh und die zeitliche Zuordnung 1 Wh. Die Varianz ist
+   4 × 50² + 25² + 1² = 10.626 Wh² = 137.712.960.000 J².
+2. Der frühere Vergleich ergibt `withinTolerance`. Bei rund 206,16 Wh
+   erweiterter Unsicherheit und 120 Wh Toleranz ist die neue Entscheidung
+   `indeterminate`. Fehlt der erforderliche Zeitbeitrag, ist sie `notEvaluated`.
+3. Die Entscheidung anhand der exakten Varianz und des externen Regelwerks
+   nachvollziehen. Prüfen, ob die angenommenen Korrelationen und die
+   Behandlung der Quantisierung für die Messkette begründet sind.
+4. Die EV-Zählerangabe `calibrated` und die DCC-Referenzen bleiben Angaben
+   aus der Quelle. `calibration.verification` lautet `notEvaluated`. Weder
+   eine Kalibrierkorrektur noch ein Vertrauensurteil wird daraus abgeleitet.
+
 ### Audit-Paket und Entscheidungsprotokoll prüfen
 
 1. Mit installiertem WWCP/POI nach `npm run build` das Beispiel über

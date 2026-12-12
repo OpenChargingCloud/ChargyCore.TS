@@ -2928,7 +2928,9 @@ export class Chargy {
                             : station.status
                     };
 
-                    const evResult = verifySessionEVData(chargingSession, record, { publicKeys: this.evPublicKeys });
+                    const evResult = verifySessionEVData(chargingSession, record, {
+                        publicKeys: this.evPublicKeys, energyBalance: this.validationRules.chargingSession?.energyBalance
+                    });
                     const dimensions = sessionVerificationDimensions(
                         chargingSession, station.status, energy, index.conflictingMeterIds, evResult
                     );

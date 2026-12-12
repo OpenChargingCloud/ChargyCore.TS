@@ -17,6 +17,7 @@
 
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings, type EVSessionIdentity } from './EVSignaturePolicy';
 import { sourceDocument } from './CTRSource';
+import type { IEnergyBalancePolicy } from "./MeasurementUncertainty";
 import { sameUnitQuantity, Units, type UnitRef } from '@vanaheimr/metrological-cbor';
 import { joulesToKWh, subtractQuantities } from './EnergyQuantities';
 import type Decimal from 'decimal.js';
@@ -59,6 +60,7 @@ import type { IEVSessionDetailSummary } from './MeasurementDetails';
 
 
 export interface IEVMeasurementVerificationOptions {
+    energyBalance?: IEnergyBalancePolicy | undefined;
     session?: EVSessionIdentity | undefined;
     /** Caller-supplied public keys (overrides document key discovery when provided). */
     publicKeys?:            readonly IDocumentPublicKey[] | undefined;
@@ -397,6 +399,8 @@ export function verifyEVMeasurementSeries(
         independentOfEVSE: series.independentOfEVSE,
         meterResolved,
         ...(resolvedMeter?.calibrated !== undefined ? { calibrated: resolvedMeter.calibrated } : {}),
+        ...(typeof resolvedMeter?.dccHash === "string" ? { dccHash: resolvedMeter.dccHash } : {}),
+        ...(typeof resolvedMeter?.dccUrl === "string" ? { dccUrl: resolvedMeter.dccUrl } : {}),
         status:            overallStatus,
         sampleCount:       series.values.length,
         ...(deltaJoules !== undefined ? { deltaJoules } : {}),
@@ -500,7 +504,9 @@ export function verifySessionEVData(
           )
         : undefined;
 
-    const reconciliationResult = verifyEVReconciliation(session, evMeasurementResults, { ...clockOptions, document: docAsJSON });
+    const reconciliationResult = verifyEVReconciliation(session, evMeasurementResults, {
+        ...clockOptions, document: docAsJSON, energyBalance: options.energyBalance
+    });
 
     let overallStatus: EVVerificationStatus = "valid";
     for (const cr of clockComparisonResults) {

@@ -35,6 +35,7 @@
               "EV.Finding",
               "Reading.Verification",
               "Energy.ImportLimit",
+              "Metrology.EnergyBalance",
               "Energy.TotalPlausibility",
               "MeterKey.InclusionProof",
               "MeterKey.Publication",
@@ -68,6 +69,19 @@
               "type": "string",
               "pattern": "^/([^~]|~[01])*$"
             }
+          },
+          "guardBand": {
+            "type": "object",
+            "properties": {
+              "direction": { "enum": ["charge", "discharge"] },
+              "tolerance": { "type": "string" },
+              "coverageFactor": { "type": "string" },
+              "residual": { "type": ["string", "null"] },
+              "expandedUncertainty": { "type": ["string", "null"] },
+              "varianceJoulesSquared": { "type": ["string", "null"] }
+            },
+            "required": ["direction", "tolerance", "coverageFactor", "residual", "expandedUncertainty", "varianceJoulesSquared"],
+            "additionalProperties": false
           },
           "operands": {
             "type": "object",

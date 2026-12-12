@@ -30,6 +30,7 @@ import qrPngUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRC
 import qrSvgUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.svg?url";
 import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url";
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json?raw";
+import fullSession from "../fixtures/CTR-EV/full-session-ctr-ev.json?raw";
 import legacyChargeIT from "../fixtures/chargeIT/chargeIT-Testdata-02.chargy?raw";
 import historical from "../fixtures/POISession/historical-session.chargy?raw";
 import compositeSession from "../fixtures/POISession/composite/MLDSA65-ECDSA-P384-SHA512.chargy?raw";
@@ -67,6 +68,21 @@ describe("browser package entry", () => {
       verifiers: [createWWCPPOIEvidenceVerifier(localTrust)]
     } });
     expect(report.sessions[0].dimensions).toMatchObject({ keyTrust: "verified", proofChecks: [{ status: "verified" }] });
+  });
+
+  test("reproduces a v4 guard-band decision with exact variance in Chromium", async () => {
+    const verification = { validationRules: { chargingSession: { energyBalance: {
+      tolerance: "120 Wh", coverageFactor: "2", alignmentUncertainty: "1 Wh", unlistedCorrelations: "independent"
+    } } } };
+    const bytes = await createVerificationEvidencePackage([
+      { name: "full.json", data: new TextEncoder().encode(fullSession) }
+    ], { verification });
+    const trust = { allowUnsigned: true };
+    const { report } = decodeVerificationEvidencePackage(bytes, trust);
+    expect(report.sessions[0].energyBalances.charge.budget).toMatchObject({
+      decision: "indeterminate", residual: "0 J", varianceJoulesSquared: "137712960000"
+    });
+    expect((await reproduceEvidencePackage(bytes, { trust, verification })).reproduced).toBe(true);
   });
 
   test("opens and replays a signed VEP and its decision log offline", async () => {

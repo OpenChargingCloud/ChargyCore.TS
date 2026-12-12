@@ -73,6 +73,7 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
         "src/EVSignaturePolicy.ts":            { branches: 85 },
         "src/ScheduledReadingVerification.ts": { branches: 85 },
         "src/EnergyQuantities.ts":             { branches: 83 },
+        "src/MeasurementUncertainty.ts":       { branches: 90 },
         "src/EVConfirmationVerification.ts":   { branches: 82 },
         "src/EVMeasurementVerification.ts":    { branches: 80 },
         "src/EVReconciliation.ts":             { branches: 75 },
