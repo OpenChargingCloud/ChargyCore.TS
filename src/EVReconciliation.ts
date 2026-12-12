@@ -32,10 +32,10 @@ import type {
     IEVReconciliationVerificationResult
 } from './interfaces/IChargeTransparencyRecordEV';
 import type { IDocumentPublicKey } from './DocumentSignatures';
-import { alignEVTimestampToPeer, interpolateClockOffset, verifyClockComparisonSeries } from './EVClockAlignment';
+import { type IClockComparisonVerificationOptions, alignEVTimestampToPeer, interpolateClockOffset, verifyClockComparisonSeries } from './EVClockAlignment';
 import {
     formatKWhAsMetrologicalText,
-    formatMsAsMetrologicalText,
+    formatMsAsMetrologicalText, parseMetrologicalDurationToMs,
     energyUncertaintyJoules, parseMetrologicalEnergyToJoules, parseMetrologicalEnergyToKWh
 } from './EVMetrologicalCBOR';
 
@@ -107,10 +107,16 @@ function energyText(value: Decimal): string { return formatKWhAsMetrologicalText
  * and `"unknown"` whenever any required register, common interval, loss term,
  * or uncertainty is missing.
  */
-export function verifyEVReconciliation(session: IChargingSession, evResults: readonly IEVMeasurementSeriesVerificationResult[]): IEVReconciliationVerificationResult | undefined {
+export function verifyEVReconciliation(
+    session: IChargingSession,
+    evResults: readonly IEVMeasurementSeriesVerificationResult[],
+    options: IClockComparisonVerificationOptions & { document?: chargyLib.JSONObject } = {}
+): IEVReconciliationVerificationResult | undefined {
     const model = session.evReconciliation;
     if (!model && (evResults.length === 0 || (session.measurements?.length ?? 0) === 0)) return undefined;
     const series = session.evMeasurements ?? [];
+    const stepThreshold = parseMetrologicalDurationToMs(options.clockStepThreshold ?? "500 ms") ?? new Decimal(500);
+    const checkedClocks = new Map<NonNullable<IChargingSession["clockComparisons"]>[number], EVVerificationStatus>();
     const select = (direction: string, id?: string): IEVMeasurementSeriesVerificationResult | undefined =>
         unique(evResults.filter(r => r.direction === direction && (id === undefined || r.energyMeterId === id)));
     const aux = select("auxiliary", model?.evAuxiliaryEnergyMeterId);
@@ -150,10 +156,21 @@ export function verifyEVReconciliation(session: IChargingSession, evResults: rea
             const clocks = session.clockComparisons?.filter(c => c.peerRole === "energyMeter" && c.evClock.clockId === m.clockId &&
                 c.peerClockId === station?.clockId && (clockIds === undefined || clockIds.includes(c["@id"]))) ?? [];
             const clock = unique(clocks);
+            const needsAlignment = m.clockId !== station?.clockId || (clockIds?.length ?? 0) > 0;
+            if (clock && needsAlignment) {
+                const status = checkedClocks.get(clock) ?? verifyClockComparisonSeries(clock, options.document ?? {}, { ...options, session }).status;
+                checkedClocks.set(clock, status);
+                result.status = worstStatus(result.status, status);
+                if (status === "invalid") {
+                    findings.push({ code: "RECONCILIATION_CLOCK_INVALID", severity: "error",
+                        details: `Clock comparison '${clock["@id"]}' failed verification.` });
+                    return new Map();
+                }
+            }
             return orderedPoints(m.values.map(v => {
                 let time = v.timestamp;
-                if (m.clockId !== station?.clockId || (clockIds?.length ?? 0) > 0) {
-                    const offset = clock ? interpolateClockOffset(clock, time) : null;
+                if (needsAlignment) {
+                    const offset = clock ? interpolateClockOffset(clock, time, stepThreshold) : null;
                     const aligned = offset?.offsetMs.plus(Date.parse(time));
                     if (offset !== null && aligned !== undefined && Math.abs(aligned.toNumber()) <= 8.64e15) {
                         if (offset.uncertaintyMs.isZero() && aligned.isInteger()) {

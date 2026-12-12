@@ -780,13 +780,13 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         const stKeyPair = getSignatureSuite("ECDSA-P256").generateKeyPair();
         const evKey = {
             id: "ev-p5", subject: "urn:ev:p5", certificateRole: "iso15118-20-vehicle",
-            algorithm: "ECDSA-secp256r1", encodings: ["SubjectPublicKeyInfo", "DER", "base64"],
-            value: bytesToBase64(requirePublicKey(evKeyPair.publicKey)), keyUsage: ["signEVConfirmations"]
+            algorithm: "ECDSA-secp256r1", encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(evKeyPair.publicKey)), keyUsage: ["signEVConfirmations"]
         };
         const stKey = {
             id: "st-p5", subject: "urn:station:p5", certificateRole: "station",
-            algorithm: "ECDSA-secp256r1", encodings: ["SubjectPublicKeyInfo", "DER", "base64"],
-            value: bytesToBase64(requirePublicKey(stKeyPair.publicKey)), keyUsage: ["countersignEV"]
+            algorithm: "ECDSA-secp256r1", encodings: ["raw", "hex"],
+            value: bytesToHex(requirePublicKey(stKeyPair.publicKey)), keyUsage: ["countersignEV"]
         };
         const sessionId = "urn:session:p5-conflict";
         const ctx = createEVSignatureContext("confirmation", { "@id": sessionId, electricVehicleId: "urn:ev:p5", chargingStationId: "urn:station:p5" });
@@ -840,7 +840,18 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
             }]
         };
 
+        stationCTR["signatures"] = [signJCS(stationCTR, stKey.id, "ECDSA-secp256r1-SHA256",
+            stKeyPair.privateKey, ["signatures"], "chargingStation")];
+        vehicleCTR["signatures"] = [signJCS(vehicleCTR, evKey.id, "ECDSA-secp256r1-SHA256",
+            evKeyPair.privateKey, ["signatures"], "electricVehicle")];
+
         const res = reconcileDualCTRs(stationCTR, vehicleCTR, { publicKeys: [evKey, stKey] });
+        expect(res.originals?.station.document.status).toBe("allValid");
+        expect(res.originals?.vehicle.document.status).toBe("allValid");
+        expect(res.originals?.station.sessions[0]?.verification?.evConfirmationResults?.[0]?.signatureVerification.status).toBe("allValid");
+        expect(res.originals?.vehicle.sessions[0]?.verification?.evConfirmationResults?.[0]?.signatureVerification.status).toBe("allValid");
+        expect(res.mergedCTR).not.toHaveProperty("signatures");
+        expect(stationCTR["signatures"]).toHaveLength(1);
         expect(res.status).toBe("invalid");
         const comp = res.sessionComparisons[0];
         expect(comp?.status).toBe("invalid");
@@ -852,6 +863,16 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
 
         const mergedShared = (res.mergedCTR as IChargeTransparencyRecord).chargingSessions?.[0]?.evConfirmations?.find(c => c["@id"] === "urn:confirm:shared");
         expect(mergedShared?.stationCountersignatures).toHaveLength(1);
+
+        const signedStation: IChargeTransparencyRecord = { ...stationCTR, chargingSessions: [{ "@id": sessionId, chargingStationId: stKey.subject, electricVehicleId: evKey.subject }] };
+        signedStation["signatures"] = [signJCS(signedStation, stKey.id, "ECDSA-secp256r1-SHA256",
+            stKeyPair.privateKey, ["signatures"], "chargingStation")];
+        const omittedResult = reconcileDualCTRs(signedStation, vehicleCTR, { publicKeys: [evKey, stKey] });
+        expect(omittedResult.originals?.station.document.status).toBe("allValid");
+        expect(omittedResult.sessionComparisons[0]?.findings).toContainEqual(expect.objectContaining({
+            code: "DUAL_CTR_OMITTED_REJECTION", severity: "error"
+        }));
+        expect(omittedResult.status).toBe("invalid");
 
     });
 
@@ -890,6 +911,17 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         const unsRes = reconcileDualCTRs(unsignedStation, unsignedVehicle);
         expect(unsRes.status).toBe("unsigned");
         expect(unsRes.sessionComparisons[0]?.status).toBe("unsigned");
+
+        const differentEVSE = { ...unsignedVehicle, chargingSessions: [{ "@id": "s-uns", EVSEId: "DE*TEST*E2" }] };
+        const conflict = reconcileDualCTRs(unsignedStation, differentEVSE);
+        expect(conflict.sessionComparisons[0]).toMatchObject({ matchedInBoth: false, status: "invalid" });
+        expect(conflict.status).toBe("invalid");
+
+        const tampered = { ...unsignedVehicle, signatures: [{ keyId: "missing", value: "invalid" }] };
+        const invalid = reconcileDualCTRs(unsignedStation, tampered);
+        expect(invalid.originals?.vehicle.document.status).toBe("noneValid");
+        expect(invalid.sessionComparisons[0]?.status).toBe("invalid");
+        expect(invalid.status).toBe("invalid");
 
     });
 
@@ -1006,6 +1038,16 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(rec?.discharge?.declaredVerdict).toBe("withinTolerance");
         expect(rec?.discharge?.status).toBe("invalid");
         expect(rec?.discharge?.findings.some(f => f.code === "RECONCILIATION_VERDICT_MISMATCH" && f.severity === "error")).toBe(true);
+
+        const inconsistentClock = { ...clockSeries, values: clockSeries.values.map(sample => ({
+            ...sample, peerTimestamp: sample.timestamp
+        })) };
+        const invalidClockSession = { ...session, clockComparisons: [inconsistentClock] };
+        const invalidBalance = verifyEVReconciliation(invalidClockSession, evResults);
+        expect(invalidBalance?.charge?.verdict).toBe("unknown");
+        expect(invalidBalance?.charge?.status).toBe("invalid");
+        expect(invalidBalance?.charge?.residual).toBeUndefined();
+        expect(verifySessionEVData(invalidClockSession, {})?.reconciliationResult?.charge?.verdict).toBe("unknown");
 
         // Without evReconciliation disambiguation, two charge meters on both sides must be reported as unresolved
         const ambigSession: IChargingSession = { ...session, evReconciliation: undefined };

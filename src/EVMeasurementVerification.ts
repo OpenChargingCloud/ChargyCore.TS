@@ -499,7 +499,7 @@ export function verifySessionEVData(
           )
         : undefined;
 
-    const reconciliationResult = verifyEVReconciliation(session, evMeasurementResults);
+    const reconciliationResult = verifyEVReconciliation(session, evMeasurementResults, { ...clockOptions, document: docAsJSON });
 
     let overallStatus: EVVerificationStatus = "valid";
     for (const cr of clockComparisonResults) {
