@@ -363,7 +363,7 @@ Die Beispielschlüssel sind öffentlich, die Fristen und Uhrzeiten simuliert.
 4. Archivschutz, Wiederholbarkeit, Signaturprüfung und Zählerautorisierung
    getrennt prüfen. Die historische Messwertbewertung in v1 erfasst verifizierte
    OCMF-Nachweise. Weitere Messwerte stehen in `unassessedReadings`.
-   Der Kern prüft keine RFC-3161-Token oder X.509-Widerrufslisten.
+   Die serielle COSE-Kette enthält keine RFC-3161-Token.
 5. Für [v2](LongTermVerification.md#historical-signatures-and-publications-in-v2)
    `npm run test:node -- tests/SignatureHistory.tests.ts` ausführen und
    `ev-history.json` mit der eigenen Prüfung von `ev-history.vepl` vergleichen.
@@ -378,6 +378,22 @@ Die Beispielschlüssel sind öffentlich, die Fristen und Uhrzeiten simuliert.
    Witness vor dem ersten Archivnachweis simulieren und die Auswirkung
    auf Quorum und OCMF-Zuordnung prüfen. Fehlende Statusdaten dürfen
    keine historische Freigabe bewirken.
+7. Für [v3](LongTermVerification.md#parallel-time-evidence-in-v3)
+   `npm run test:node -- tests/TimeQuorum.tests.ts` ausführen. Die
+   [OpenSSL-Testvektoren](../tests/fixtures/time/README.md) unabhängig prüfen.
+   Das eingeschränkte RFC-3161-Profil verlangt ein extern freigegebenes
+   TSA-Zertifikat, eine Policy-OID und eine explizite Zeitunsicherheit.
+   Zertifikatspfad, Widerrufsinformationen und Unabhängigkeit der Zeitstellen
+   müssen extern geprüft werden.
+8. Für `ev-quorum.vepl` die Zuordnung der Schlüssel zu Haltern mit
+   `timePolicySha256` abgleichen. Zwei Schlüssel desselben Halters zählen
+   einmal. Alle zulässigen Intervalle müssen sich überschneiden. Die späteste
+   obere Grenze der ersten Runde ergibt im Beispiel 2027-01-01T00:00:00.013Z.
+   Sie ist eine Existenzschranke für das Paket. Die tatsächliche Messzeit
+   bleibt eine eigene Aussage. In `ev-quorum.json` die Verweise unter
+   `timeDecisions`, die Erneuerung mit ML-DSA und den Schutz aller früheren
+   Runden bis zur Übergabe prüfen. Bei widersprüchlichen Intervallen darf
+   keine historische Freigabe erfolgen.
 
 ### Audit-Paket und Entscheidungsprotokoll prüfen
 

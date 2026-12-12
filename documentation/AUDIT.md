@@ -354,6 +354,16 @@ In `publications`, distinguish candidates from verified holders. Revoke a
 mandatory witness before the first proof and inspect both the quorum and
 the dependent OCMF association. Missing status data must never grant trust.
 
+For [v3](LongTermVerification.md#parallel-time-evidence-in-v3), run
+`npm run test:node -- tests/TimeQuorum.tests.ts` and independently check the
+[OpenSSL vectors](../tests/fixtures/time/README.md). Approve TSA leaves,
+policy OIDs, holder independence and revocation histories externally.
+Compare `timePolicySha256` against the approved configuration. Check that
+two keys of the same holder count once and inconsistent intervals give no
+usable proof. In `ev-quorum.json` follow the `timeDecisions` pointers. The
+first existence bound is 2027-01-01T00:00:00.013Z. Verify that the ML-DSA
+renewal covers the full base and every prior round before retirement.
+
 ### Review the evidence package and decision log
 
 1. With WWCP/POI installed, run `npm run build` and `node scripts/create-evidence-example.mjs`.

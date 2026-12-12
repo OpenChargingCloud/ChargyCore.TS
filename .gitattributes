@@ -18,6 +18,10 @@
 *.sign                              binary
 *.mcbor                             binary
 *.cose                              binary
+*.vep                               binary
+*.tsq                               binary
+*.tsr                               binary
+*.der                               binary
 secrrct                             binary
 
 # Archives and images.

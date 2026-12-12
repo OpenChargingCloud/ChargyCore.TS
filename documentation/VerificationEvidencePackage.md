@@ -101,8 +101,11 @@ Supplied build and SBOM bytes are integrity protected by a signed manifest.
 Their contents, dependencies and correspondence to a binary require independent
 review. This profile does not bundle an executable, prove the original build
 environment, or provide a trusted timestamp or long-term signature renewal.
-For independent COSE time attestations and renewals, wrap the unchanged
-VEP in a [long-term evidence archive](LongTermVerification.md).
+For independent COSE time attestations, pinned RFC 3161 tokens and renewals,
+wrap the unchanged VEP in a [long-term evidence archive](LongTermVerification.md).
+The [parallel profile](LongTermVerification.md#parallel-time-evidence-in-v3)
+binds selected readings, events and signatures. Quorum decisions reside in
+the separate long-term assessment, preserving the original decision log.
 
 `manifest.cose` is tagged COSE_Sign1 with attached `manifest.mcbor`, empty
 unprotected headers and protected algorithm, public-key thumbprint and

@@ -32,6 +32,11 @@ versions and are always listed first below.
 
 ### Added
 
+- Add optional long-term verification v3 with holder-based time quorums,
+  signed uncertainty intervals, a pinned RFC 3161 profile, evidence targets,
+  full-history renewal and machine-readable time decisions. Include OpenSSL
+  interoperability vectors and a signed two-authority example.
+
 - Add opt-in long-term verification v2 for CTR-EV receipts, countersignatures,
   manufacturer signatures and historical WWCP/POI checkpoint and witness quorums.
   Include scoped key assignments, payload digests, separate event, proof and

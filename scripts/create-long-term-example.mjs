@@ -21,7 +21,8 @@ import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
     createVerificationEvidencePackage, createEvidenceTimeRequest, signEvidenceTimeRequest,
     appendEvidenceTimestamp, verifyLongTermEvidence, longTermKeyId, signLongTermReport,
-    verifyLongTermReport, serializeLongTermReport, evidencePolicySha256
+    verifyLongTermReport, serializeLongTermReport, evidencePolicySha256,
+    createTimeRoundRequest, signTimeRound, appendTimeRound, timeTargetsOf
 } from "../dist/node/index.js";
 
 // Public demo keys and simulated times only. No live authority or actual retirement dates.
@@ -110,3 +111,37 @@ writeFileSync(new URL("ev-history.vepl", out), evArchive);
 writeFileSync(new URL("ev-history.json", out), serializeLongTermReport(assessment));
 writeFileSync(new URL("ev-history.cose", out), signedHistory);
 console.log({ history: assessment.historySha256, signatures: assessment.signatures.length });
+
+// Two independent demo holders, each with a separate renewal key.
+const clockB = key(8);
+const pqB = CoseKey.fromAkpSeed(CoseAlgorithms.MLDSA65, new Uint8Array(32).fill(9));
+const initialRound = createTimeRoundRequest(evPackage, timeTargetsOf(assessment));
+const timed = appendTimeRound(evPackage, initialRound, [
+    signTimeRound(initialRound, year(2027), 12, clock),
+    signTimeRound(initialRound, year(2027) + 4, 9, clockB)
+]);
+const next = createTimeRoundRequest(timed, [], "SHA-512");
+const quorumArchive = appendTimeRound(timed, next, [
+    signTimeRound(next, year(2031), 3, pq),
+    signTimeRound(next, year(2031) + 1, 4, pqB)
+]);
+const clocks = [clock, clockB, pq, pqB];
+const quorum = await verifyLongTermEvidence(quorumArchive, {
+    evaluatedAt: year(2045), approvedPolicySha256: evidencePolicySha256(evVerification), history,
+    trust: { trustedManifestSigner: producer.publicKey() }, timeAuthorities: clocks.map(k => k.publicKey()),
+    timeQuorum: { required: 2, maxUncertaintyMs: 20, authorities: clocks.map((k, i) => ({
+        keyId: longTermKeyId(k), holder: i % 2 === 0 ? "Test-A" : "Test-B"
+    })) },
+    policy: { ...policy, keys: [...assessment.policy.keys, ...[clockB, pqB].map(k => ({
+        keyId: longTermKeyId(k), validFrom: year(2020), validUntil: year(2060), revokedFrom: null, checkedThrough: year(2045)
+    }))] }
+});
+const quorumAuditor = CoseKey.fromAkpSeed(CoseAlgorithms.MLDSA65, new Uint8Array(32).fill(10));
+const signedQuorum = signLongTermReport(quorum, quorumAuditor);
+if (quorum.firstProvenAt !== year(2027) + 13 || quorum.preservation !== "preserved" || !quorum.reproduced ||
+    !verifyLongTermReport(signedQuorum, quorum, quorumAuditor.publicKey()))
+    throw new Error("Unexpected quorum verification result");
+writeFileSync(new URL("ev-quorum.vepl", out), quorumArchive);
+writeFileSync(new URL("ev-quorum.json", out), serializeLongTermReport(quorum));
+writeFileSync(new URL("ev-quorum.cose", out), signedQuorum);
+console.log({ firstProvenAt: new Date(quorum.firstProvenAt).toISOString(), timeDecisions: quorum.timeDecisions.length });

@@ -221,6 +221,94 @@
     }
   ],
   "requirements": [
+{
+  "id": "CHARGY-QUORUM-001",
+  "category": "audit",
+  "requirement": {
+    "en": "Require distinct authorized holders with consistent uncertainty intervals and continuous renewal of the original evidence and earlier rounds.",
+    "de": "Unabhängig autorisierte Halter, konsistente Unsicherheitsintervalle und durchgängige Erneuerung der Originalnachweise und aller früheren Runden verlangen."
+  },
+  "threats": [
+    "T-01",
+    "T-04",
+    "T-10"
+  ],
+  "implementation": [
+    "src/TimeRounds.ts",
+    "src/TimeQuorum.ts",
+    "src/LongTermVerification.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/TimeQuorum.tests.ts",
+      "cases": [
+        "time quorum counts independent holders and preserves the conservative existence bound",
+        "inconsistent time, excessive uncertainty and future evidence never produce usable proof",
+        "a renewal covers every earlier time round before retirement and detects rollback",
+        "legacy timestamp chains can be renewed without treating serial timestamps as a quorum",
+        "quorum checks both uncertainty endpoints, effective revocation and incomplete authority history",
+        "time round encoding rejects duplicate tokens, bad pins, changed targets and detached votes"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-TSA-001",
+  "category": "audit",
+  "requirement": {
+    "en": "Verify the RFC 3161 message imprint, policy, authorized TSA leaf, accuracy and CMS signature offline.",
+    "de": "Bei RFC 3161 den Hash der Anfrage, die Richtlinie, das freigegebene TSA-Zertifikat, die Zeitunsicherheit und die CMS-Signatur offline prüfen."
+  },
+  "threats": [
+    "T-03",
+    "T-04",
+    "T-10"
+  ],
+  "implementation": [
+    "src/TimeRounds.ts",
+    "src/TimeQuorum.ts",
+    "src/LongTermVerification.ts",
+    "src/RFC3161.ts",
+    "src/ASN1.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/TimeQuorum.tests.ts",
+      "cases": [
+        "RFC 3161 OpenSSL response binds the exact round, timestamping certificate, policy and accuracy",
+        "RFC 3161 validates ECDSA and rejects substituted certificates, invalid CMS signatures and trailing data"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-TIMETARGET-001",
+  "category": "audit",
+  "requirement": {
+    "en": "Resolve reading, event and signature targets against local replay and record time conflicts separately.",
+    "de": "Messwerte, Ereignisse und Signaturen mit der lokalen Wiederholungsprüfung abgleichen und Zeitkonflikte getrennt protokollieren."
+  },
+  "threats": [
+    "T-06",
+    "T-09",
+    "T-10"
+  ],
+  "implementation": [
+    "src/TimeRounds.ts",
+    "src/TimeQuorum.ts",
+    "src/LongTermVerification.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/TimeQuorum.tests.ts",
+      "cases": [
+        "time targets resolve against fresh reading and signature bytes and reject substituted paths",
+            "EV events and countersignatures carry replayable time decisions independent of reported event time",
+            "OCMF document targets retain the historical meter decision through hybrid time renewal"
+      ]
+    }
+  ]
+},
     {
       "id": "CHARGY-HISTORY-001",
       "category": "trust",

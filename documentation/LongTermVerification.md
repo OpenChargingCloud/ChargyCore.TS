@@ -55,9 +55,10 @@ Send only the request to the authority. Never let the requesting archive
 operator supply its issuance time. The authority must protect its private
 key, operate a trustworthy clock and prevent backdating. A local signature
 with an arbitrary timestamp cannot establish that these controls exist.
-The library performs no network lookup. This is a Chargy COSE profile.
-It does not parse RFC 3161 tokens, RFC 4998 Evidence Records, certificate
-chains, CRLs or OCSP responses. It provides no qualified timestamp service.
+The library performs no network lookup. The serial COSE chain uses the
+Chargy profile. Parallel rounds in v3 also accept the pinned RFC 3161
+profile below. The library does not validate RFC 4998 Evidence Records,
+certificate paths, CRLs or OCSP responses or operate a timestamp service.
 
 Use independent public keys for the time authority and VEP producer.
 The verifier rejects an authority key shared with the manifest or report
@@ -233,7 +234,134 @@ An independent local historical meter policy without embedded proof checks
 continues to use its own trust anchor. A successful replay says nothing about
 the completeness of the operator's revocation history.
 
-## Wire profile
+## Parallel time evidence in v3
+
+Use the [v3 assessment](../schemas/long-term-verification-v3.schema.json)
+with `history` and `timeQuorum`. A bare VEP or a serial VEPL under this
+policy has no quorum and returns `unproven` until a parallel round exists.
+Passing a parallel archive to an earlier verifier fails closed. The original
+VEP, verification report, signatures and decision log stay byte-identical.
+
+The [offline example](../scripts/create-long-term-example.mjs) creates
+`ev-quorum.vepl`, `ev-quorum.json` and `ev-quorum.cose`. Two simulated
+operators issue ES384 tokens for the same request and renew with separate
+ML-DSA-65 keys and SHA-512. The 2045 replay checks both generations.
+
+```ts
+// Archive operator. Select only the required claims from the local replay.
+const preliminary = await verifyLongTermEvidence(vep, optionsV2);
+const targets = timeTargetsOf(preliminary).filter(t => t.kind === "event");
+const request = createTimeRoundRequest(vep, targets, "SHA-384");
+
+// Each COSE authority uses its own clock, uncertainty bound and signing key.
+const voteA = signTimeRound(request, issuedAtA, uncertaintyMsA, authorityA);
+// For a TSA, transmit only the DER query and retain its original binary reply.
+const query = createRFC3161Request(timeRoundBytes(request), request.hash);
+const response = await submitToIndependentTSA(query);
+const tsaId = rfc3161KeyId(approvedTsaCertificate);
+const archive = appendTimeRound(vep, request, [
+    voteA, { format: "rfc3161", keyId: tsaId, bytes: response }
+]);
+const result = await verifyLongTermEvidence(archive, {
+    ...optionsV2, timeAuthorities: [authorityA.publicKey()],
+    timeQuorum: { required: 2, maxUncertaintyMs: 1000, authorities: [
+        { holder: "A", keyId: longTermKeyId(authorityA) },
+        { holder: "B", keyId: tsaId, certificate: approvedTsaCertificate, policyOid }
+    ] }
+});
+```
+
+The application implements transport and independently approves the TSA
+certificate, COSE keys, policy OID, key histories and mapping to holders.
+`timePolicySha256` covers the ordered holder list, SPKI or COSE key IDs,
+certificate digests, policy OIDs, quorum size and uncertainty ceiling. Compare
+it to the approved policy together with `historySha256` and `policySha256`.
+Keep the approved certificates available offline. Embedded material cannot
+authorize a signer. Two keys of the same holder count once. Distinct names
+cannot establish organizational independence or independent clock sources.
+
+### Time bounds and renewal
+
+Each token binds the same request. The signed uncertainty is an absolute
+bound in milliseconds. Use `issuedAt ± uncertaintyMs` as a closed interval.
+A missing accuracy is never interpreted as zero. Keys, signature algorithms
+and digest algorithms must cover the earliest possible issuance through the
+upper bound of the next round, or through evaluation for the last round.
+Assessment runs backwards. A retired or stale key cannot contribute to a
+quorum. Invalid cryptography or an unknown pin aborts verification.
+
+The eligible intervals must have a common intersection. A conflict among
+eligible votes prevents approval even if some subset agrees. The verifier
+uses the outer envelope as a conservative bound. For 1000 ± 10 ms and
+1005 ± 10 ms this yields [990, 1015] ms. The package demonstrably existed
+**by** 1015 ms under the chosen assumptions. The result establishes neither
+the actual signing time nor the accuracy of the measuring instrument's clock.
+An excessive uncertainty, a future endpoint or an insufficient quorum leaves
+`firstProvenAt` null. Consecutive envelopes must be strictly disjoint in
+chronological order. A serial predecessor must predate the first envelope.
+
+Renew with `createTimeRoundRequest(archive, [], "SHA-512")` and a fresh
+quorum. The base is the complete original VEP or serial VEPL. Each new
+request rehashes the base and **all** earlier round files under the selected
+digest. A new round cannot repair an earlier protection gap. Store
+`expectedArchiveSha512` separately to detect a rollback to a valid prefix.
+
+### Claims and decisions
+
+`timeTargetsOf` derives session-relative paths and SHA-256 digests from
+locally verified OCMF documents or manufacturer and EV signature payloads.
+The base commitment also covers the original signatures. The verifier
+reconstructs every requested path, kind and digest from a fresh replay.
+An altered path or hash is rejected. This identifies individual claims
+within a committed package. It does not create a detached proof for an
+arbitrary measurement supplied outside the package.
+
+`timeRounds` records each vote, time interval, policy checks, counted
+holders and handover. `timeDecisions` records versioned `Time.Quorum`,
+`Time.Target` and `Time.Continuity` decisions with JSON Pointers into the
+same signed assessment. An event claimed after the existence bound yields
+`EVENT_AFTER_PROOF`. Target support covers existence only. Check issuer
+authorization, mathematical verification, clock consistency and metrology
+separately. Use `signLongTermReport` and `verifyLongTermReport` for the
+complete v3 result, including the decisions.
+
+### RFC 3161 interoperability profile
+
+This implementation accepts a limited offline subset of [RFC 3161](https://www.rfc-editor.org/rfc/rfc3161),
+[RFC 5816](https://www.rfc-editor.org/rfc/rfc5816) and [CMS](https://www.rfc-editor.org/rfc/rfc5652).
+The query uses SHA-384 or SHA-512, requests the certificate, and omits
+nonce and extensions. The accepted response is DER ContentInfo or a granted
+TimeStampResp without status text. It has a single issuer-and-serial signer,
+SHA-256 CMS digest, RSA PKCS#1 v1.5 (at least 2048 bits) or P-256 ECDSA,
+and SigningCertificateV2 with one SHA-256 ESSCertIDv2. Allow no embedded
+certificates or exactly the approved leaf. The leaf requires a critical
+exclusive timestamping EKU and validity covering the entire interval.
+The TSA name, if present, must match the certificate directory name.
+The TSTInfo must include an explicit accuracy and the exact approved policy.
+Fractional times and microsecond accuracy are rounded outwards to whole
+milliseconds. Unsupported extensions, nonce, CRLs and other profiles fail.
+Configure `SHA-256`, the selected imprint hash and `RSASSA-PKCS1-v1_5-SHA256`
+or `ECDSA-secp256r1-SHA256` in the historical algorithm policy. The TSA key
+ID is lowercase SHA-256 over DER SubjectPublicKeyInfo.
+
+The [OpenSSL fixtures](../tests/fixtures/time/README.md) include RSA
+and ECDSA responses. The [tests](../tests/TimeQuorum.tests.ts) check the
+original DER query, message imprint, substituted certificate and policy,
+signature corruption, time conflicts, rollover, hybrid renewal and rollback.
+
+### Parallel archive format
+
+The outer canonical STORE archive contains `base.vepl` and one to 64
+consecutive `rounds/0001.json` entries. Each canonical JSON round contains
+`request` and `tokens`. Each token supplies its format, key ID and lowercase
+hex bytes. Limits are 32 votes, 4096 targets and 8 MiB per round, 65536
+bytes per token, 256 configured keys and 50 MiB total. The request names
+the hash, base digest, ordered previous digests and targets. `timeRoundBytes`
+adds the domain context and emits canonical JSON. A COSE token signs the
+canonical mCBOR representation of context, hash, digest, issuance and
+uncertainty under `application/vnd.openchargingcloud.evqi-time-round+cbor`.
+
+## Serial wire profile
 
 The outer `.vepl` uses the canonical STORE-only ZIP rules and 50 MiB total
 limit of VEP v1. The closed inventory consists of `evidence.vep` and one

@@ -6,7 +6,7 @@ import schemaV4 from "@open-charging-cloud/chargy-core/verification-report-v4.sc
 import manifestSchema from "@open-charging-cloud/chargy-core/verification-evidence-package.schema.json" with { type: "json" };
 import longTermSchema from "@open-charging-cloud/chargy-core/long-term-verification.schema.json" with { type: "json" };
 import historySchema from "@open-charging-cloud/chargy-core/long-term-verification-v2.schema.json" with { type: "json" };
-if (historySchema.properties.signatures.type !== "array") throw new Error("Missing signature histories");
+import quorumSchema from "@open-charging-cloud/chargy-core/long-term-verification-v3.schema.json" with { type: "json" };
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";
@@ -35,3 +35,6 @@ if (dimensions?.ev !== "warning" || dimensions.keyTrust !== "not-evaluated")
     throw new Error("Expected independent session dimensions from the packed package");
 if (!parseMetrologicalEnergyToKWh("1000 Wh")?.equals(1))
     throw new Error("Expected 1 kWh");
+
+if (historySchema.properties.signatures.type !== "array" || quorumSchema.properties.timeRounds.type !== "array")
+    throw new Error("Missing signature histories or time rounds");

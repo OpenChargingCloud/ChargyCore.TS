@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2018-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of ChargyCore <https://github.com/OpenChargingCloud/ChargyCore.TS>
+ *
+ * Licensed under the Affero GPL license, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.gnu.org/licenses/agpl.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { sha384, sha512 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
+import { jsonToMcbor, mcborToJson } from "@vanaheimr/metrological-cbor";
+import { canonicalJSONBytes } from "./interfaces/CryptoUtils";
+import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
+import { signEvidencePayload, verifyEvidencePayload } from "./VerificationReportCose";
+import { instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
+import type { ILongTermVerificationReportV2 } from "./LongTermVerification";
+
+const context = "https://open.charging.cloud/contexts/evqi/timeRound/v1";
+const mediaType = "application/vnd.openchargingcloud.evqi-time-round+cbor";
+const hex64 = /^[0-9a-f]{64}$/u;
+const maxRounds = 64;
+const basePath = "base.vepl";
+
+export interface ITimeTarget {
+    readonly kind: "reading" | "event" | "signature";
+    readonly session: number;
+    readonly path: string;
+    readonly sha256: string;
+}
+export interface ITimeRoundRequest {
+    readonly hash: EvidenceHash;
+    readonly baseDigest: string;
+    readonly previousDigests: readonly string[];
+    readonly targets: readonly ITimeTarget[];
+}
+export interface ITimeToken {
+    readonly format: "cose" | "rfc3161";
+    readonly keyId: string;
+    readonly bytes: Uint8Array;
+}
+interface Round {
+    request: ITimeRoundRequest;
+    tokens: ITimeToken[];
+    raw: Uint8Array;
+}
+export interface TimeArchive {
+    base: Uint8Array;
+    rounds: Round[];
+}
+
+function digest(hash: EvidenceHash, data: Uint8Array): string {
+    if (!["SHA-384", "SHA-512"].includes(hash)) throw new Error("Unsupported time round digest");
+    return bytesToHex((hash === "SHA-384" ? sha384 : sha512)(data));
+}
+
+export function targetKey(t: ITimeTarget): string {
+    return JSON.stringify([t.kind, t.session, t.path, t.sha256]);
+}
+
+/** A target is a claim until the path and digest match an independently replayed report. */
+export function timeTargetsOf(report: Pick<ILongTermVerificationReportV2, "signatures" | "measurements">): ITimeTarget[] {
+    const targets: ITimeTarget[] = [];
+    for (const row of report.measurements) {
+        const match = /^\/sessions\/(\d+)(\/.*)$/u.exec(row.pointer);
+        if (match?.[2] === undefined) throw new Error("Invalid OCMF target path");
+        for (const kind of ["reading", "signature"] as const)
+            targets.push({ session: Number(match[1]), kind, path: match[2], sha256: row.documentSha256 });
+    }
+    for (const row of report.signatures) {
+        if (row.signature !== "validSignature" || row.payloadSha256 === null) continue;
+        const item = { session: row.session, path: row.path, sha256: row.payloadSha256 };
+        targets.push({ ...item, kind: "signature" });
+        targets.push({ ...item, kind: row.role === "meter" || row.profile === "measurement" ? "reading" : "event" });
+    }
+    return targets;
+}
+
+function checkedTargets(input: readonly ITimeTarget[]): ITimeTarget[] {
+    if (!Array.isArray(input) || input.length > 4096) throw new Error("Invalid time target list");
+    const seen = new Set<string>();
+    return input.map((item: ITimeTarget) => {
+        const { kind, session, path, sha256 } = item;
+        if (!["reading", "event", "signature"].includes(kind) || !Number.isSafeInteger(session) || session < 0 ||
+            typeof path !== "string" || !path.startsWith("/") || path.length > 256 ||
+            typeof sha256 !== "string" || !hex64.test(sha256) || seen.has(targetKey(item)))
+            throw new Error("Invalid or duplicate time target");
+        seen.add(targetKey(item));
+        return { kind, session, path, sha256 };
+    });
+}
+
+function request(archive: TimeArchive, targets: readonly ITimeTarget[], hash: EvidenceHash, cache: Map<EvidenceHash, string>): ITimeRoundRequest {
+    if (archive.rounds.length >= maxRounds) throw new Error("Too many time rounds");
+    const baseDigest = cache.get(hash) ?? digest(hash, archive.base);
+    cache.set(hash, baseDigest);
+    return { hash, baseDigest, previousDigests: archive.rounds.map(r => digest(hash, r.raw)), targets: checkedTargets(targets) };
+}
+
+/** RFC 3161 messageImprint covers these bytes. COSE signs their digest and the time interval. */
+export function timeRoundBytes(req: ITimeRoundRequest): Uint8Array {
+    return canonicalJSONBytes({ ...req, "@context": context });
+}
+
+function timePayload(req: ITimeRoundRequest, issuedAt: number, uncertaintyMs: number): Uint8Array {
+    if (!instant(issuedAt) || !instant(uncertaintyMs) || !instant(issuedAt - uncertaintyMs) || !instant(issuedAt + uncertaintyMs))
+        throw new Error("Invalid time interval");
+    const payload = { "@context": context, hash: req.hash, digest: digest(req.hash, timeRoundBytes(req)), issuedAt, uncertaintyMs };
+    return jsonToMcbor(payload, { readings: () => false });
+}
+
+export function signTimeRound(req: ITimeRoundRequest, issuedAt: number, uncertaintyMs: number, key: CoseKey): ITimeToken {
+    return { format: "cose", keyId: longTermKeyId(key), bytes: signEvidencePayload(timePayload(req, issuedAt, uncertaintyMs), key, mediaType) };
+}
+
+export function verifyRoundCOSE(req: ITimeRoundRequest, token: ITimeToken, key: CoseKey):
+    { issuedAt: number; uncertaintyMs: number; algorithm: string } {
+    const signed = verifyEvidencePayload(token.bytes, key, mediaType);
+    if (!signed.verified) throw new Error("Invalid time round signature");
+    const { issuedAt, uncertaintyMs } = mcborToJson(signed.payload) as { issuedAt: number; uncertaintyMs: number };
+    if (!bytesEqual(signed.payload, timePayload(req, issuedAt, uncertaintyMs))) throw new Error("Wrong time round commitment");
+    return { issuedAt, uncertaintyMs, algorithm: signed.algorithm };
+}
+
+function path(index: number): string {
+    return "rounds/" + String(index + 1).padStart(4, "0") + ".json";
+}
+
+function encode(req: ITimeRoundRequest, tokens: readonly ITimeToken[]): Uint8Array {
+    if (!tokens.length || tokens.length > 32) throw new Error("Invalid time token count");
+    const seen = new Set<string>();
+    return canonicalJSONBytes({ request: req, tokens: tokens.map(({ format, keyId, bytes }) => {
+        if (typeof keyId !== "string" || !hex64.test(keyId) || seen.has(keyId) || !["rfc3161", "cose"].includes(format) ||
+            !bytes.length || bytes.length > 65536) throw new Error("Invalid or repeated time token");
+        seen.add(keyId);
+        return { format, keyId, hex: bytesToHex(bytes) };
+    }) });
+}
+
+export function readTimeArchive(bytes: Uint8Array): TimeArchive {
+    const entries = decodeEvidenceArchive(bytes);
+    const base = entries.get(basePath);
+    if (!base) return { base: Uint8Array.from(bytes), rounds: [] };
+    if (entries.size < 2 || entries.size > maxRounds + 1) throw new Error("Invalid time round count");
+    const archive: TimeArchive = { base, rounds: [] };
+    const cache = new Map<EvidenceHash, string>();
+    for (let i = 0; i < entries.size - 1; i++) {
+        const raw = entries.get(path(i));
+        if (!raw || raw.length > 8 * 1024 * 1024) throw new Error("Invalid time round inventory");
+        const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)) as {
+            request: ITimeRoundRequest; tokens: { format: ITimeToken["format"]; keyId: string; hex: string }[]
+        };
+        const req = request(archive, parsed.request.targets, parsed.request.hash, cache);
+        if (!Array.isArray(parsed.tokens) || parsed.tokens.length > 32) throw new Error("Invalid time tokens");
+        const tokens = parsed.tokens.map(({ format, keyId, hex }) => {
+            if (typeof hex !== "string" || hex.length > 131072) throw new Error("Invalid timestamp length");
+            return { format, keyId, bytes: hexToBytes(hex) };
+        });
+        if (!bytesEqual(raw, encode(req, tokens))) throw new Error("Time round does not bind the full archive");
+        archive.rounds.push({ request: req, tokens, raw });
+    }
+    return archive;
+}
+
+export function createTimeRoundRequest(bytes: Uint8Array, targets: readonly ITimeTarget[] = [], hash: EvidenceHash = "SHA-384"): ITimeRoundRequest {
+    const archive = readTimeArchive(bytes);
+    readEvidenceChain(archive.base);
+    return request(archive, targets, hash, new Map());
+}
+
+/** Assembly performs structural checks. Only verifyLongTermEvidence authenticates the result. */
+export function appendTimeRound(bytes: Uint8Array, req: ITimeRoundRequest, tokens: readonly ITimeToken[]): Uint8Array {
+    const archive = readTimeArchive(bytes);
+    readEvidenceChain(archive.base);
+    const expected = request(archive, req.targets, req.hash, new Map());
+    if (!bytesEqual(timeRoundBytes(req), timeRoundBytes(expected))) throw new Error("Time round request mismatch");
+    const entries = new Map([[basePath, archive.base]]);
+    archive.rounds.forEach((r, i) => { entries.set(path(i), r.raw); });
+    const raw = encode(expected, tokens);
+    if (raw.length > 8 * 1024 * 1024) throw new Error("Time round too large");
+    entries.set(path(archive.rounds.length), raw);
+    return encodeEvidenceArchive(entries);
+}
+
+export function extractOriginalEvidencePackage(bytes: Uint8Array): Uint8Array {
+    return readEvidenceChain(readTimeArchive(bytes).base).original.slice();
+}

@@ -378,6 +378,11 @@ It links CTR-EV receipts, station countersignatures and manufacturer signatures
 to historical role assignments and rechecks WWCP/POI checkpoint and witness
 quorums. The example also generates a signed EV assessment for offline review.
 
+Add `timeQuorum` for [v3 time evidence](documentation/LongTermVerification.md#parallel-time-evidence-in-v3).
+Combine independent COSE authorities and pinned RFC 3161 timestamps, check
+time uncertainty and renew the complete archive. The signed assessment links
+each time decision to the corresponding round, reading, event or signature.
+
 ## Measurement uncertainty and EV energy balances
 
 An optional [v4 verification report](documentation/VerificationReport.md#energy-balances-in-v4)

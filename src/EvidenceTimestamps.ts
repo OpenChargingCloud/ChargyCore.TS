@@ -132,8 +132,3 @@ export function appendEvidenceTimestamp(bytes: Uint8Array, token: Uint8Array): U
     chain.tokens.forEach((t, i) => { entries.set(path(i), t.bytes); });
     return encodeEvidenceArchive(entries);
 }
-
-/** Extract for inspection without conveying trust. */
-export function extractOriginalEvidencePackage(bytes: Uint8Array): Uint8Array {
-    return readEvidenceChain(bytes).original.slice();
-}

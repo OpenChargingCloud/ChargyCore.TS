@@ -26,11 +26,15 @@ export type { IHistoricalPublication, IHistoricalSignature, IHistoricalBinding, 
 import { signEvidencePayload, verifyEvidencePayload } from "./VerificationReportCose";
 import type { IVerificationReport } from "./VerificationReportSchema";
 import { evidenceTimestampContentType, instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
+import { readTimeArchive } from "./TimeRounds";
+import { timeDecisions, verifyTimeRounds, type ITimeEvidence, type ITimeQuorum } from "./TimeQuorum";
+export type { ITimeEvidence, ITimeQuorum, ITimeRoundAssessment, ITimeVote, ITimeDecision } from "./TimeQuorum";
 import { PolicyTimeline, type ILongTermPolicy, type ICryptoAssessment } from "./LongTermPolicy";
 import { MAX_DECOMPRESSED_BYTES } from "./chargy";
 
 export const longTermReportContext = "https://open.charging.cloud/contexts/evqi/longTermVerification/v1";
 export const longTermReportContextV2 = "https://open.charging.cloud/contexts/evqi/longTermVerification/v2";
+export const longTermReportContextV3 = "https://open.charging.cloud/contexts/evqi/longTermVerification/v3";
 export const longTermReportContentType = "application/vnd.openchargingcloud.evqi-long-term-verification+cbor";
 
 export type LongTermVerificationOptions = EvidenceReplayOptions & {
@@ -42,6 +46,8 @@ export type LongTermVerificationOptions = EvidenceReplayOptions & {
 };
 
 export type LongTermVerificationOptionsV2 = LongTermVerificationOptions & { readonly history: ISignatureHistoryOptions };
+
+export type LongTermVerificationOptionsV3 = LongTermVerificationOptionsV2 & { readonly timeQuorum: ITimeQuorum };
 
 type Preservation = "unproven" | "preserved" | "renewalRequired" | "broken";
 interface ISignatureHistory {
@@ -101,7 +107,10 @@ export interface ILongTermVerificationReportV2 extends Omit<ILongTermVerificatio
     readonly signatures: readonly IHistoricalSignature[];
     readonly publications: readonly IHistoricalPublication[];
 }
-type Assessment = ILongTermVerificationReport | ILongTermVerificationReportV2;
+export interface ILongTermVerificationReportV3 extends Omit<ILongTermVerificationReportV2, "@context">, ITimeEvidence {
+    readonly "@context": typeof longTermReportContextV3;
+}
+type Assessment = ILongTermVerificationReport | ILongTermVerificationReportV2 | ILongTermVerificationReportV3;
 const fresh = new WeakSet<Assessment>();
 
 function freeze<T>(value: T): T {
@@ -134,7 +143,7 @@ function assessTimestamp(issued: ICryptoAssessment, end: ICryptoAssessment,
 }
 
 function checkTimestamps(chain: ReturnType<typeof readEvidenceChain>, timeline: PolicyTimeline,
-                         options: LongTermVerificationOptions, producers: Set<string>): ITimestampAssessment[] {
+                         options: LongTermVerificationOptions, producers: Set<string>, handover?: number): ITimestampAssessment[] {
     const authorities = new Map<string, CoseKey>();
     for (const key of options.timeAuthorities) {
         const id = longTermKeyId(key);
@@ -147,7 +156,7 @@ function checkTimestamps(chain: ReturnType<typeof readEvidenceChain>, timeline: 
         const verified = verifyEvidencePayload(bytes, authority, evidenceTimestampContentType);
         if (!verified.verified) throw new Error("Invalid timestamp signature");
         if (stamp.issuedAt > options.evaluatedAt) throw new Error("Timestamp after evaluation time");
-        const at = chain.tokens[i + 1]?.stamp.issuedAt ?? options.evaluatedAt;
+        const at = chain.tokens[i + 1]?.stamp.issuedAt ?? handover ?? options.evaluatedAt;
         const issued = timeline.assess(verified.algorithm, keyId, stamp.issuedAt);
         const protectedUntil = timeline.assess(verified.algorithm, keyId, at);
         const hashAtIssue = timeline.algorithmAt(stamp.hash, stamp.issuedAt);
@@ -158,7 +167,7 @@ function checkTimestamps(chain: ReturnType<typeof readEvidenceChain>, timeline: 
     });
 }
 
-function preservationOf(stamps: ITimestampAssessment[]): Preservation {
+function preservationOf(stamps: readonly { status: Preservation }[]): Preservation {
     if (stamps.some(s => s.status === "broken")) return "broken";
     if (stamps.some(s => s.status === "unproven")) return "unproven";
     // A timely successor supersedes the earlier renewal warning.
@@ -223,10 +232,11 @@ function measurementsOf(report: IVerificationReport, timeline: PolicyTimeline, e
 }
 
 /** Verify and replay the original VEP. Evaluate separately under a caller-selected historical policy. */
+export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptionsV3): Promise<ILongTermVerificationReportV3>;
 export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptionsV2): Promise<ILongTermVerificationReportV2>;
 export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptions): Promise<ILongTermVerificationReport>;
 export async function verifyLongTermEvidence(
-    bytes: Uint8Array, options: LongTermVerificationOptions & { readonly history?: ISignatureHistoryOptions }
+    bytes: Uint8Array, options: LongTermVerificationOptions & { readonly history?: ISignatureHistoryOptions; readonly timeQuorum?: ITimeQuorum }
 ): Promise<Assessment> {
     const { evaluatedAt, trust, expectedArchiveSha512 } = options;
     if (!instant(evaluatedAt) || bytes.length > MAX_DECOMPRESSED_BYTES) throw new Error("Invalid evaluation time or archive size");
@@ -237,13 +247,24 @@ export async function verifyLongTermEvidence(
     const reportKey = trust.trustedReportSigner;
     if (!manifestKey) throw new Error("Long-term verification requires a trusted manifest signer");
     const timeline = new PolicyTimeline(options.policy);
-    const chain = readEvidenceChain(bytes);
+    const archive = options.timeQuorum === undefined ? undefined : readTimeArchive(bytes);
+    const chain = readEvidenceChain(archive?.base ?? bytes);
     const producers = new Set([longTermKeyId(manifestKey)]);
     if (reportKey) producers.add(longTermKeyId(reportKey));
-    const timestamps = checkTimestamps(chain, timeline, options, producers);
-    const preservation = preservationOf(timestamps);
+    const bindings = options.history === undefined ? undefined : structuredClone(options.history);
+    if (archive && !bindings) throw new Error("Time quorum requires a history configuration");
+    const extended = archive ? await verifyTimeRounds(archive, timeline, options as LongTermVerificationOptionsV3,
+        reportKey ? [manifestKey, reportKey] : [manifestKey]) : undefined;
+    const first = extended?.timeRounds[0];
+    const timestamps = checkTimestamps(chain, timeline, options, producers, first?.upper);
+    let preservation = preservationOf(timestamps);
+    if (extended) {
+        const lastLegacy = timestamps.at(-1);
+        preservation = first ? preservationOf([...timestamps, ...extended.timeRounds]) : "unproven";
+        if (first && lastLegacy && first.lower <= lastLegacy.issued.at) preservation = "broken";
+    }
     const firstProvenAt = preservation === "preserved" || preservation === "renewalRequired"
-        ? timestamps[0]?.issued.at ?? null : null;
+        ? first?.upper ?? timestamps[0]?.issued.at ?? null : null;
     function signerHistory(key: CoseKey): ISignatureHistory {
         const algorithm = signatureAlgorithm(key), keyId = longTermKeyId(key);
         return { algorithm, keyId, signature: "valid", atEvaluation: timeline.assess(algorithm, keyId, evaluatedAt),
@@ -251,7 +272,7 @@ export async function verifyLongTermEvidence(
     }
     const manifest = signerHistory(manifestKey);
     const reportSignature = reportKey ? signerHistory(reportKey) : null;
-    const history = options.history === undefined ? undefined : new SignatureHistory(options.history, timeline, evaluatedAt, firstProvenAt);
+    const history = bindings === undefined ? undefined : new SignatureHistory(bindings, timeline, evaluatedAt, firstProvenAt);
     const replay = await replayWithSessions(chain.original, options, sessions => history?.collect(sessions));
     const common = {
         evaluatedAt, archiveSha512, packageSha512: bytesToHex(sha512(chain.original)),
@@ -261,10 +282,16 @@ export async function verifyLongTermEvidence(
         timestamps, firstProvenAt, preservation, manifest, reportSignature,
         ...measurementsOf(replay.actualReport, timeline, evaluatedAt, firstProvenAt, history)
     };
-    const result: Assessment = freeze<Assessment>(history ? {
-        "@context": longTermReportContextV2, ...common, history: history.options,
-        historySha256: sha256Json(history.options), signatures: history.signatures, publications: history.publications
-    } : { "@context": longTermReportContext, ...common });
+    let result: Assessment;
+    if (history) {
+        const detailed = { ...common, history: history.options, historySha256: sha256Json(history.options),
+            signatures: history.signatures, publications: history.publications };
+        if (extended) {
+            result = { "@context": longTermReportContextV3, ...detailed, ...extended,
+                timeDecisions: timeDecisions(extended.timeRounds, preservation, detailed) };
+        } else result = { "@context": longTermReportContextV2, ...detailed };
+    } else result = { "@context": longTermReportContext, ...common };
+    freeze(result);
     fresh.add(result);
     return result;
 }

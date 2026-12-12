@@ -87,7 +87,7 @@ function readDERLength(bytes: Uint8Array, offset: number): { length: number; siz
 
 }
 
-function readDERElement(bytes: Uint8Array, offset: number): DERElement {
+export function readDERElement(bytes: Uint8Array, offset: number): DERElement {
 
     const tag = bytes[offset];
     if (tag === undefined)
@@ -108,7 +108,7 @@ function readDERElement(bytes: Uint8Array, offset: number): DERElement {
 
 }
 
-function decodeOID(bytes: Uint8Array): string {
+export function decodeOID(bytes: Uint8Array): string {
 
     if (bytes.length === 0)
         throw new Error("Empty ASN.1 OBJECT IDENTIFIER.");

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import i18n from "@open-charging-cloud/chargy-core/i18n.json";
 import { CoseAlgorithms, CoseCurves, CoseKey, compositePublicKeyFor, compositeSign } from "@vanaheimr/cose";
 import {
+  createTimeRoundRequest, timeRoundBytes, verifyRFC3161Token, signTimeRound, appendTimeRound,
   createVerificationReport,
   appendEvidenceTimestamp,
   createEvidenceTimeRequest,
@@ -28,6 +29,9 @@ import {
   verifyJSONMessageSignatures
 } from "@open-charging-cloud/chargy-core";
 
+import vepUrl from "../fixtures/time/alfen.vep?url&inline";
+import tsaUrl from "../fixtures/time/tsa.der?url&inline";
+import tokenUrl from "../fixtures/time/response.tsr?url&inline";
 import signedXML from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml?raw";
 import edlXML from "../fixtures/format-audit/edl.xml?raw";
 import ocmfText from "../fixtures/OCMF/OCMF-Testdata-01.ocmf?raw";
@@ -113,6 +117,30 @@ describe("browser package entry", () => {
     expect(result.signatures[0]).toMatchObject({ profile: "EMHCrypt01", role: "meter",
       historicalStatus: "unproven", reason: "missing-proof", atProof: null });
     expect(result.signatures[0].payloadSha256).toMatch(/^[a-f0-9]{64}$/u);
+  });
+
+  test("verifies the OpenSSL time response and a two-holder quorum in Chromium", async () => {
+    const [vep, cert, token] = await Promise.all([vepUrl, tsaUrl, tokenUrl].map(async url =>
+      new Uint8Array(await (await fetch(url)).arrayBuffer())));
+    expect([vep[0], cert[0], token[0]]).toEqual([0x50, 0x30, 0x30]);
+    const req = createTimeRoundRequest(vep);
+    const stamp = await verifyRFC3161Token(token, timeRoundBytes(req), cert, "1.2.3.4.1");
+    expect(stamp.uncertaintyMs).toBe(501);
+    const [producer, a, b] = [3, 4, 5].map(n => CoseKey.fromPrivateScalar(CoseCurves.P384,
+      new Uint8Array(48).fill(n), { algorithm: CoseAlgorithms.ES384 }));
+    const archive = appendTimeRound(vep, req, [a, b].map(k => signTimeRound(req, stamp.issuedAt, 2, k)));
+    const now = Date.UTC(2030, 0);
+    const report = await verifyLongTermEvidence(archive, {
+      trust: { trustedManifestSigner: producer.publicKey() }, history: { bindings: [] }, evaluatedAt: now,
+      timeAuthorities: [a.publicKey(), b.publicKey()],
+      timeQuorum: { required: 2, maxUncertaintyMs: 5, authorities: [a, b].map((k, i) => ({ holder: "T" + i, keyId: longTermKeyId(k) })) },
+      policy: { id: "browser", version: 1, algorithms: ["ES384", "SHA-384"].map(algorithm => ({
+        algorithm, validFrom: 0, deprecatedFrom: null, forbiddenFrom: null
+      })), keys: [producer, a, b].map(k => ({ keyId: longTermKeyId(k), validFrom: 0, validUntil: now + 1,
+        revokedFrom: null, checkedThrough: now })) }
+    });
+    expect(report.firstProvenAt).toBe(stamp.issuedAt + 2);
+    expect(report.timeRounds[0].holders).toEqual(["T0", "T1"]);
   });
 
   test("checks independent archive time and ML-DSA renewal in Chromium", async () => {

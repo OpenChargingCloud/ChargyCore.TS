@@ -1,5 +1,5 @@
 ﻿export * from "./ACrypt";
-export * from "./ASN1";
+export { decodeDERECDSASignature, decodeDERSubjectPublicKeyInfo, type IDERECDSASignature, type IDERSubjectPublicKeyInfo } from "./ASN1";
 export * from "./MeasurementDetails";
 export * from "./Alfen";
 export * from "./BSMCrypt01";
@@ -99,8 +99,11 @@ export {
     type IEvidenceReproduction, type EvidenceReplayOptions
 } from "./VerificationEvidencePackage";
 export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceTimeRequest, signEvidenceTimeRequest,
-         appendEvidenceTimestamp, extractOriginalEvidencePackage, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
+         appendEvidenceTimestamp, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
 } from "./EvidenceTimestamps";
+export { createTimeRoundRequest, timeRoundBytes, signTimeRound, appendTimeRound, extractOriginalEvidencePackage,
+         timeTargetsOf, type ITimeToken, type ITimeTarget, type ITimeRoundRequest } from "./TimeRounds";
+export { createRFC3161Request, verifyRFC3161Token, rfc3161KeyId, type IRFC3161Timestamp } from "./RFC3161";
 export * from "./LongTermVerification";
 export type { ILongTermPolicy, IAlgorithmHistory, IKeyHistory, ICryptoAssessment } from "./LongTermPolicy";
 export * from "./VerificationDecisionLog";
