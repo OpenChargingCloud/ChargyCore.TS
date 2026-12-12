@@ -20,6 +20,7 @@ import type { Decimal }               from 'decimal.js';
 import * as chargyLib             from './chargyLib'
 import type { IPublicKey }        from './IPublicKeyInfo';
 import type { IChargingSession }  from './IChargeTransparencyRecord';
+import type { EVVerificationStatus, IEVDirectionReconciliationVerification } from './IChargeTransparencyRecordEV';
 
 
 /**
@@ -726,8 +727,37 @@ export function CreateError(message:  chargyLib.I18NString,
 
 export type TotalEnergyPlausibility = "plausible" | "implausible" | "not-evaluated";
 
+/** Independent observations from a single Chargy import. No combined trust verdict. */
+export interface ISessionVerificationDimensions {
+    /** Original format verifier status, before the compatibility plausibility override. */
+    readonly verifierStatus:          SessionVerificationResult;
+    readonly format:                  "recognized" | "unknown" | "invalid";
+    readonly signatureScope:          "session" | "readings" | "unknown";
+    readonly signature:               "valid" | "invalid" | "partial" | "not-evaluated";
+    /** Counts readings, not distinct signed documents. */
+    readonly readings: {
+        readonly valid:               number;
+        readonly invalid:             number;
+        readonly notEvaluated:        number;
+    };
+    readonly publicKey:               "used" | "missing" | "invalid" | "unsupported" | "conflict" | "not-evaluated";
+    /** Import alone never authorizes a key for a meter or a measurement time. */
+    readonly keyTrust:                "not-evaluated";
+    /** Structural transaction boundaries per series. */
+    readonly completeness:            "complete" | "incomplete" | "not-evaluated";
+    readonly timestampOrder:          "increasing" | "non-increasing" | "not-evaluated";
+    readonly totalEnergyPlausibility: TotalEnergyPlausibility;
+    readonly ev:                      EVVerificationStatus | "not-evaluated";
+    readonly evReconciliation: {
+        readonly charge:              NonNullable<IEVDirectionReconciliationVerification["verdict"]> | "not-evaluated";
+        readonly discharge:           NonNullable<IEVDirectionReconciliationVerification["verdict"]> | "not-evaluated";
+    };
+}
+
 export interface ISessionCryptoResult extends chargyLib.JSONObject
 {
+    /** Present on sessions processed by Chargy. Direct format verifiers retain their existing contract. */
+    dimensions?:                ISessionVerificationDimensions;
     /** Import register assessment by Chargy. Absent on direct format-verifier results. */
     totalEnergyPlausibility?:    TotalEnergyPlausibility;
 

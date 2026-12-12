@@ -74,6 +74,10 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
 
         // 1. Without caller-pinned public keys, embedded keys are mathematically valid but authorization is unproven (warning)
         expect(session.evVerificationResult?.status).toBe("warning");
+        expect(session.verificationResult?.dimensions).toMatchObject({
+            format: "unknown", signature: "not-evaluated", ev: "warning",
+            evReconciliation: { charge: "withinTolerance", discharge: "not-evaluated" }
+        });
 
         // 2. With caller-pinned public keys, every signed CTR-EV component verifies as "valid"
         //    and reconciliation computes "withinTolerance" (derived unsigned summary -> "unsigned").

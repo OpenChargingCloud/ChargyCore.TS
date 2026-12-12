@@ -84,6 +84,10 @@ describe("OCMF records read again as CTR JSON", () => {
         const again = await importRecord("exported.json", JSON.stringify(exported));
         expect(sessionStatus(again)).toBe(SessionVerificationResult.InvalidMeasurement);
         expect(readingStatuses(again)).toContain(VerificationResult.InvalidMeasurement);
+        expect(again.chargingSessions?.[0]?.verificationResult?.dimensions).toMatchObject({
+            verifierStatus: SessionVerificationResult.InvalidMeasurement, signature: "partial",
+            readings: { valid: 1, invalid: 0, notEvaluated: 1 }
+        });
     });
 
     test("refuses a displayed unit that differs from the signed reading", async () => {
@@ -112,6 +116,18 @@ describe("OCMF records read again as CTR JSON", () => {
             delete reading["ocmfDocument"];
         const again = await importRecord("exported.json", JSON.stringify(exported));
         expect(sessionStatus(again)).toBe(SessionVerificationResult.Unvalidated);
+        expect(again.chargingSessions?.[0]?.verificationResult?.dimensions?.signature).toBe("not-evaluated");
+    });
+
+    test.each([0, 1])("never counts an unchecked OCMF reading as valid at index %i", async index => {
+        const exported = await exportedOCMF();
+        const reading = exportedReadings(exported)[index];
+        if (reading === undefined) throw new Error("Missing reading");
+        delete reading["ocmfDocument"];
+        const again = await importRecord("exported.json", JSON.stringify(exported));
+        expect(again.chargingSessions?.[0]?.verificationResult?.dimensions).toMatchObject({
+            signature: "partial", readings: { valid: 1, invalid: 0, notEvaluated: 1 }
+        });
     });
 
 });

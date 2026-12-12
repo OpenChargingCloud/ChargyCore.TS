@@ -61,6 +61,10 @@ describe("browser package entry", () => {
     const [session] = record.chargingSessions;
     expect(session["@id"]).toBe("19");
     expect(session.verificationResult.status).toBe(SessionVerificationResult.ValidSignature);
+    expect(session.verificationResult.dimensions).toMatchObject({
+      signatureScope: "readings", signature: "valid", keyTrust: "not-evaluated",
+      readings: { valid: 2, invalid: 0, notEvaluated: 0 }
+    });
     expect(session.measurements[0].values.map(reading => reading.result.status)).toEqual([
       VerificationResult.ValidSignature, VerificationResult.ValidSignature
     ]);
@@ -76,6 +80,10 @@ describe("browser package entry", () => {
     expect(record.chargingSessions, JSON.stringify(record.message ?? record.errors)).toHaveLength(1);
     const [session] = record.chargingSessions;
     expect(session.measurements[0].values[0].result.status).toBe(VerificationResult.ValidSignature);
+    expect(session.verificationResult.dimensions).toMatchObject({
+      signature: "valid", signatureScope: "readings", completeness: "incomplete",
+      timestampOrder: "not-evaluated", totalEnergyPlausibility: "not-evaluated"
+    });
   });
 
   test("decodes and verifies a QR-code PNG using the browser QR adapter in Chromium", async () => {

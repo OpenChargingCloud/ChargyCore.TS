@@ -310,6 +310,7 @@ describe("Live link public keys", () => {
         expect(readings.total - readings.byOperator).toBeGreaterThan(0);
         expect(count(ctr, "ValidSignature")).toBe(readings.byOperator);
         expect(count(ctr, "UnknownPublicKeyFormat")).toBe(readings.total - readings.byOperator);
+        expect(ctr.chargingSessions?.[0]?.verificationResult?.dimensions?.publicKey).toBe("unsupported");
         expect(count(ctr, "InvalidSignature")).toBe(0);
 
         for (const result of results.filter(each => each?.status === VerificationResult.UnknownPublicKeyFormat))
@@ -438,6 +439,16 @@ describe("Live link public keys", () => {
         expect(ctr.errors?.map(error => error.code)).toEqual([ UnsupportedPublicKeyEncoding ]);
         expect(ctr.errors?.[0]?.details).toContain("base85");
 
+    });
+
+    test("an undecodable meter key is distinct from a cryptographic signature failure", async () => {
+        const document = liveLink();
+        meterKeyOf(document)["value"] = "not hexadecimal";
+        const ctr = await meterValues(document);
+        expect(count(ctr, "InvalidPublicKey")).toBeGreaterThan(0);
+        expect(ctr.chargingSessions?.[0]?.verificationResult?.dimensions).toMatchObject({
+            publicKey: "invalid", keyTrust: "not-evaluated", readings: { invalid: 0 }
+        });
     });
 
     test("an unreadable key is reported even where it did not matter", async () => {

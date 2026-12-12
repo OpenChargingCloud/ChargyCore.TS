@@ -44,6 +44,7 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
       // trust-boundary, and CTR-EV verification modules (PTB / EU MID & EU CRA regression guard).
       thresholds: {
         "src/SignatureCrypto.ts":              { branches: 95 },
+        "src/SessionVerification.ts":          { branches: 90 },
         "src/ASN1.ts":                         { branches: 95 },
         "src/interfaces/secp224k1.ts":         { branches: 90 },
         "src/ACrypt.ts":                       { branches: 85 },

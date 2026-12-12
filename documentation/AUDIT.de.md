@@ -81,7 +81,7 @@ Der Prüfpfad umfasst die folgenden Module sowie gemeinsam genutzte Funktionen a
 | **Signierte Messwertformate** | `src/OCMF.ts`, `src/Alfen.ts`, `src/BSMCrypt01.ts`, `src/chargeIT.ts`, `src/chargePoint.ts`, `src/EDL40.ts`, `src/EMHCrypt01.ts`, `src/GDFCrypt01.ts`, `src/Mennekes.ts`, `src/PCDF.ts` | Parsing der signierten Nutzdaten, Rekonstruktion der Hash-Eingabe, kryptografische Signaturprüfung, Messwert- und Statusauswertung (inkl. disjunkter 64-Bit-Serialisierung `SetUInt64D`/`SetInt64D` und strikter Ablehnung doppelter JSON-Schlüssel in OCMF) |
 | **Eichrechtliche Hüllformate & Plausibilität** | `src/SAFE_XML.ts`, `src/PTBContainer.ts`, `src/MeterKeyVerification.ts`, `validationRules.json` | SAFE-XML-Verarbeitung, PTB-OCMF-Container, autoritative Zählerschlüssel-Bindung, Plausibilitätsregeln (Energie-/Zeit-/Leistungsgrenzen; `1500 kWh`-E-LKW-Grenze als nicht-metrologische Warnung) |
 | **Metrologische Datenmodelle & Hilfsfunktionen** | `src/interfaces/IChargeTransparencyRecord.ts`, `src/interfaces/chargyInterfaces.ts`, `src/interfaces/chargyLib.ts` | Unverfälschte Datenstrukturen (`IChargeTransparencyRecord`, `IChargingSession`, `IMeasurement`, `IMeasurementValue`, Verifikationsergebnisse), UTC-Zeitparsing, strikte 64-Bit-Codierer, RFC-8259-Duplicate-Key-Scanner, Hash-Helfer |
-| **Steuerung und gemeinsame Prüfpfade** | `src/chargy.ts`, `src/EnergyQuantities.ts`, `src/LiveLinkPublicKeys.ts` | Auswahl des Verfahrens, Schlüsselkonflikte, Sitzungsstatus und Plausibilität, Umrechnung in Joule sowie `readPublicKey` für die externe Schlüsselbindung |
+| **Steuerung und gemeinsame Prüfpfade** | `src/chargy.ts`, `src/SessionVerification.ts`, `src/EnergyQuantities.ts`, `src/LiveLinkPublicKeys.ts` | Auswahl des Verfahrens, Schlüsselkonflikte, Sitzungsstatus und Plausibilität, Umrechnung in Joule sowie `readPublicKey` für die externe Schlüsselbindung |
 
 #### Schicht B — Container- & Convenience-Layer
 Diese Module wählen Dokumente aus und übergeben Originaldaten, Schlüssel und Metadaten an die Prüfer. Prüfen, welche Felder die Signatur abdeckt und welche aus dem Container stammen.
@@ -216,6 +216,20 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 | **CTR-EV (Fahrzeugmessungen, JCS-Profil v1, mCBOR Tag 44252, COSE_Sign1, Dual-CTR & Energiebilanz)** | C | [`src/EVSignaturePolicy.ts`](../src/EVSignaturePolicy.ts), [`src/EnergyQuantities.ts`](../src/EnergyQuantities.ts), [`src/EVMetrologicalCBOR.ts`](../src/EVMetrologicalCBOR.ts), [`src/EVClockAlignment.ts`](../src/EVClockAlignment.ts), [`src/EVMeasurementVerification.ts`](../src/EVMeasurementVerification.ts), [`src/EVConfirmationVerification.ts`](../src/EVConfirmationVerification.ts), [`src/ScheduledReadingVerification.ts`](../src/ScheduledReadingVerification.ts), [`src/EVReconciliation.ts`](../src/EVReconciliation.ts), [`src/EVDualCTRMerge.ts`](../src/EVDualCTRMerge.ts), [`documentation/CTR_EV_JCS.md`](CTR_EV_JCS.md) | [`tests/EVExtensionsM1.tests.ts`](../tests/EVExtensionsM1.tests.ts), [`tests/EVExtensionsM2.tests.ts`](../tests/EVExtensionsM2.tests.ts), [`tests/EVMetrologicalCBOR.tests.ts`](../tests/EVMetrologicalCBOR.tests.ts), [`tests/browser/browser-entry.test.js`](../tests/browser/browser-entry.test.js), [`scripts/test-packed-consumer.mjs`](../scripts/test-packed-consumer.mjs) | Gepinnter Rollen-/KeyId-Mismatch, unzulässige `excludedProperties`, groß-/kleinschreibungssensitive SI-Präfixe (`mWh` vs. `MWh`), Uhrschritt-Segmentierung, Bestätigungs-`rawPayloadHash`-Abweichung, widersprüchliche Dual-CTR-Originale, als Klartext codierte mCBOR-Pflichtfelder, Ablehnung nichtkanonischer JCS-Roundtrips, Detached-COSE-Payloads, fehlerhafte `label 11`-Gegenzeichnungsheader |
 
 ### 5.2 Querschnitts-, Sicherheits- & WELMEC-/CRA-/NIS2-Anforderungen
+
+#### Mehrdimensionales Verifikationsergebnis
+
+[`Chargy`](../src/chargy.ts) berechnet für jede importierte Sitzung [`verificationResult.dimensions`](../src/SessionVerification.ts) neu. `verifierStatus` bewahrt den Befund vor der Plausibilitätsregel. `status` bleibt für bestehende Anwendungen erhalten. Der Import prüft keine Berechtigung des Schlüssels für den Zähler zum Messzeitpunkt. Dafür sind die separat autorisierten Schlüsselbindungen aus Abschnitt 5.1 erforderlich.
+
+| Prüffall | Erwartete unabhängige Befunde |
+|---|---|
+| [11 kWh bei einem Grenzwert von 10 kWh](../tests/PTBContainer.tests.ts) | `signature=valid`, `totalEnergyPlausibility=implausible`, `keyTrust=not-evaluated`. |
+| [Zweimal dasselbe signierte Startdokument](../tests/PTBContainer.tests.ts) | Zwei gültige Messwertsignaturen, `completeness=incomplete`, `timestampOrder=non-increasing`. Gezählt werden Messwerte, auch wenn sie dasselbe Dokument referenzieren. |
+| [ChargePoint und OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signiert die Sitzung. Bei OCMF prüft der Kern je Reihe die angezeigten Transaktionsgrenzen B und E/L/R/A/P. Eine streng steigende Zeitfolge belegt keine Uhrengenauigkeit. |
+| [Erneuter Import](../tests/CTRJSONReverification.tests.ts) | Ein gültiger und ein ungeprüfter Messwert ergeben `signature=partial`. Die Einzelursache steht in `values[].result.status`, sofern ein Prüfergebnis vorliegt. |
+| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` und `evReconciliation.charge=withinTolerance` können gleichzeitig vorliegen. Die Energiebilanz autorisiert keinen Schlüssel. |
+
+#### Übergreifende Anforderungen und Testnachweise
 
 | Anforderung | Normbezug | Quelldatei(en) | Positive & Negative Testfälle |
 |---|---|---|---|

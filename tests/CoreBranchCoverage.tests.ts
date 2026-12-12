@@ -1235,8 +1235,10 @@ describe("PTB audit hardening regressions (64-bit bounds, energy plausibility, m
         if (IsAChargeTransparencyRecord(conflictResult))
         {
             expect(conflictResult.errors?.length ?? 0).toBeGreaterThan(0);
-            for (const session of conflictResult.chargingSessions ?? [])
+            for (const session of conflictResult.chargingSessions ?? []) {
                 expect(session.verificationResult?.status).not.toBe(SessionVerificationResult.ValidSignature);
+                expect(session.verificationResult?.dimensions?.publicKey).toBe("conflict");
+            }
         }
     });
 

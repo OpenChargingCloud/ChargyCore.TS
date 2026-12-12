@@ -48,6 +48,7 @@ import { decodeDERSubjectPublicKeyInfo }    from './ASN1'
 import * as documentSignatures              from './DocumentSignatures'
 import * as liveLinkPublicKeys              from './LiveLinkPublicKeys'
 import { verifySessionEVData }              from './EVMeasurementVerification'
+import { chargePointSessionContext, ocmfSessionContext, sessionVerificationDimensions } from './SessionVerification'
 
 // PDF.js only fills 'content' when the bytes happen to be loaded already;
 // otherwise they have to be fetched via PDFDocumentProxy.getAttachmentContent().
@@ -2816,9 +2817,28 @@ export class Chargy {
                 for (const chargingSession of record.chargingSessions)
                 {
                     chargyLib.setInternalReference(chargingSession, "ctr", record);
-                    chargingSession.verificationResult = await this.processChargingSession(chargingSession, getMeter);
+                    const station = await this.processChargingSession(chargingSession, getMeter);
+                    const energy = station.status === chargyInterfaces.SessionVerificationResult.ValidSignature
+                        ? this.assessTotalEnergy(chargingSession)
+                        : "not-evaluated";
+                    if (energy === "implausible")
+                        this.addChargeTransparencyRecordWarning(record, {
+                            level:   this.getChargingSessionTotalEnergyWarningLevel(),
+                            message: this.GetMultilanguageText("InplausibleTotalEnergyMeasurementWarning")
+                        });
+
+                    chargingSession.verificationResult = {
+                        ...station,
+                        totalEnergyPlausibility: energy,
+                        status: energy === "implausible"
+                            ? chargyInterfaces.SessionVerificationResult.InplausibleMeasurement
+                            : station.status
+                    };
 
                     const evResult = verifySessionEVData(chargingSession, record, { publicKeys: this.evPublicKeys });
+                    chargingSession.verificationResult.dimensions = sessionVerificationDimensions(
+                        chargingSession, station.status, energy, index.conflictingMeterIds, evResult
+                    );
                     if (evResult !== undefined)
                         chargingSession.evVerificationResult = evResult;
                     else
@@ -2998,7 +3018,7 @@ export class Chargy {
                 }
                 break;
 
-            case "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json":
+            case ocmfSessionContext:
                 {
                     const method = new OCMFv1_x(this);
                     chargyLib.setInternalReference(chargingSession, "method", method);
@@ -3006,7 +3026,7 @@ export class Chargy {
                 }
                 break;
 
-            case "https://open.charging.cloud/contexts/SessionSignatureFormats/ChargePointCrypt01+json":
+            case chargePointSessionContext:
                 {
                     const method = new ChargePointCrypt01(this);
                     chargyLib.setInternalReference(chargingSession, "method", method);
@@ -3061,29 +3081,6 @@ export class Chargy {
                     certainty: 0
                 }
                 break;
-
-        }
-
-        verificationResult.totalEnergyPlausibility =
-            verificationResult.status === chargyInterfaces.SessionVerificationResult.ValidSignature
-                ? this.assessTotalEnergy(chargingSession)
-                : "not-evaluated";
-
-        if (verificationResult.totalEnergyPlausibility === "implausible")
-        {
-
-            this.addChargeTransparencyRecordWarning(
-                chargingSession.ctr,
-                {
-                    level:   this.getChargingSessionTotalEnergyWarningLevel(),
-                    message: this.GetMultilanguageText("InplausibleTotalEnergyMeasurementWarning")
-                }
-            );
-
-            return {
-                ...verificationResult,
-                status: chargyInterfaces.SessionVerificationResult.InplausibleMeasurement
-            };
 
         }
 

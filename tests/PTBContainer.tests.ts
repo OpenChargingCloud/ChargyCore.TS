@@ -6,6 +6,7 @@ import {
     IsAChargeTransparencyRecord,
     PTB,
     SessionVerificationResult,
+    toSessionVerificationResults,
     VerificationResult,
     WarningLevel,
     type IValidationRules,
@@ -74,6 +75,10 @@ describe('PTB Container Tests', () => {
         }]);
 
         const session     = result.chargingSessions?.[0];
+        expect(session?.verificationResult?.dimensions).toMatchObject({
+            signature: "valid", completeness: "incomplete", timestampOrder: "non-increasing",
+            keyTrust: "not-evaluated", readings: { valid: 2, invalid: 0, notEvaluated: 0 }
+        });
         const measurement = session?.measurements?.[0];
         const values      = measurement?.values as IOCMFMeasurementValue[] | undefined;
 
@@ -107,6 +112,16 @@ describe('PTB Container Tests', () => {
         const session = result.chargingSessions?.[0];
         expect(session?.EVSEId).toBe("DE*POI*E1*1");
         expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+        const dimensions = session?.verificationResult?.dimensions;
+        expect(dimensions).toEqual({
+            verifierStatus: SessionVerificationResult.ValidSignature, format: "recognized", signatureScope: "readings",
+            signature: "valid", readings: { valid: 2, invalid: 0, notEvaluated: 0 },
+            publicKey: "used", keyTrust: "not-evaluated",
+            completeness: "complete", timestampOrder: "increasing",
+            totalEnergyPlausibility: "plausible", ev: "not-evaluated",
+            evReconciliation: { charge: "not-evaluated", discharge: "not-evaluated" }
+        });
+        expect(JSON.parse(JSON.stringify(toSessionVerificationResults(result)))).toMatchObject([{ dimensions }]);
         const measurement = session?.measurements?.[0];
         expect(measurement).toMatchObject({
             energyMeterId: "CHARGY-POI-METER-001", name: "ENERGY_TOTAL", obis: "1-b:1.8.0", unit: "kWh", scale: 0
@@ -151,6 +166,10 @@ describe('PTB Container Tests', () => {
         const session = result.chargingSessions?.[0];
         expect(session?.verificationResult?.status).toBe(warn ? SessionVerificationResult.InplausibleMeasurement : SessionVerificationResult.ValidSignature);
         expect(session?.verificationResult?.totalEnergyPlausibility).toBe(warn ? "implausible" : "plausible");
+        expect(session?.verificationResult?.dimensions).toMatchObject({
+            verifierStatus: SessionVerificationResult.ValidSignature, signature: "valid",
+            totalEnergyPlausibility: warn ? "implausible" : "plausible"
+        });
         expect(result.warnings ?? []).toHaveLength(warn ? 1 : 0);
         expect(session?.measurements?.[0]?.values.map(v => v.result?.status)).toEqual([
             VerificationResult.ValidSignature, VerificationResult.ValidSignature
@@ -165,7 +184,8 @@ describe('PTB Container Tests', () => {
             const result = await detectPTBContainer(completedSession(), rules);
             if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a PTB session");
             expect(result.chargingSessions?.[0]?.verificationResult).toMatchObject({
-                status: SessionVerificationResult.ValidSignature, totalEnergyPlausibility: "not-evaluated"
+                status: SessionVerificationResult.ValidSignature, totalEnergyPlausibility: "not-evaluated",
+                dimensions: { signature: "valid", totalEnergyPlausibility: "not-evaluated" }
             });
         }
     });
@@ -177,6 +197,10 @@ describe('PTB Container Tests', () => {
         if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a PTB session");
         const session = result.chargingSessions?.[0];
         expect(session?.verificationResult?.status).toBe(SessionVerificationResult.InvalidSignature);
+        expect(session?.verificationResult?.dimensions).toMatchObject({
+            signature: "invalid", readings: { valid: 1, invalid: 1, notEvaluated: 0 },
+            completeness: "complete", totalEnergyPlausibility: "not-evaluated"
+        });
         expect(session?.verificationResult?.totalEnergyPlausibility).toBe("not-evaluated");
         expect(session?.measurements?.[0]?.values.map(v => v.result?.status)).toEqual([
             field === "ocmfBegin" ? VerificationResult.InvalidSignature : VerificationResult.ValidSignature,

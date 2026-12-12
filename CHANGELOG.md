@@ -18,6 +18,10 @@ versions and are always listed first below.
 
 ### Added
 
+- Session imports now expose `verificationResult.dimensions` with the original
+  verifier status, signature scope and reading counts, public key and trust
+  status, transaction boundaries, timestamp order, import plausibility and EV
+  results. The legacy `status` and `totalEnergyPlausibility` fields are unchanged.
 - `Chargy` reports `totalEnergyPlausibility` on session verification results
   independently of individual reading signatures. Direct verifier results
   may omit it.

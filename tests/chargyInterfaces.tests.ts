@@ -172,6 +172,7 @@ describe('CTR-EV file import', () => {
         if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
         const session = record.chargingSessions?.[0];
         expect(session?.evVerificationResult?.status).toBe("invalid");
+        expect(session?.verificationResult?.dimensions?.ev).toBe("invalid");
         expect(session?.evMeasurements?.[0]?.values[0]).not.toHaveProperty("result");
     });
 
@@ -217,11 +218,19 @@ describe('Charge transparency records read as JSON', () => {
     test("does not take a stored valid signature for an OCMF session's verdict", async () => {
         const record = await importSession({
             "@context":   ocmfSession,
+            verificationResult: {
+                status: "ValidSignature",
+                dimensions: { signature: "valid", keyTrust: "trusted", completeness: "complete", ev: "valid" }
+            },
             measurements: [{ energyMeterId: "M1", name: "ENERGY", obis: "1-b:1.8.0", unit: "kWh", scale: 0, values: claimedReadings(2) }]
         });
         if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
         const session = record.chargingSessions?.[0];
         expect(session?.verificationResult?.status).toBe(SessionVerificationResult.Unvalidated);
+        expect(session?.verificationResult?.dimensions).toMatchObject({
+            signature: "not-evaluated", readings: { valid: 0, invalid: 0, notEvaluated: 2 },
+            keyTrust: "not-evaluated", completeness: "not-evaluated", ev: "not-evaluated"
+        });
         for (const value of session?.measurements?.[0]?.values ?? [])
             expect(value).not.toHaveProperty("result");
     });
@@ -233,6 +242,9 @@ describe('Charge transparency records read as JSON', () => {
         });
         if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected CTR");
         expect(record.chargingSessions?.[0]?.measurements?.[0]?.values[0]).not.toHaveProperty("result");
+        expect(record.chargingSessions?.[0]?.verificationResult?.dimensions).toMatchObject({
+            signature: "not-evaluated", completeness: "incomplete", timestampOrder: "not-evaluated"
+        });
     });
 
 });

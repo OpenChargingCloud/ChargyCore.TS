@@ -81,7 +81,7 @@ Review the following modules and any shared functions from B and C used by the v
 | **Signed Measurement Formats** | `src/OCMF.ts`, `src/Alfen.ts`, `src/BSMCrypt01.ts`, `src/chargeIT.ts`, `src/chargePoint.ts`, `src/EDL40.ts`, `src/EMHCrypt01.ts`, `src/GDFCrypt01.ts`, `src/Mennekes.ts`, `src/PCDF.ts` | Parsing signed payloads, reconstructing hash inputs, cryptographic signature verification, meter reading and status evaluation (including disjoint 64-bit serialization `SetUInt64D`/`SetInt64D` and strict duplicate JSON key rejection in OCMF) |
 | **Legal Metrology Envelopes & Plausibility** | `src/SAFE_XML.ts`, `src/PTBContainer.ts`, `src/MeterKeyVerification.ts`, `validationRules.json` | SAFE XML processing, PTB OCMF container, authoritative meter-key binding, plausibility rules (energy/time/power bounds; `1500 kWh` e-truck limit as non-metrological warning) |
 | **Metrological Data Models & Helpers** | `src/interfaces/IChargeTransparencyRecord.ts`, `src/interfaces/chargyInterfaces.ts`, `src/interfaces/chargyLib.ts` | Faithful data structures (`IChargeTransparencyRecord`, `IChargingSession`, `IMeasurement`, `IMeasurementValue`, verification results), UTC timestamp parsing, strict 64-bit encoders, RFC 8259 duplicate-key scanner, hash utilities |
-| **Dispatch and shared verification paths** | `src/chargy.ts`, `src/EnergyQuantities.ts`, `src/LiveLinkPublicKeys.ts` | Verifier selection, key conflicts, session verdict and plausibility, conversion to joules and `readPublicKey` for caller-authorized keys |
+| **Dispatch and shared verification paths** | `src/chargy.ts`, `src/SessionVerification.ts`, `src/EnergyQuantities.ts`, `src/LiveLinkPublicKeys.ts` | Verifier selection, key conflicts, session verdict and plausibility, conversion to joules and `readPublicKey` for caller-authorized keys |
 
 #### Layer B — Container & Convenience Layer
 These modules select documents and pass original data, keys and metadata to the verifiers. Check which fields the signature covers and which originate in the container.
@@ -216,6 +216,20 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 | **CTR-EV (Vehicle Measurements, JCS Profile v1, mCBOR Tag 44252, COSE_Sign1, Dual-CTR & Reconciliation)** | C | [`src/EVSignaturePolicy.ts`](../src/EVSignaturePolicy.ts), [`src/EnergyQuantities.ts`](../src/EnergyQuantities.ts), [`src/EVMetrologicalCBOR.ts`](../src/EVMetrologicalCBOR.ts), [`src/EVClockAlignment.ts`](../src/EVClockAlignment.ts), [`src/EVMeasurementVerification.ts`](../src/EVMeasurementVerification.ts), [`src/EVConfirmationVerification.ts`](../src/EVConfirmationVerification.ts), [`src/ScheduledReadingVerification.ts`](../src/ScheduledReadingVerification.ts), [`src/EVReconciliation.ts`](../src/EVReconciliation.ts), [`src/EVDualCTRMerge.ts`](../src/EVDualCTRMerge.ts), [`documentation/CTR_EV_JCS.md`](CTR_EV_JCS.md) | [`tests/EVExtensionsM1.tests.ts`](../tests/EVExtensionsM1.tests.ts), [`tests/EVExtensionsM2.tests.ts`](../tests/EVExtensionsM2.tests.ts), [`tests/EVMetrologicalCBOR.tests.ts`](../tests/EVMetrologicalCBOR.tests.ts), [`tests/browser/browser-entry.test.js`](../tests/browser/browser-entry.test.js), [`scripts/test-packed-consumer.mjs`](../scripts/test-packed-consumer.mjs) | Pinned-key role/keyId mismatch, unauthorized `excludedProperties`, case-sensitive SI prefix (`mWh` vs `MWh`), clock-step segmentation, confirmation `rawPayloadHash` mismatch, conflicting dual-CTR originals, plain-text mandatory mCBOR fields, non-canonical JCS round-trip rejection, detached COSE payloads, malformed `label 11` countersignature headers |
 
 ### 5.2 Cross-Cutting, Security & WELMEC / CRA / NIS2 Requirements
+
+#### Session verification dimensions
+
+[`Chargy`](../src/chargy.ts) recomputes [`verificationResult.dimensions`](../src/SessionVerification.ts) for each imported session. `verifierStatus` retains the outcome before the plausibility rule. Existing applications can keep using `status`. Import does not establish key authorization for the meter at the time of measurement. That requires the separate authorized bindings in section 5.1.
+
+| Test case | Expected independent observations |
+|---|---|
+| [11 kWh with a 10 kWh limit](../tests/PTBContainer.tests.ts) | `signature=valid`, `totalEnergyPlausibility=implausible`, `keyTrust=not-evaluated`. |
+| [The same signed start document twice](../tests/PTBContainer.tests.ts) | Two valid reading signatures, `completeness=incomplete`, `timestampOrder=non-increasing`. Counts refer to readings even when they share a document. |
+| [ChargePoint and OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signs the session. OCMF checks the displayed B and E/L/R/A/P transaction boundaries per series. Increasing timestamps provide no evidence of clock accuracy. |
+| [Reimport](../tests/CTRJSONReverification.tests.ts) | One valid and one unchecked reading yield `signature=partial`. Individual reasons appear in `values[].result.status` where available. |
+| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` can coexist with `evReconciliation.charge=withinTolerance`. The energy balance cannot authorize a key. |
+
+#### Cross-cutting requirements and test evidence
 
 | Requirement | Normative Reference | Source File(s) | Positive & Negative Test Suites |
 |---|---|---|---|

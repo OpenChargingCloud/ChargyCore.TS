@@ -279,6 +279,33 @@ We also appreciate any additional funding and long-term support for the Chargy f
   <img src="images/NGI0_tag.svg" height="30">
 </center>
 
+## Session verification dimensions
+
+After `Chargy.DetectAndConvertContentFormat`, each processed session exposes
+`verificationResult.dimensions` (`ISessionVerificationDimensions`). The same
+fields survive `toSessionVerificationResults(record)` and JSON serialization.
+Use the freshly verified session. A stored result is only a claim until reimport.
+Direct format verifiers and errors without a session can omit `dimensions`.
+
+| Field | What the result covers |
+|---|---|
+| `format`, `verifierStatus` | Format recognition and the original verifier outcome before applying the energy rule. |
+| `signatureScope`, `signature` | ChargePoint signs the session. For reading-based formats, any rejected signature yields `invalid`. Mixed valid and unchecked readings yield `partial`. Without usable evidence the result is `not-evaluated`. |
+| `readings` | Counts of `valid`, `invalid` and `notEvaluated` reading signatures. One document can cover multiple readings. Inspect each reading's `result.status` for the cause, including `InvalidMeasurement`. |
+| `publicKey`, `keyTrust` | Key conflicts, invalid, unsupported or missing keys take precedence over successful key use. Import leaves key authorization `not-evaluated`. See the separate meter-key APIs below. |
+| `completeness` | OCMF transaction boundaries in each displayed series. A single B must precede a final E, L, R, A or P. A verifier reporting too few readings also yields `incomplete`. Other formats without boundary evidence yield `not-evaluated`. |
+| `timestampOrder` | Strict increase within each series, comparing instants with explicit UTC offsets and up to millisecond precision. Equal or reversed times yield `non-increasing`. Clock accuracy and synchronization are separate questions. |
+| `totalEnergyPlausibility` | The existing station import check described below. |
+| `ev`, `evReconciliation` | Fresh EV verification status and computed `charge` and `discharge` verdicts. An unresolved comparison yields `unknown`. An absent comparison yields `not-evaluated`. |
+
+For the [11 kWh PTB fixture](documentation/PTBContainer/README.md#reproducing-the-reference-checks)
+with a limit of 10 kWh, existing consumers still see
+`status === "InplausibleMeasurement"`. The independent fields retain
+`signature === "valid"`, `completeness === "complete"` and
+`totalEnergyPlausibility === "implausible"`. Repeating a signed start instead
+gives valid signatures with incomplete boundaries. Neither case establishes
+that a key was authorized for the meter or that an invoice is correct.
+
 ## Station energy plausibility
 
 `Chargy.DetectAndConvertContentFormat` reports `totalEnergyPlausibility` on
