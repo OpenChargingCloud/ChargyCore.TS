@@ -49,10 +49,10 @@ function signer(sa: OCMFSignatureAlgorithm): Signer {
     };
     const ec = sa.includes("ECDSA");
     const ed448 = sa.includes("Ed448");
-    const keys = ec ? generateKeyPairSync("ec", { namedCurve: "secp384r1" }) :
+    const keys = ec ? generateKeyPairSync("ec", { namedCurve: sa.includes("521") ? "secp521r1" : "secp384r1" }) :
         ed448 ? generateKeyPairSync("ed448") : generateKeyPairSync("ed25519");
     const spki = keys.publicKey.export({ type: "spki", format: "der" });
-    const traditional = (message: Buffer): Buffer => sign(ec ? "sha384" : null, message, keys.privateKey);
+    const traditional = (message: Buffer): Buffer => sign(ec ? (sa.includes("521") ? "sha512" : "sha384") : null, message, keys.privateKey);
     if (!sa.startsWith("MLDSA")) return { key: spki, signPayload: text => traditional(Buffer.from(text)) };
     const label = Buffer.from("COMPSIG-" + sa);
     return {
@@ -101,10 +101,10 @@ describe("Composite OCMF verification", () => {
         expect(await verify(wire(begin, "EdDSA-Ed25519", signature.subarray(-64)), key.subarray(-32))).not.toBe(VerificationResult.ValidSignature);
     });
 
-    test.each(["ECDSA-secp384r1-SHA384", "EdDSA-Ed25519", "EdDSA-Ed448", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
+    test.each(["ECDSA-secp384r1-SHA384", "ECDSA-secp521r1-SHA512", "EdDSA-Ed25519", "EdDSA-Ed448", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
         ...ocmfCompositeAlgorithms] as const)("checks %s through PTB, the meter binding and a report", async sa => {
         const { key, signPayload } = signer(sa);
-        const algorithm = sa === "ECDSA-secp384r1-SHA384" ? "ECDSA-secp384r1" : sa;
+        const algorithm = sa.replace(/^(ECDSA-secp\d+r1)-SHA\d+$/, "$1");
         const authorized = profileKey(key.toString("hex"), ["hex"], algorithm);
         if (!authorized) throw new Error("Missing test profile");
         const spki = Buffer.from(authorized.spki, "hex");

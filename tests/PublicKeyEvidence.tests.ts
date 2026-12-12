@@ -130,6 +130,10 @@ describe("Embedded CTR and PTB evidence", () => {
         const b = input({});
         const merged = await createVerificationReport([{ name: "a.json", data: a }, { name: "b.json", data: b }], { meterKeyTrust: policy() });
         expect(merged.sessions.map(s => s.dimensions.keyTrust)).toEqual(["verified", "missing"]);
+        const reversed = await createVerificationReport([{ name: "b.json", data: b }, { name: "a.json", data: a }], { meterKeyTrust: policy() });
+        expect(reversed.sessions).toEqual([merged.sessions[1], merged.sessions[0]]);
+        expect(merged.sessions[0]).toEqual((await report(a)).sessions[0]);
+        expect(merged.sessions[1]).toEqual((await report(b)).sessions[0]);
         expect(merged.sessions[0]?.dimensions.proofChecks?.[0]?.location).toBe("session");
         const wrong = input({ poiEvidence: { ...poiEvidence, sessionId: "wrong" } });
         expect((await report(wrong)).sessions[0]?.dimensions.keyTrust).toBe("invalid-evidence");

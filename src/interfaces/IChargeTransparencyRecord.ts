@@ -24,6 +24,7 @@ import type * as publicKeyInfo               from './IPublicKeyInfo';
 import type * as ctrEV                       from './IChargeTransparencyRecordEV';
 import      * as chargyLib                   from './chargyLib'
 import Decimal                               from 'decimal.js';
+import { copySources }                       from '../CTRSource';
 
 import {
     isISessionCryptoResult1,
@@ -248,6 +249,7 @@ export function CloneCTR(CTR: IChargeTransparencyRecord): IChargeTransparencyRec
         }
     }
 
+    copySources(clonedCTR, CTR);
     return clonedCTR;
 
 }

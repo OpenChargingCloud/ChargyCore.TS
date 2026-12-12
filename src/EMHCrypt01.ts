@@ -31,6 +31,8 @@ import * as chargyLib                 from './interfaces/chargyLib'
 
 export interface IEMHMeasurementValue extends chargeTransparencyRecord.IMeasurementValue
 {
+    /** Original chargeIT descriptor. Code and scale are signed per reading. */
+    emhUnit?: { unit: string; unitEncoded: number; scale: number };
     infoStatus:                 string,
     secondsIndex:               number,
     paginationId:               string,
@@ -152,6 +154,13 @@ export class EMHCrypt01 extends ACrypt {
         let cryptoResult: IEMHCrypt01Result;
         try
         {
+            const descriptor = measurementValue.emhUnit ?? measurementValue.measurement;
+            const code = descriptor.unitEncoded ?? 0;
+            if (!Number.isInteger(code) || code < 0 || code > 255 ||
+                !Number.isInteger(descriptor.scale) || descriptor.scale < -128 || descriptor.scale > 127) {
+                cryptoResult = { status: chargyInterfaces.VerificationResult.InvalidMeasurement };
+                return setResult(cryptoResult.status);
+            }
             cryptoResult = {
                 status:                       chargyInterfaces.VerificationResult.InvalidSignature,
                 meterId:                      chargyLib.SetHex        (cryptoBuffer, measurementValue.measurement.energyMeterId,                                                                  0),
@@ -160,8 +169,8 @@ export class EMHCrypt01 extends ACrypt {
                 secondsIndex:                 chargyLib.SetUInt32     (cryptoBuffer, measurementValue.secondsIndex,                                                                              15,  true),
                 paginationId:                 chargyLib.SetHex        (cryptoBuffer, measurementValue.paginationId,                                                                              19,  true),
                 obis:                         chargyLib.SetHex        (cryptoBuffer, chargyLib.OBIS2Hex(measurementValue.measurement.obis),                                                      23, false),
-                unitEncoded:                  chargyLib.SetInt8       (cryptoBuffer, measurementValue.measurement.unitEncoded ?? 0,                                                              29),
-                scale:                        chargyLib.SetInt8       (cryptoBuffer, measurementValue.measurement.scale,                                                                         30),
+                unitEncoded:                  chargyLib.SetInt8       (cryptoBuffer, code,                                                                                                        29),
+                scale:                        chargyLib.SetInt8       (cryptoBuffer, descriptor.scale,                                                                                            30),
                 value:                        chargyLib.SetUInt64D    (cryptoBuffer, measurementValue.value,                                                                                     31,  true),
                 logBookIndex:                 chargyLib.SetHex        (cryptoBuffer, measurementValue.logBookIndex,                                                                              39, false),
                 authorizationStart:           chargyLib.SetText       (cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.["@id"]   ?? "",                           41),
@@ -304,8 +313,8 @@ export class EMHCrypt01 extends ACrypt {
             this.CreateField      ("Sekundenindex",            measurementValue.secondsIndex,                                                                  result.secondsIndex                                    ?? ""),
             this.CreateField      ("Paginierungszähler",       parseInt(measurementValue.paginationId, 16),                                                    result.paginationId                                    ?? ""),
             this.CreateField      ("OBIS-Kennzahl",            measurementValue.measurement.obis,                                                              result.obis                                            ?? ""),
-            this.CreateField      ("Einheit (codiert)",        measurementValue.measurement.unitEncoded ?? 0,                                                  result.unitEncoded                                     ?? ""),
-            this.CreateField      ("Skalierung",               measurementValue.measurement.scale,                                                             result.scale                                           ?? ""),
+            this.CreateField      ("Einheit (codiert)",        measurementValue.emhUnit?.unitEncoded ?? measurementValue.measurement.unitEncoded ?? 0,                                                  result.unitEncoded                                     ?? ""),
+            this.CreateField      ("Skalierung",               measurementValue.emhUnit?.scale ?? measurementValue.measurement.scale,                                                             result.scale                                           ?? ""),
             this.CreateField      ("Messwert",                 measurementValue.value.toString() + " Wh",                                                      result.value                                           ?? ""),
             this.CreateField      ("Logbuchindex",             measurementValue.logBookIndex + " hex",                                                         result.logBookIndex                                    ?? ""),
             this.CreateField      ("Autorisierung",            measurementValue.measurement.chargingSession.authorizationStart["@id"] + " hex",                chargyLib.pad(result.authorizationStart,          128)),

@@ -16,7 +16,7 @@
  */
 
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
-import { stationEnergyJoules, stationReadingJoules } from './EnergyQuantities';
+import { stationEnergyJoules, stationReadingEnergy } from './EnergyQuantities';
 import { sha256, sha384, sha512 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { EDL40_OBIS, parseEDL40, type IEDL40MeasurementValue } from './EDL40';
@@ -72,8 +72,11 @@ function matchStationReading(confirmation: IEVConfirmation, session: IChargingSe
         for (const value of measurement.values) {
             const original = value as Partial<IOCMFMeasurementValue & IEDL40MeasurementValue & IPCDFMeasurementValue>;
             const pagination = value.paginationId ?? chargyLib.asString(chargyLib.asJSONObject(original.ocmfDocument?.payload)?.["PG"]) ?? original.pagination;
-            const actual = stationReadingJoules(session, measurement, value);
-            if (sameTime(ref.timestamp, value.timestamp) && expected !== null && actual !== null && expected.eq(actual) &&
+            if (!sameTime(ref.timestamp, value.timestamp)) continue;
+            const actual = stationReadingEnergy(session, measurement, value);
+            if (actual.issue)
+                findings.push({ code: actual.issue, severity: "error", details: "Cannot interpret the referenced station register." });
+            if (expected !== null && actual.joules !== null && expected.eq(actual.joules) &&
                 (ref.paginationId === undefined || String(ref.paginationId) === String(pagination)) &&
                 (ref.trigger === undefined || ref.trigger === (value.trigger ?? original.transaction)))
                 matches.push({ original, measurement });

@@ -53,6 +53,7 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
         "src/ACrypt.ts":                       { branches: 85 },
         "src/PTBContainer.ts":                 { branches: 85 },
         "src/DocumentSignatures.ts":           { branches: 85 },
+        "src/CTRSource.ts":                    { branches: 75 },
         "src/OCMF.ts":                         { branches: 85 },
         "src/MeterKeyVerification.ts":         { branches: 85 },
         "src/MeterKeyTrust.ts":                { branches: 85 },

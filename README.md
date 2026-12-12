@@ -64,7 +64,7 @@ Currently supported formats include:
 - **Mennekes** XML
 - **OCMF**, versions v1.1 to v1.4
   - Bonner Eichrechtstage (BET) **Tariff Text** Extensions including tariff changes
-  - **ECDSA** with P-256/SHA-256 and P-384/SHA-384 for authorized meter keys
+  - **ECDSA** with P-256/SHA-256, P-384/SHA-384 and P-521/SHA-512 for authorized meter keys
   - **EdDSA** with Ed25519 and Ed448
   - **Post-Quantum Cryptography** with ML-DSA-44, ML-DSA-65 and ML-DSA-87
   - **Hybrid Post-Quantum Cryptography** with ML-DSA and Ed25519, Ed448 or ECDSA P-384
@@ -107,7 +107,8 @@ ECDSA signature. Encode `SD` as hex or Base64 according to `SE`.
 The verifier rejects a missing, invalid or substituted component.
 
 Direct OCMF verification and explicitly authorized meter-key bindings
-support all five profiles. The optional WWCP/POI 0.7.0 adapter supports the
+support all five profiles. Standalone P-521 uses `SA=ECDSA-secp521r1-SHA512`
+and the meter-key algorithm `ECDSA-secp521r1`. The optional WWCP/POI 0.7.0 adapter supports the
 individual ECDSA, EdDSA and ML-DSA meter keys available in that package.
 It cannot establish a composite key assignment from two separate keys.
 
@@ -334,6 +335,16 @@ with a limit of 10 kWh, existing consumers still see
 gives valid signatures with incomplete boundaries. Neither case establishes
 that a key was authorized for the meter or that an invoice is correct.
 
+## Multi-file verification
+
+Chargy verifies each CTR with its own keys, identities, `keyIdGeneration`
+and proof evidence before combining sessions for display. A session's
+`ctr` points to its own record. Use `getSessionSourceFile(session)` to
+retrieve a copy of the expanded input. For reproducible verification,
+retain the original ordered files, including archives and companion keys,
+and supply the same external trust configuration on replay. A flattened
+JSON export cannot preserve the in-memory associations.
+
 ## Machine-readable verification reports
 
 `createVerificationReport` runs the offline checks on copies of the input
@@ -370,6 +381,12 @@ a negative delta or a rule match. `not-evaluated` means the session signature
 was not valid, no import register could be assessed, or the check was incomplete.
 The default rule flags more than 1500 kWh per import register. Export registers
 are separate. See the [11 kWh reference case](documentation/PTBContainer/README.md#reproducing-the-reference-checks).
+
+`resolveEnergyUnit`, `stationReadingEnergy` and `stationDeltaEnergy` expose
+the shared unit resolution and exact joule calculations. For example, the
+[chargeIT fixture](tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy) uses
+`WATT_HOUR`, code 30 and scale −1. Its delta is 648.4 Wh (2334240 J).
+See [diagnostics and replay](documentation/VerificationReport.md#source-isolation-and-energy-diagnostics).
 
 ## Meter-key evidence
 

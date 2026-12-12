@@ -3,6 +3,7 @@ import i18n from "@open-charging-cloud/chargy-core/i18n.json";
 import { CoseAlgorithms, CoseCurves, CoseKey, compositePublicKeyFor, compositeSign } from "@vanaheimr/cose";
 import {
   createVerificationReport,
+  getSessionSourceFile,
   createWWCPPOIEvidenceVerifier,
   signVerificationReportCose,
   verifyVerificationReportCose,
@@ -24,11 +25,31 @@ import qrPngUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRC
 import qrSvgUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.svg?url";
 import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url";
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json?raw";
+import legacyChargeIT from "../fixtures/chargeIT/chargeIT-Testdata-02.chargy?raw";
 import historical from "../fixtures/POISession/historical-session.chargy?raw";
 import meterKeyTrust from "../fixtures/VerificationReport/historical.key-policy.json";
 import localTrust from "../fixtures/VerificationReport/poi-trust.json";
 
 describe("browser package entry", () => {
+
+  test("preserves source-local EV pipelines and exact legacy energy in a combined browser import", async () => {
+    const record = JSON.parse(signedEVRecord);
+    const key = record.electricVehicles[0].publicKeys[0];
+    delete key["@id"];
+    record.keyIdGeneration = ["raw", "SHA-256", "base64"];
+    const digest = await crypto.subtle.digest("SHA-256", Uint8Array.from(key.value.match(/../g), h => parseInt(h, 16)));
+    record.chargingSessions[0].evMeasurements[0].values[0].signatures[0].keyId = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    const files = [JSON.stringify(record), signedEVRecord, legacyChargeIT].map((text, i) => ({
+      name: i + ".json", data: new TextEncoder().encode(text)
+    }));
+    const ctr = await new Chargy({}, ["en"]).DetectAndConvertContentFormat(files);
+    for (const session of ctr.chargingSessions.slice(0, 2))
+      expect(session.evVerificationResult.evMeasurementResults[0].valueResults[0].signatureVerification.status).toBe("allValid");
+    const restored = ctr.chargingSessions.map(getSessionSourceFile);
+    expect(restored.map(f => f.data)).toEqual(files.map(f => f.data));
+    const report = await createVerificationReport(restored);
+    expect(report.sessions[2].measurements[0].energyDelta).toBe("2334240 J");
+  });
 
   test("verifies the embedded POI proof against local trust in Chromium", async () => {
     const report = await createVerificationReport([

@@ -16,7 +16,7 @@
  */
 
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
-import { joulesToKWh, stationDeltaJoules, stationEnergyDirection, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
+import { joulesToKWh, stationDeltaEnergy, stationEnergyDirection, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
 import Decimal from 'decimal.js';
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
@@ -142,8 +142,10 @@ export function verifyEVReconciliation(
         if (!result.calibrated) findings.push({ code: "RECONCILIATION_EV_UNCALIBRATED", severity: "informational", details: "EV calibration is unproven." });
         if (!station) unresolved("Station register missing or ambiguous: " + (model?.stationEnergyMeterId ?? direction));
         if (!ev) unresolved("EV primary register missing or ambiguous: " + (model?.evPrimaryEnergyMeterId ?? direction));
-        const fullStation = station ? stationDeltaJoules(session, station) : null;
-        if (fullStation) result.stationEnergy = energyText(fullStation);
+        const fullStation = station ? stationDeltaEnergy(session, station) : undefined;
+        if (fullStation?.issue)
+            findings.push({ code: fullStation.issue, severity: "warning", details: "Cannot evaluate the station register delta." });
+        if (fullStation?.joules) result.stationEnergy = energyText(fullStation.joules);
         if (ev?.delta !== undefined) result.evEnergy = ev.delta;
 
         const stationPoints = orderedPoints((station?.values ?? []).map(v => ({ time: v.timestamp,

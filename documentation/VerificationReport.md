@@ -88,6 +88,41 @@ and as `verificationReportSchema`. The reader additionally rejects duplicate
 JSON members, invalid Unicode, inconsistent reading counts, invalid dates and
 mismatched policy digests. Malformed input can throw during parsing or replay.
 
+## Source isolation and energy diagnostics
+
+The verifier evaluates each source CTR independently before assembling the
+session list. Match sessions by input and position when identifiers repeat.
+An order change can change the input digest list, the first record ID and
+session positions. With unchanged original evidence and local policy, each
+session retains its own verdict. `getSessionSourceFile(session)` returns a
+copy of the expanded source for a live import. It may contain several sessions.
+Keep the original archives, companion files and external policy for replay.
+Serializing the combined display record discards the in-memory source map.
+`CloneCTR` preserves it. A dual CTR compares two originals. Retain both
+documents because the station session alone cannot reproduce vehicle evidence.
+
+The original chargeIT/EMH code and decimal scale are signed for each raw
+sample. A prefixed display symbol or `alreadyScaled: true` cannot override
+those bytes. Other station formats honor `alreadyScaled` and the EDL40 and
+PCDF defaults. The legacy unit aliases are limited to station quantities.
+The normative Metrological Text parser for EV receipts is unchanged.
+
+No schema version changes. All three profiles retain their existing fields
+and energy tags. Corrected results can differ from older reports, including
+`energyDelta`, status, counts and diagnostic arrays. Verify an archived
+signature over its original bytes. To compare verifier versions, rerun
+the ordered inputs and retain both reports and their software versions.
+
+| Location | Interpretation |
+|---|---|
+| `sessions[].errorCodes` | Import-register diagnostics from `verificationResult.energyIssues`, including `ENERGY_INSUFFICIENT_READINGS` and `ENERGY_RULE_UNAVAILABLE`. Conflicting external keys give `AMBIGUOUS_EXTERNAL_KEY`. |
+| `readings[].errorCodes` | `ENERGY_UNIT_MISSING`, `ENERGY_UNIT_UNKNOWN`, `ENERGY_UNIT_CONFLICT`, `ENERGY_UNIT_AMBIGUOUS`, `ENERGY_INVALID_SCALE`, `ENERGY_INVALID_VALUE` or `ENERGY_OUT_OF_RANGE`. Unavailable energy is `null`. |
+| `sessions[].evFindingCodes` | EV authorization findings, including `EV_SIGNATURE_AMBIGUOUS_KEY` for conflicting key claims. |
+| `recordErrorCount` | Includes unscoped meter conflicts. Inspect the live CTR's `errors` for `AMBIGUOUS_METER_KEY`. |
+
+Use the [normalization cases](../tests/EnergyNormalization.tests.ts) and
+[source isolation cases](../tests/ImportIsolation.tests.ts) for replay.
+
 ## Meter-key evidence in v2
 
 The [v2 schema](../schemas/verification-report-v2.schema.json) is exported as
@@ -140,8 +175,8 @@ use a key the reviewer never authorized.
   checks compare it with each signed instant, snapshots with `evaluatedAt`.
   Core does no online revocation lookup. An omitted list supplies no revocation data.
 - The current profile covers single-meter OCMF sessions with signed meter
-  serial number and EVSE identity. Supported keys include ECDSA P-256/SHA-256
-  and P-384/SHA-384 (uncompressed points in SPKI), Ed25519, Ed448, ML-DSA-44,
+  serial number and EVSE identity. Supported keys include ECDSA P-256/SHA-256,
+  P-384/SHA-384 and P-521/SHA-512 (uncompressed points in SPKI), Ed25519, Ed448, ML-DSA-44,
   ML-DSA-65, ML-DSA-87 and the [five composite profiles](../README.md#hybrid-ocmf-signatures).
   EdDSA, ML-DSA and composite keys accept raw bytes or matching DER SPKI.
   Each document is reparsed under the selected key. The check

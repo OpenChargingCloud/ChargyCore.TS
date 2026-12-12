@@ -229,6 +229,36 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 | [Reimport](../tests/CTRJSONReverification.tests.ts) | One valid and one unchecked reading yield `signature=partial`. Individual reasons appear in `values[].result.status` where available. |
 | [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` can coexist with `evReconciliation.charge=withinTolerance`. The energy balance cannot authorize a key. |
 
+#### Multi-file imports and energy quantities
+
+Run `npm run test:node -- tests/ImportIsolation.tests.ts tests/EnergyNormalization.tests.ts tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts`.
+
+1. Compare `signed-reading.json` alone, alongside an unrelated CTR and in
+   reverse order. [Chargy](../src/chargy.ts) builds a separate meter index
+   for each record. [CTRSource](../src/CTRSource.ts) associates receipts
+   with their original document by object identity. Check the pipeline,
+   issuer, external pins, signature and countersignature independently.
+   The derived dual CTR is a comparison view. Verify both original documents.
+2. With two different keys for one ID in one source, expect
+   `ambiguousPublicKey`. Across independent records, the unscoped meter
+   lookup returns `null` and reports `AMBIGUOUS_METER_KEY`. The signatures
+   retain their source-local results. A POI proof supplied with one file
+   cannot authorize a session in the other, even with identical session IDs.
+3. Check [EnergyQuantities](../src/EnergyQuantities.ts) against the original
+   [chargeIT input](../tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy).
+   `(116765 − 110281) × 10⁻¹ Wh = 648.4 Wh = 2334240 J`. A `> 0 Wh`
+   warning and a valid signature must coexist. Check all six comparisons
+   at equality and test export registers separately.
+4. DLMS codes 30 (Wh) and 22/25 (J) identify the base quantity. Preserve
+   case for milli and mega. Apply the per-reading EMH scale or BSM `RCR_SF`
+   once. EDL40 and PCDF already supply scaled values. Strict EV metrological
+   text retains its own grammar. Confirmations and reconciliation compare
+   joules before rounding any displayed kWh. Reject conversions beyond
+   the fixed-point Metrological CBOR limits.
+5. Replay the [report diagnostics](VerificationReport.md#source-isolation-and-energy-diagnostics)
+   from the ordered inputs. The P-521 check uses `ECDSA-secp521r1-SHA512`
+   and a 133-byte uncompressed point in DER SPKI, including its leading `04`.
+
 #### Meter-key evidence and verification reports v2 and v3
 
 With an explicit `meterKeyTrust` policy, [MeterKeyTrust](../src/MeterKeyTrust.ts) checks each original OCMF document with the key assigned to the EVSE, meter and measurement instant. The application authorizes operators and supplies verified bindings (v2) or configures local proof verifiers (v3). Chargy Core counts distinct authorized operators per instant. The application must establish their independence. Embedded POI data, stored findings and report signatures grant no authority.

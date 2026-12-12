@@ -16,10 +16,11 @@
  */
 
 import { asJSONObject, type JSONObject } from './interfaces/chargyLib';
+import { sourceDocument } from './CTRSource';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type { IClockComparisonSeries, IEVMeasurement, IEVFinding } from './interfaces/IChargeTransparencyRecordEV';
 import {
-    collectDocumentPublicKeys, computeCanonicalObjectHash, documentKeyFingerprint,
+    collectDocumentPublicKeys, computeCanonicalObjectHash, documentKeyFingerprint, matchesDocumentKey,
     documentKeyIdGeneration, verifyDocumentSignature, type IDocumentPublicKey, type IDocumentSignaturesResult
 } from './DocumentSignatures';
 
@@ -111,13 +112,10 @@ export function verifyEVSignatures(object: JSONObject, document: JSONObject,
     if (!Array.isArray(entries) || entries.length === 0)
         return { status: "unsigned", validCount: 0, signatures: [], assessments: [] };
 
-    const embedded = collectDocumentPublicKeys(document);
-    const generation = documentKeyIdGeneration(document);
     const counter = property === "stationCountersignatures";
     const party = counter ? "chargingStation" : policy.issuer;
     const usage = counter ? "countersignEV" : usages[policy.receipt];
     const expectedSubject = party === "chargingStation" ? policy.context?.chargingStationId : policy.context?.electricVehicleId;
-    const issuerLocations = partyLocations(document, party, expectedSubject);
     const allowed = new Set([property, "result", "verificationResult"]);
     if (!counter) allowed.add("stationCountersignatures");
     if (policy.receipt === "scheduledReading") {
@@ -128,10 +126,14 @@ export function verifyEVSignatures(object: JSONObject, document: JSONObject,
     const assessments: IEVSignatureAssessment[] = [];
     const signatures = entries.map((entry: unknown, index: number) => {
         const signature = asJSONObject(entry);
+        const source = sourceDocument(document, signature ?? object);
+        const embedded = collectDocumentPublicKeys(source);
+        const generation = documentKeyIdGeneration(source);
+        const issuerLocations = partyLocations(source, party, expectedSubject);
         const id = signature?.["keyId"];
-        const pinned = pins?.filter(k => k.id !== undefined && k.id === id) ?? [];
-        const listed = embedded.filter(k => k.id !== undefined && k.id === id);
-        const keys = pins === undefined ? (listed.length ? listed : embedded) : pinned;
+        const pinned = pins?.filter(k => k.id === undefined ? matchesDocumentKey(k, id, generation) : k.id === id) ?? [];
+        const listed = embedded.filter(k => matchesDocumentKey(k, id, generation));
+        const keys = pins === undefined ? listed : pinned;
         const math = verifyDocumentSignature(object, entry, index, keys, generation, property);
         const excluded = math.excludedProperties ?? [];
         const coveredProperties = Object.keys(object).filter(k => !excluded.includes(k));
@@ -168,7 +170,8 @@ export function verifyEVSignatures(object: JSONObject, document: JSONObject,
         const fingerprints = new Set(candidates.map(k => documentKeyFingerprint(k)));
         const subjects = new Set(candidates.flatMap(k => k.subject !== undefined ? [k.subject] : []));
         const roles = new Set(candidates.flatMap(k => k.certificateRole !== undefined ? [k.certificateRole] : []));
-        const ambiguous = pinned.length > 1 || fingerprints.size > 1 || subjects.size > 1 || roles.size > 1;
+        const ambiguous = math.status === "ambiguousPublicKey" || pinned.length > 1 ||
+            fingerprints.size > 1 || subjects.size > 1 || roles.size > 1;
         if (ambiguous)
             report("EV_SIGNATURE_AMBIGUOUS_KEY", "error", "Conflicting key claims: " +
                 [...pinned.map(k => "caller[" + String(pins?.indexOf(k)) + "]"), ...listed.map(k => k.source)].join(", "));
@@ -189,7 +192,7 @@ export function verifyEVSignatures(object: JSONObject, document: JSONObject,
             if (!roleOK || !key.keyUsage.includes(usage) || !roleClaimOK || algorithm !== key.algorithm ||
                 (signature?.["certificateRole"] !== undefined && signature["certificateRole"] !== key.certificateRole) ||
                 (!counter && policy.meterId !== undefined && key.energyMeterIds !== undefined && !key.energyMeterIds.includes(policy.meterId)) ||
-                (!counter && policy.meterKeyIds !== undefined && !policy.meterKeyIds.includes(key.id ?? "")))
+                (!counter && policy.meterKeyIds !== undefined && !policy.meterKeyIds.includes(math.keyId ?? "")))
                 report("EV_SIGNATURE_KEY_NOT_AUTHORIZED", "error", "The trusted key does not permit this algorithm, role, meter or receipt usage.");
         }
 

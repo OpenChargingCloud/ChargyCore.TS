@@ -411,6 +411,11 @@ export class ChargeIT {
                                      measurement["measuredValue"]["timestampLocal"]["seasonOffset"]
                                  ),
                 "value":         new Decimal(measurement["measuredValue"]["value"]),
+                "emhUnit":       {
+                    unit: measurement.measuredValue.unit,
+                    unitEncoded: measurement.measuredValue.unitEncoded,
+                    scale: measurement.measuredValue.scale
+                },
                 "infoStatus":    measurement["additionalInfo"]["status"],
                 "secondsIndex":  measurement["additionalInfo"]["indexes"]["timer"],
                 "paginationId":  measurement["measurementId"],

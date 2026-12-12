@@ -21,7 +21,7 @@ import type { Decimal } from "decimal.js";
 import packageInfo from "../package.json";
 import { Chargy } from "./chargy";
 import type { IDocumentPublicKey } from "./DocumentSignatures";
-import { stationDeltaJoules, stationEnergyDirection, stationReadingJoules } from "./EnergyQuantities";
+import { stationDeltaEnergy, stationEnergyDirection, stationReadingEnergy } from "./EnergyQuantities";
 import { buildEVSessionDetailSummary } from "./EVMeasurementVerification";
 import { canonicalJSONBytes } from "./interfaces/CryptoUtils";
 import { IsAChargeTransparencyRecord, type IChargingSession, type IMeasurement } from "./interfaces/IChargeTransparencyRecord";
@@ -86,14 +86,17 @@ function describeMeasurement(session: IChargingSession, measurement: IMeasuremen
         meterId: stringOrNull(measurement.energyMeterId),
         obis: stringOrNull(measurement.obis),
         direction,
-        energyDelta: direction === null ? null : energyText(stationDeltaJoules(session, measurement)),
+        energyDelta: direction === null ? null : energyText(stationDeltaEnergy(session, measurement).joules),
         readings: measurement.values.map(value => {
             const status = value.result?.status ?? null;
+            const energy = direction === null ? undefined : stationReadingEnergy(session, measurement, value);
+            const codes = errorCodes(value.result?.errors);
+            if (energy?.issue) codes.push(energy.issue);
             return {
                 timestamp: stringOrNull(value.timestamp),
                 status,
-                errorCodes: errorCodes(value.result?.errors),
-                energy: direction === null ? null : energyText(stationReadingJoules(session, measurement, value)),
+                errorCodes: codes,
+                energy: energyText(energy?.joules ?? null),
                 ocmf: session["@context"] === ocmfSessionContext ? ocmfEvidence(value as IOCMFMeasurementValue, hashes) : null
             };
         })
@@ -110,7 +113,7 @@ function describeSession(session: IChargingSession): IVerificationReportSession 
         evseId: stringOrNull(session.EVSEId),
         status: result.status,
         dimensions: result.dimensions,
-        errorCodes: errorCodes(result.errors),
+        errorCodes: [...errorCodes(result.errors), ...(result.energyIssues ?? [])],
         evFindingCodes: session.evVerificationResult === undefined
             ? [] : buildEVSessionDetailSummary(session.evVerificationResult).findingCodes,
         measurements: (session.measurements ?? []).map(measurement => describeMeasurement(session, measurement, hashes))

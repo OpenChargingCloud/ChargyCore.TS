@@ -11,6 +11,14 @@ versions and are always listed first below.
 
 ### Fixed
 
+- Verify each CTR against its own key ID pipeline, issuers, meter index and
+  proof evidence before merging. Conflicting keys fail closed within a source.
+  A cross-file collision blocks unscoped meter lookup while preserving the
+  independent signature verdicts. Keep detached keys local to their container.
+- Resolve legacy `WATT_HOUR` readings and DLMS energy codes consistently
+  across plausibility, EV comparisons and reports. Retain the signed scale
+  and unit code of each chargeIT reading. Report unavailable conversions
+  through machine-readable diagnostic codes.
 - Station plausibility and EV reconciliation now share the same import/export
   classification. OCMF `1-b:1.8.0` is checked against the configured energy
   limit. The derived names are `ENERGY_TOTAL` and `ENERGY_DISCHARGED` for
@@ -18,6 +26,9 @@ versions and are always listed first below.
 
 ### Added
 
+- `getSessionSourceFile` returns original expanded input bytes for replay.
+  Authorized OCMF meter keys now support P-521/SHA-512 through PTB import,
+  historical binding checks and verification reports.
 - Five hybrid OCMF signature profiles combine ML-DSA with Ed25519, Ed448
   or ECDSA P-384. Both components must verify. Meter-key authorization also
   supports P-384, Ed25519, Ed448 and all three ML-DSA parameter sets.

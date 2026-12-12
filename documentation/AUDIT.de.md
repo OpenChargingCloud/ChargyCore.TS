@@ -229,6 +229,39 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 | [Erneuter Import](../tests/CTRJSONReverification.tests.ts) | Ein gültiger und ein ungeprüfter Messwert ergeben `signature=partial`. Die Einzelursache steht in `values[].result.status`, sofern ein Prüfergebnis vorliegt. |
 | [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` und `evReconciliation.charge=withinTolerance` können gleichzeitig vorliegen. Die Energiebilanz autorisiert keinen Schlüssel. |
 
+#### Gemeinsamer Dateiimport und Energiemengen
+
+Prüflauf mit `npm run test:node -- tests/ImportIsolation.tests.ts tests/EnergyNormalization.tests.ts tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts`.
+
+1. `signed-reading.json` einzeln, mit einem unabhängigen CTR und in
+   umgekehrter Reihenfolge prüfen. [Chargy](../src/chargy.ts) baut pro
+   Quelldokument einen eigenen Zählerindex auf. [CTRSource](../src/CTRSource.ts)
+   ordnet die Belege über die Objektidentität ihrem Ursprungsdokument zu.
+   Ableitung der Schlüssel-ID, Aussteller, externe Schlüssel, Signatur und
+   Gegensignatur getrennt prüfen. Beim Dual-CTR beide Originaldokumente
+   verifizieren. Die zusammengeführte Ansicht dient dem Vergleich.
+2. Unterschiedliche Schlüssel mit gleicher ID in einer Quelle ergeben
+   `ambiguousPublicKey`. Bei Kollisionen zwischen Dokumenten liefert die
+   globale Zählersuche `null` und der CTR meldet `AMBIGUOUS_METER_KEY`.
+   Jede Sitzung behält ihr eigenes Prüfergebnis. Auch bei gleichen
+   Sitzungs-IDs darf ein POI-Nachweis nur für seine Quelle gelten.
+3. [EnergyQuantities](../src/EnergyQuantities.ts) am [chargeIT-Original](../tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy)
+   nachvollziehen. `(116765 − 110281) × 10⁻¹ Wh = 648,4 Wh = 2.334.240 J`.
+   Bei `> 0 Wh` müssen eine Plausibilitätswarnung und eine gültige
+   Signatur gleichzeitig vorliegen. Alle sechs Vergleiche bei Gleichheit
+   durchspielen und Rückspeiseregister getrennt prüfen.
+4. Die DLMS-Codes 30 (Wh) und 22/25 (J) bezeichnen die Basiseinheit.
+   Bei Milli und Mega entscheidet die Großschreibung. EMH-Skala oder
+   BSM-`RCR_SF` je Messwert einmal anwenden. EDL40 und PCDF liefern bereits
+   skalierte Werte. Für metrologischen EV-Text gilt weiterhin die eigene
+   Grammatik. Bestätigungen und Energiebilanzen vergleichen Joule vor der
+   Rundung für die kWh-Anzeige. Die Grenzen für Mantisse und Exponent der
+   Festkommadarstellung in Metrological CBOR beachten.
+5. [Diagnosecodes](VerificationReport.md#source-isolation-and-energy-diagnostics)
+   mit den Originaldateien in gleicher Reihenfolge reproduzieren. Der
+   P-521-Test verwendet `ECDSA-secp521r1-SHA512` und einen unkomprimierten
+   Punkt mit 133 Byte einschließlich der führenden `04` in DER-SPKI.
+
 #### Vertrauensnachweise für Zählerschlüssel und Prüfberichte v2 und v3
 
 Bei expliziter Übergabe von `meterKeyTrust` prüft [MeterKeyTrust](../src/MeterKeyTrust.ts) jeden OCMF-Originalbeleg mit dem für EVSE, Zähler und Messzeitpunkt zugeordneten Schlüssel. Die Anwendung autorisiert die Betreiber und übergibt geprüfte Zuordnungen (v2) oder konfiguriert lokale Nachweisprüfer (v3). ChargyCore zählt je Messzeitpunkt die unterschiedlichen autorisierten Betreiber. Die Unabhängigkeit dieser Betreiber muss die Anwendung gewährleisten. Eingebettete POI-Daten, gespeicherte Befunde und Berichtssignaturen erteilen keine Berechtigung.

@@ -16,6 +16,7 @@
  */
 
 import { Decimal } from 'decimal.js';
+import type { IEMHMeasurementValue } from './EMHCrypt01';
 import { MAX_DECIMAL_EXPONENT, MAX_MANTISSA_DIGITS } from '@vanaheimr/metrological-cbor';
 import type { IChargingSession, IMeasurement, IMeasurementValue } from './interfaces/IChargeTransparencyRecord';
 import { asJSONObject, obisEnergyDirection, type JSONObject } from './interfaces/chargyLib';
@@ -41,41 +42,78 @@ export function joulesToKWh(joules: Decimal): Decimal {
     return new Decimal(new Exact(joules).div(3600000));
 }
 
-export function stationEnergyJoules(value: Decimal.Value, unit: string | undefined, scale: number, encoded?: number): Decimal | null {
-    if (!Number.isSafeInteger(scale) || Math.abs(scale) > MAX_DECIMAL_EXPONENT)
-        return null;
-    const symbol = unit?.trim();
-    let factor: number;
-    switch (symbol?.toLowerCase()) {
-        case "wh":  factor = 3600; break;
-        case "kwh": factor = 3600000; break;
-        case "mwh":
-            if (symbol === "mWh") factor = 3.6;
-            else if (symbol === "MWh") factor = 3600000000;
-            else return null;
+const joulesPerUnit = {
+    Wh: "3600", kWh: "3600000", MWh: "3600000000", mWh: "3.6",
+    J: "1", kJ: "1000", MJ: "1000000", mJ: "0.001"
+} as const;
+export type EnergyUnit = keyof typeof joulesPerUnit;
+export type EnergyIssue = "ENERGY_UNIT_MISSING" | "ENERGY_UNIT_UNKNOWN" | "ENERGY_UNIT_CONFLICT" |
+    "ENERGY_UNIT_AMBIGUOUS" | "ENERGY_INVALID_SCALE" | "ENERGY_INVALID_VALUE" |
+    "ENERGY_OUT_OF_RANGE" | "ENERGY_INSUFFICIENT_READINGS" | "ENERGY_RULE_UNAVAILABLE";
+type Failure = { issue: EnergyIssue; joules: null };
+export type EnergyResult = Failure | { joules: Decimal; issue?: never };
+
+function failure(issue: EnergyIssue): Failure {
+    return { issue, joules: null };
+}
+
+/** DLMS codes identify the base quantity. A displayed prefix can differ
+ * from the wire unit (EDL40 reports scaled kWh alongside DLMS code 30). */
+export function resolveEnergyUnit(unit: unknown, encoded?: unknown): { symbol: EnergyUnit } | Failure {
+    const base = encoded === 30 ? "Wh" : encoded === 22 || encoded === 25 ? "J" : undefined;
+    if (encoded !== undefined && !base) return failure("ENERGY_UNIT_UNKNOWN");
+    if (unit !== undefined && typeof unit !== "string") return failure("ENERGY_UNIT_UNKNOWN");
+    const text = unit?.trim();
+    if (text === undefined || text === "") return base ? { symbol: base } : failure("ENERGY_UNIT_MISSING");
+    let symbol: EnergyUnit;
+    switch (text.toLowerCase()) {
+        case "wh": case "watt_hour": symbol = "Wh"; break;
+        case "kwh": case "kilowatt_hour": symbol = "kWh"; break;
+        case "j": case "joule": symbol = "J"; break;
+        case "kj": case "kilojoule": symbol = "kJ"; break;
+        case "megawatt_hour": symbol = "MWh"; break;
+        case "milliwatt_hour": symbol = "mWh"; break;
+        case "megajoule": symbol = "MJ"; break;
+        case "millijoule": symbol = "mJ"; break;
+        case "mwh": case "mj":
+            if (text !== "MWh" && text !== "mWh" && text !== "MJ" && text !== "mJ")
+                return failure("ENERGY_UNIT_AMBIGUOUS");
+            symbol = text;
             break;
-        case "j":   factor = 1; break;
-        case "kj":  factor = 1000; break;
-        case "mj":
-            if (symbol === "mJ") factor = 0.001;
-            else if (symbol === "MJ") factor = 1000000;
-            else return null;
-            break;
-        case undefined:
-        case "":
-            if (encoded !== 30) return null;
-            factor = 3600;
-            break;
-        default: return null;
+        default: return failure("ENERGY_UNIT_UNKNOWN");
     }
+    if (base && !symbol.endsWith(base)) return failure("ENERGY_UNIT_CONFLICT");
+    return { symbol };
+}
+
+function normalizedEnergy(value: Decimal.Value, unit: unknown, scale: unknown, encoded?: unknown): EnergyResult {
+    const resolved = resolveEnergyUnit(unit, encoded);
+    if ("issue" in resolved) return resolved;
+    if (typeof scale !== "number" || !Number.isSafeInteger(scale) || Math.abs(scale) > MAX_DECIMAL_EXPONENT)
+        return failure("ENERGY_INVALID_SCALE");
     try {
+        if (typeof value === "number" && Math.abs(value) > Number.MAX_SAFE_INTEGER)
+            return failure("ENERGY_INVALID_VALUE");
         const raw = new Exact(value);
-        if (!raw.isFinite() || Math.abs(raw.e) > MAX_DECIMAL_EXPONENT || raw.sd() > MAX_MANTISSA_DIGITS)
-            return null;
-        return raw.times(new Exact(`1e${scale}`)).times(factor);
+        if (!raw.isFinite()) return failure("ENERGY_INVALID_VALUE");
+        if (Math.abs(raw.e) > MAX_DECIMAL_EXPONENT || raw.sd() > MAX_MANTISSA_DIGITS)
+            return failure("ENERGY_OUT_OF_RANGE");
+        return boundedEnergy(raw.times(new Exact(`1e${scale}`)).times(joulesPerUnit[resolved.symbol]));
     } catch {
-        return null;
+        return failure("ENERGY_INVALID_VALUE");
     }
+}
+
+// Reports use fixed-point joules. Bound the actual encoded mantissa and
+// decimal exponent after conversion and subtraction, before CBOR export.
+function boundedEnergy(joules: Decimal): EnergyResult {
+    const digits = Math.max(joules.sd(), joules.e + 1);
+    return digits > MAX_MANTISSA_DIGITS || joules.dp() > MAX_DECIMAL_EXPONENT
+        ? failure("ENERGY_OUT_OF_RANGE") : { joules };
+}
+
+export function stationEnergyJoules(value: Decimal.Value, unit: string | undefined, scale: number, encoded?: number): Decimal | null {
+    return normalizedEnergy(value, unit, scale, encoded).joules;
 }
 
 export function importedEnergyPhenomenon(measurement: IMeasurement): JSONObject | undefined {
@@ -101,7 +139,21 @@ export function stationEnergyDirection(measurement: IMeasurement): "charge" | "d
     }
 }
 
-export function stationReadingJoules(session: IChargingSession, measurement: IMeasurement, sample: IMeasurementValue): Decimal | null {
+export function stationReadingEnergy(session: IChargingSession, measurement: IMeasurement, sample: IMeasurementValue): EnergyResult {
+    if (measurement.alreadyScaled !== undefined && typeof measurement.alreadyScaled !== "boolean")
+        return failure("ENERGY_INVALID_SCALE");
+    if (session["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/EMHCrypt01+json") {
+        const descriptor = (sample as IEMHMeasurementValue).emhUnit ?? measurement;
+        if (measurement.alreadyScaled === true)
+            return failure("ENERGY_INVALID_SCALE");
+        const resolved = resolveEnergyUnit(descriptor.unit, descriptor.unitEncoded);
+        if ("issue" in resolved) return resolved;
+        // The signed DLMS scale already applies to the base unit. A textual
+        // prefix must never multiply the signed raw register a second time.
+        if (descriptor.unitEncoded !== undefined && resolved.symbol !== "Wh" && resolved.symbol !== "J")
+            return failure("ENERGY_UNIT_CONFLICT");
+        return normalizedEnergy(sample.value, descriptor.unit, descriptor.scale, descriptor.unitEncoded);
+    }
     const phenomenon = importedEnergyPhenomenon(measurement);
     const unit = phenomenon?.["unit"] ?? measurement.unit;
     const encoded = phenomenon?.["unitEncoded"] ?? measurement.unitEncoded;
@@ -110,17 +162,31 @@ export function stationReadingJoules(session: IChargingSession, measurement: IMe
     const scale = (measurement.alreadyScaled ?? legacy) ? 0
         : phenomenon ? (sample as IMeasurementValue & { RCR_SF?: number }).RCR_SF ?? phenomenon["scale"] ?? 0
                      : measurement.scale;
-    if (typeof scale !== "number" || (unit !== undefined && typeof unit !== "string"))
-        return null;
-    return stationEnergyJoules(sample.value, unit, scale, typeof encoded === "number" ? encoded : undefined);
+    return normalizedEnergy(sample.value, unit, scale, encoded);
 }
 
-export function stationDeltaJoules(session: IChargingSession, measurement: IMeasurement): Decimal | null {
+export function stationReadingJoules(session: IChargingSession, measurement: IMeasurement, sample: IMeasurementValue): Decimal | null {
+    return stationReadingEnergy(session, measurement, sample).joules;
+}
+
+export function stationDeltaEnergy(session: IChargingSession, measurement: IMeasurement): EnergyResult {
     const first = measurement.values[0];
     const last = measurement.values.at(-1);
     if (!first || !last || measurement.values.length < 2)
-        return null;
-    const start = stationReadingJoules(session, measurement, first);
-    const end = stationReadingJoules(session, measurement, last);
-    return start === null || end === null ? null : subtractQuantities(end, start);
+        return failure("ENERGY_INSUFFICIENT_READINGS");
+    const start = stationReadingEnergy(session, measurement, first);
+    if (start.joules === null) return start;
+    for (let i = 1; i < measurement.values.length - 1; i++) {
+        const sample = measurement.values[i];
+        if (!sample) return failure("ENERGY_INVALID_VALUE");
+        const intermediate = stationReadingEnergy(session, measurement, sample);
+        if (intermediate.joules === null) return intermediate;
+    }
+    const end = stationReadingEnergy(session, measurement, last);
+    if (end.joules === null) return end;
+    return boundedEnergy(subtractQuantities(end.joules, start.joules));
+}
+
+export function stationDeltaJoules(session: IChargingSession, measurement: IMeasurement): Decimal | null {
+    return stationDeltaEnergy(session, measurement).joules;
 }

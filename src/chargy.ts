@@ -15,7 +15,8 @@
  * limitations under the License.
  */
 
-import { stationDeltaJoules, stationEnergyDirection, stationEnergyJoules } from './EnergyQuantities';
+import { stationDeltaEnergy, stationEnergyDirection, stationEnergyJoules, type EnergyIssue } from './EnergyQuantities';
+import { bindSource, rememberSourceFile } from './CTRSource';
 import type { Decimal }                          from 'decimal.js';
 import { Buffer }                           from 'buffer';
 import { fileTypeFromBuffer }               from 'file-type';
@@ -128,6 +129,28 @@ function withoutStoredReadingResults(CTR: chargeTransparencyRecord.IChargeTransp
 
     return CTR;
 
+}
+
+// A detached key can accompany documents in the same container. Container
+// identity is internal and never inferred from an untrusted JSON property.
+class CompanionKeys {
+    readonly raw = new Map<string, Set<string>>();
+    readonly chargePoint: publicKeyInfo.IPublicKey[] = [];
+    documents = 0;
+}
+
+class CompanionScopes {
+    private readonly root = new CompanionKeys();
+    private readonly owners = new WeakMap<object, CompanionKeys>();
+
+    public of(file: chargyInterfaces.IFileInfo): CompanionKeys {
+        return (file.data && this.owners.get(file.data)) ?? this.root;
+    }
+
+    public attach<T extends Uint8Array | ArrayBuffer | undefined>(data: T, owner: CompanionKeys): T {
+        if (data) this.owners.set(data, owner);
+        return data;
+    }
 }
 
 class RecordIndex {
@@ -277,8 +300,9 @@ export class Chargy {
 
     //#region Public key methods...
 
-        private PublicKeyIdFromFileName(fileName: string): string {
+    private PublicKeyIdFromFileName(path: string): string {
 
+        const fileName = path.split(/[\\/]/).at(-1) ?? "";
         return (fileName.includes('.')
                     ? fileName.substring(0, fileName.indexOf('.'))
                     : fileName).replace(/[-_]?public[-_]?key/i, "");
@@ -613,7 +637,7 @@ export class Chargy {
 
     }
 
-    private async expandQRCodeImageFiles(FileInfos: Array<chargyInterfaces.IFileInfo>)
+    private async expandQRCodeImageFiles(FileInfos: Array<chargyInterfaces.IFileInfo>, scopes: CompanionScopes)
 
         : Promise<Array<chargyInterfaces.IFileInfo>>
 
@@ -642,7 +666,7 @@ export class Chargy {
                         name:  this.textFileNameForQRCodeContent(fileInfo.name, qrText),
                         path:  fileInfo.path,
                         type:  "text/plain",
-                        data:  new TextEncoder().encode(qrText),
+                        data:  scopes.attach(new TextEncoder().encode(qrText), scopes.of(fileInfo)),
                         info:  "Text extracted from QR code image"
                     });
 
@@ -982,7 +1006,7 @@ export class Chargy {
 
     //#region (private) decompressFiles(FileInfos)
 
-    private async decompressFiles(FileInfos: Array<chargyInterfaces.IFileInfo>): Promise<Array<chargyInterfaces.IFileInfo>> {
+    private async decompressFiles(FileInfos: Array<chargyInterfaces.IFileInfo>, scopes: CompanionScopes): Promise<Array<chargyInterfaces.IFileInfo>> {
 
         //#region Initial checks
 
@@ -1113,7 +1137,7 @@ export class Chargy {
                                 {
                                     expandedFileInfos.push({
                                                           name:  FileInfo.name.substring(0, FileInfo.name.lastIndexOf('.')),
-                                                          data:  compressedFiles[0]?.data
+                                                          data:  scopes.attach(compressedFiles[0]?.data, scopes.of(FileInfo))
                                                       });
                                     continue;
                                 }
@@ -1185,7 +1209,7 @@ export class Chargy {
 
                                             expandedFileInfos.push({
                                                 name: FileInfo.name,
-                                                data: new TextEncoder().encode(JSON.stringify(CTRfile))
+                                                data: scopes.attach(new TextEncoder().encode(JSON.stringify(CTRfile)), scopes.of(FileInfo))
                                             });
 
                                         }
@@ -1202,13 +1226,14 @@ export class Chargy {
 
                                 //#region Multiple files
 
+                                const container = new CompanionKeys();
                                 for (const compressedFile of compressedFiles)
                                 {
                                     if (compressedFile.type === "file")
                                     {
                                         expandedFileInfos.push({
                                             name: compressedFile.path.substring(compressedFile.path.lastIndexOf('/') + 1),// ?? FileInfo.name,
-                                            data: compressedFile.data
+                                            data: scopes.attach(compressedFile.data, container)
                                         });
                                     }
                                 }
@@ -1609,6 +1634,7 @@ export class Chargy {
 
         const keyPolicy = meterKeyTrust === undefined ? undefined : snapshotKeyPolicy(meterKeyTrust);
         const proofIndex: ProofIndex = new WeakMap();
+        const scopes = new CompanionScopes();
         const embedded = keyPolicy && "verifiers" in keyPolicy ? keyPolicy : undefined;
         if (FileInfos.length == 0)
             return {
@@ -1649,6 +1675,7 @@ export class Chargy {
                             // only metadata: the bytes are fetched lazily per attachment.
                             const attachments = await pdfDocument.getAttachments();
 
+                            const container = new CompanionKeys();
                             for (const [attachmentId, attachmentUnknown] of attachments ?? [])
                             {
 
@@ -1672,9 +1699,9 @@ export class Chargy {
 
                                 expandedFiles.push({
                                     name:  attachment.filename,
-                                    path:  FileInfos[0]?.path,
+                                    path:  fileInfo.path,
                                     type:  attachmentType.type,
-                                    data:  content,
+                                    data:  scopes.attach(content, container),
                                     info:  attachmentType.info
                                 });
 
@@ -1697,10 +1724,10 @@ export class Chargy {
 
         //#endregion
 
-        expandedFiles = await this.decompressFiles(expandedFiles);
-        expandedFiles = await this.expandQRCodeImageFiles(expandedFiles);
+        expandedFiles = await this.decompressFiles(expandedFiles, scopes);
+        expandedFiles = await this.expandQRCodeImageFiles(expandedFiles, scopes);
 
-        const publicKeyHEXLookup = new Map<string, string>();
+        const ambiguousKeys = new WeakSet();
 
         for (const expandedFile of expandedFiles)
         {
@@ -1713,9 +1740,16 @@ export class Chargy {
                 textContent = textContent.substring(1);
 
             const publicKeyHEX = this.TryToGetPublicKeyHEX(expandedFile.name, textContent);
+            const scope = scopes.of(expandedFile);
 
-            if (publicKeyHEX != null)
-                publicKeyHEXLookup.set(this.PublicKeyIdFromFileName(expandedFile.name), publicKeyHEX);
+            if (publicKeyHEX != null) {
+                const id = this.PublicKeyIdFromFileName(expandedFile.name);
+                const keys = scope.raw.get(id) ?? new Set<string>();
+                keys.add(publicKeyHEX.toLowerCase());
+                scope.raw.set(id, keys);
+            }
+            else if (/^"?OCMF/.test(textContent) || isPCDFText(textContent))
+                scope.documents++;
 
         }
 
@@ -1724,7 +1758,11 @@ export class Chargy {
         for (const expandedFile of expandedFiles)
         {
 
-            const processedFile  = expandedFile as chargeTransparencyRecord.IExtendedFileInfo;
+            const processedFile  = { ...expandedFile } as chargeTransparencyRecord.IExtendedFileInfo;
+            const scope = scopes.of(expandedFile);
+            const candidates = scope.raw.get(this.PublicKeyIdFromFileName(processedFile.name))
+                ?? (scope.documents === 1 && scope.raw.size === 1 ? scope.raw.get("") : undefined);
+            const publicKeyHEX = candidates?.size === 1 ? candidates.values().next().value : undefined;
             let textContent      = new TextDecoder('utf-8').decode(expandedFile.data).trim();
 
             // Catches EFBBBF (UTF-8 BOM) because the buffer-to-string
@@ -1830,11 +1868,6 @@ export class Chargy {
             else if (textContent.startsWith("OCMF"))
             {
 
-                const publicKeyHEX = publicKeyHEXLookup.get(this.PublicKeyIdFromFileName(processedFile.name))
-                                         ?? (publicKeyHEXLookup.size === 1
-                                                 ? publicKeyHEXLookup.values().next().value
-                                                 : undefined);
-
                 processedFile.result = await new OCMF(this).TryToParseOCMFDocument(
                                                  textContent,
                                                  publicKeyHEX,
@@ -1845,11 +1878,6 @@ export class Chargy {
 
             else if (textContent.startsWith("\"OCMF") && textContent.endsWith("\""))
             {
-
-                const publicKeyHEX = publicKeyHEXLookup.get(this.PublicKeyIdFromFileName(processedFile.name))
-                                         ?? (publicKeyHEXLookup.size === 1
-                                                 ? publicKeyHEXLookup.values().next().value
-                                                 : undefined);
 
                 processedFile.result = await new OCMF(this).TryToParseOCMFDocument(
                                                  textContent.substring(1, textContent.length - 1),
@@ -1865,11 +1893,6 @@ export class Chargy {
 
             else if (isPCDFText(textContent))
             {
-
-                const publicKeyHEX = publicKeyHEXLookup.get(this.PublicKeyIdFromFileName(processedFile.name))
-                                         ?? (publicKeyHEXLookup.size === 1
-                                                 ? publicKeyHEXLookup.values().next().value
-                                                 : undefined);
 
                 processedFile.result = await new PCDF(this).TryToParsePCDFDocument(
                                                  textContent,
@@ -2095,6 +2118,15 @@ export class Chargy {
             //     }
             // }
 
+            if (chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFile.result)) {
+                rememberSourceFile(processedFile.result, expandedFile);
+                if ((candidates?.size ?? 0) > 1 && (/^"?OCMF/.test(textContent) || isPCDFText(textContent)))
+                    ambiguousKeys.add(processedFile.result);
+            }
+            else if (publicKeyInfo.IsAPublicKey(processedFile.result))
+                scope.chargePoint.push(processedFile.result);
+            else if (publicKeyInfo.IsAPublicKeyLookup(processedFile.result))
+                for (const key of processedFile.result.publicKeys) scope.chargePoint.push(key);
             processedFiles.push(processedFile);
 
         }
@@ -2140,6 +2172,8 @@ export class Chargy {
         else if (processedFiles.length > 1)
         {
 
+            const combinedIndex = new RecordIndex();
+            const originals: chargeTransparencyRecord.IChargeTransparencyRecord[] = [];
             const mergedCTR:chargeTransparencyRecord.IChargeTransparencyRecord = {
                 "@id":      "",
                 "@context": "",
@@ -2154,7 +2188,18 @@ export class Chargy {
                 if (chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFileResult))
                 {
 
-                    this.mergeRecordInto(mergedCTR, processedFileResult);
+                    // Finish each verification against its own index, issuers, proofs
+                    // and key ID pipeline before combining any presentation data.
+                    const checked = await this.processChargeTransparencyRecord(processedFileResult, keyPolicy, proofIndex,
+                        { index: combinedIndex, detachedKeys: scopes.of(processedFile).chargePoint,
+                          ambiguous: ambiguousKeys.has(processedFileResult) });
+                    if (!chargeTransparencyRecord.IsAChargeTransparencyRecord(checked)) {
+                        mergedCTR.invalidDataSets ??= [];
+                        mergedCTR.invalidDataSets.push({ ...processedFile, result: checked });
+                        continue;
+                    }
+                    originals.push(processedFileResult);
+                    this.mergeRecordInto(mergedCTR, checked, originals.length === 1);
 
                 }
 
@@ -2188,8 +2233,18 @@ export class Chargy {
 
             }
 
-            if (chargeTransparencyRecord.IsAChargeTransparencyRecord(mergedCTR))
-                return this.processChargeTransparencyRecord(mergedCTR, keyPolicy, proofIndex);
+            if (chargeTransparencyRecord.IsAChargeTransparencyRecord(mergedCTR)) {
+                for (const id of combinedIndex.conflictingMeterIds) {
+                    mergedCTR.errors ??= [];
+                    mergedCTR.errors.push(chargyInterfaces.CreateError(
+                        this.GetMultilanguageText(`Conflicting public keys for energy meter '${id}' in the combined lookup.`),
+                        chargyInterfaces.ErrorLevel.high, "AMBIGUOUS_METER_KEY"));
+                }
+                this.currentCTR = this.MergeChargeTransparencyRecords(originals);
+                this.internalCTR = mergedCTR;
+                this.index = combinedIndex;
+                return mergedCTR;
+            }
 
         }
 
@@ -2332,6 +2387,7 @@ export class Chargy {
 
                 // The rest mean "cannot be judged here", which is a weaker
                 // statement than "is wrong".
+                case "ambiguousPublicKey":
                 case "unknownPublicKey":
                     warn("DocumentSignature_UnknownPublicKey",     chargyInterfaces.WarningLevel.medium);
                     break;
@@ -2416,6 +2472,7 @@ export class Chargy {
                         Warn("LogMessageSignature_Mismatch",             chargyInterfaces.WarningLevel.high);
                         break;
 
+                    case "ambiguousPublicKey":
                     case "unknownPublicKey":
                         Warn("LogMessageSignature_UnknownPublicKey",     chargyInterfaces.WarningLevel.medium);
                         break;
@@ -2571,7 +2628,9 @@ export class Chargy {
     //#region (private) processChargeTransparencyRecord(CTR)
 
     private async processChargeTransparencyRecord(CTR: chargeTransparencyRecord.IChargeTransparencyRecord,
-                                                  keyPolicy?: MeterKeyPolicy, proofIndex?: ProofIndex): Promise<chargeTransparencyRecord.IChargeTransparencyRecord|chargyInterfaces.ISessionCryptoResult>
+                                                  keyPolicy?: MeterKeyPolicy, proofIndex?: ProofIndex,
+                                                  aggregate?: { index: RecordIndex; detachedKeys: publicKeyInfo.IPublicKey[]; ambiguous: boolean }
+    ): Promise<chargeTransparencyRecord.IChargeTransparencyRecord|chargyInterfaces.ISessionCryptoResult>
     {
 
         //#region Initial checks
@@ -2835,10 +2894,18 @@ export class Chargy {
             {
                 for (const [sessionIndex, chargingSession] of record.chargingSessions.entries())
                 {
+                    const original = CTR.chargingSessions?.[sessionIndex];
                     chargyLib.setInternalReference(chargingSession, "ctr", record);
-                    const station = await this.processChargingSession(chargingSession, getMeter);
+                    const station = await this.processChargingSession(chargingSession, getMeter, aggregate?.detachedKeys);
+                    if (aggregate?.ambiguous === true) {
+                        station.errors ??= [];
+                        station.errors.push(chargyInterfaces.CreateError(
+                            this.GetMultilanguageText("Conflicting detached public keys"),
+                            chargyInterfaces.ErrorLevel.high, "AMBIGUOUS_EXTERNAL_KEY"));
+                    }
+                    const energyIssues = new Set<EnergyIssue>();
                     const energy = station.status === chargyInterfaces.SessionVerificationResult.ValidSignature
-                        ? this.assessTotalEnergy(chargingSession)
+                        ? this.assessTotalEnergy(chargingSession, energyIssues)
                         : "not-evaluated";
                     if (energy === "implausible")
                         this.addChargeTransparencyRecordWarning(record, {
@@ -2848,6 +2915,7 @@ export class Chargy {
 
                     chargingSession.verificationResult = {
                         ...station,
+                        ...(energyIssues.size ? { energyIssues: [...energyIssues] } : {}),
                         totalEnergyPlausibility: energy,
                         status: energy === "implausible"
                             ? chargyInterfaces.SessionVerificationResult.InplausibleMeasurement
@@ -2859,7 +2927,6 @@ export class Chargy {
                         chargingSession, station.status, energy, index.conflictingMeterIds, evResult
                     );
                     if (keyPolicy) {
-                        const original = CTR.chargingSessions?.[sessionIndex];
                         const proofs = original ? proofIndex?.get(original) ?? [] : [];
                         const resolved = "verifiers" in keyPolicy
                             ? await resolveEmbeddedProofs(chargingSession, proofs, keyPolicy)
@@ -2893,6 +2960,13 @@ export class Chargy {
                 }
             }
 
+            if (aggregate) {
+                for (const meter of index.meters) aggregate.index.addMeter(meter);
+                for (const pool of index.chargingPools) aggregate.index.chargingPools.push(pool);
+                for (const station of index.chargingStations) aggregate.index.chargingStations.push(station);
+                for (const evse of index.EVSEs) aggregate.index.EVSEs.push(evse);
+                return record;
+            }
             // Publish the completed record and its lookups together.
             this.currentCTR  = CTR;
             this.internalCTR = record;
@@ -2915,7 +2989,8 @@ export class Chargy {
 
     //#region (private) assessTotalEnergy(chargingSession)
 
-    private assessTotalEnergy(chargingSession: chargeTransparencyRecord.IChargingSession): chargyInterfaces.TotalEnergyPlausibility
+    private assessTotalEnergy(chargingSession: chargeTransparencyRecord.IChargingSession,
+                              issues: Set<EnergyIssue>): chargyInterfaces.TotalEnergyPlausibility
     {
 
         let evaluated = false;
@@ -2925,16 +3000,20 @@ export class Chargy {
             if (stationEnergyDirection(measurement) !== "charge")
                 continue;
 
-            const delta = stationDeltaJoules(chargingSession, measurement);
-            if (delta === null) {
+            const result = stationDeltaEnergy(chargingSession, measurement);
+            if (result.joules === null) {
+                issues.add(result.issue);
                 incomplete = true;
                 continue;
             }
 
             // A decreasing import counter is implausible even without an upper limit.
-            const exceedsRule = delta.lt(0) || this.matchesTotalEnergyRule(delta);
+            const exceedsRule = result.joules.lt(0) || this.matchesTotalEnergyRule(result.joules);
             if (exceedsRule === true) return "implausible";
-            if (exceedsRule === undefined) incomplete = true;
+            if (exceedsRule === undefined) {
+                issues.add("ENERGY_RULE_UNAVAILABLE");
+                incomplete = true;
+            }
             evaluated = true;
         }
 
@@ -3016,7 +3095,8 @@ export class Chargy {
     //#region (private) processChargingSession(chargingSession)
 
     private async processChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession,
-                                         getMeter:        chargyInterfaces.GetMeterFunc): Promise<chargyInterfaces.ISessionCryptoResult>
+                                         getMeter: chargyInterfaces.GetMeterFunc,
+                                         detachedKeys?: publicKeyInfo.IPublicKey[]): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
         //ToDo: Verify @id exists
@@ -3063,7 +3143,7 @@ export class Chargy {
                 {
                     const method = new ChargePointCrypt01(this);
                     chargyLib.setInternalReference(chargingSession, "method", method);
-                    verificationResult = await method.VerifyChargingSession(chargingSession);
+                    verificationResult = await method.VerifyChargingSession(chargingSession, detachedKeys);
                 }
                 break;
 
@@ -3140,15 +3220,23 @@ export class Chargy {
             certainty:    0
         };
 
-        for (const ctr of CTRs)
-            this.mergeRecordInto(mergedCTR, ctr);
+        for (const [index, ctr] of CTRs.entries())
+            this.mergeRecordInto(mergedCTR, ctr, index === 0);
 
         return mergedCTR;
     }
 
     private mergeRecordInto(merged: chargeTransparencyRecord.IChargeTransparencyRecord,
-                            source: chargeTransparencyRecord.IChargeTransparencyRecord): void
+                            source: chargeTransparencyRecord.IChargeTransparencyRecord,
+                            first: boolean): void
     {
+        // A shared pipeline is meaningful only if every contributing CTR declares it.
+        if (first && Array.isArray(source.keyIdGeneration))
+            merged.keyIdGeneration = [...source.keyIdGeneration];
+        else if (JSON.stringify(merged.keyIdGeneration) !== JSON.stringify(source.keyIdGeneration))
+            delete merged.keyIdGeneration;
+        for (const session of source.chargingSessions ?? [])
+            bindSource(merged, session, source);
         if (merged["@id"] === "")
             merged["@id"] = source["@id"];
         if (merged["@context"] === "" || merged["@context"] === undefined)

@@ -28,6 +28,8 @@ export * from "./qrCodeReader";
 export * from "./interfaces/secp224k1";
 export * from "./interfaces/chargyInterfaces";
 export * from "./interfaces/IChargeTransparencyRecord";
+export { getSessionSourceFile } from "./CTRSource";
+export { resolveEnergyUnit, stationReadingEnergy, stationDeltaEnergy, type EnergyResult, type EnergyUnit, type EnergyIssue } from "./EnergyQuantities";
 export * from "./interfaces/IChargeTransparencyRecordEV";
 export * from "./interfaces/IPublicKeyInfo";
 export {

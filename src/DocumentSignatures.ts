@@ -29,6 +29,7 @@ import { decodeDERSubjectPublicKeyInfo }   from './ASN1'
 import * as chargyLib                    from './interfaces/chargyLib'
 import { canonicalJSONBytes }            from './interfaces/CryptoUtils'
 import { decodePublicKeyStructure }      from './LiveLinkPublicKeys'
+import { sourceDocument }                from './CTRSource'
 import { getSignatureSuite }             from './SignatureCrypto'
 import type { NobleSignatureAlgorithm }  from './SignatureCrypto'
 
@@ -46,6 +47,7 @@ export type DocumentSignatureStatus =
 
     /** No public key of the document carries the key id the signature names. */
     "unknownPublicKey"     |
+    "ambiguousPublicKey"   |
 
     /** The algorithm or one of the encodings is not supported here. */
     "unsupportedAlgorithm" |
@@ -285,7 +287,7 @@ function computeKeyId(publicKey:        IDocumentPublicKey,
             case "SHA-512":  bytes = sha512(bytes);  break;
 
             // A pipeline ends with the text encoding of the id.
-            default:         return encodeText(bytes, step);
+            default:         return index === keyIdGeneration.length - 1 ? encodeText(bytes, step) : null;
 
         }
 
@@ -304,7 +306,16 @@ export function documentKeyFingerprint(key: IDocumentPublicKey): string | null {
 }
 
 export function documentKeyIdGeneration(document: chargyLib.JSONObject): string[] {
-    return asStringArray(document["keyIdGeneration"]) ?? defaultKeyIdGeneration;
+    return document["keyIdGeneration"] === undefined ? defaultKeyIdGeneration :
+        asStringArray(document["keyIdGeneration"]) ?? [];
+}
+
+/** Base64 identifiers and named aliases are case-sensitive. Only hex digests fold case. */
+export function matchesDocumentKey(key: IDocumentPublicKey, id: unknown, generation: string[]): boolean {
+    if (typeof id !== "string" || id === "") return false;
+    const equal = (candidate: string | null | undefined, hex: boolean): boolean =>
+        candidate === id || (hex && /^[0-9a-f]+$/i.test(id) && candidate?.toLowerCase() === id.toLowerCase());
+    return equal(key.id, id.length >= 64) || equal(computeKeyId(key, generation), generation.at(-1) === "hex");
 }
 
 //#region Algorithms
@@ -551,12 +562,11 @@ export function verifyDocumentSignature(Document:              chargyLib.JSONObj
 
     // Which key signed follows from the id alone: either an explicit "@id" on
     // the key entry (e.g. URN in CTR-EV) or the computed key id pipeline.
-    // Comparing case-insensitively spares writers upper/lower-case hex issues.
-    const wantedKeyId = keyId.toUpperCase();
-    const publicKey   = PublicKeys.find(candidate =>
-                            candidate.id?.toUpperCase() === wantedKeyId ||
-                            computeKeyId(candidate, KeyIdGeneration)?.toUpperCase() === wantedKeyId
-                        );
+    const candidates = PublicKeys.filter(candidate => matchesDocumentKey(candidate, keyId, KeyIdGeneration));
+    const publicKey = candidates[0];
+    if (candidates.length > 1 && new Set(candidates.map(key =>
+        JSON.stringify([key.algorithm, documentKeyFingerprint(key)]))).size > 1)
+        return described("ambiguousPublicKey", "Conflicting public keys for " + keyId + ".");
 
     if (publicKey === undefined)
         return described("unknownPublicKey", "No public key of this document has the key id " + keyId + ".");
@@ -616,7 +626,7 @@ export function verifyDocumentSignatures(Document: chargyLib.JSONObject): IDocum
     return verifySignaturesOf(Document,
                               signatures,
                               collectDocumentPublicKeys(Document),
-                              asStringArray(Document["keyIdGeneration"]) ?? defaultKeyIdGeneration);
+                              documentKeyIdGeneration(Document));
 
 }
 
@@ -625,7 +635,7 @@ export function verifyDocumentSignatures(Document: chargyLib.JSONObject): IDocum
 export function verifyDocumentSignaturesWithKeys(Document: chargyLib.JSONObject, PublicKeys: readonly IDocumentPublicKey[]): IDocumentSignaturesResult {
     const signatures=Document["signatures"];
     if(!Array.isArray(signatures)||signatures.length===0)return {status:"unsigned",signatures:[],validCount:0};
-    return verifySignaturesOf(Document,signatures,[...PublicKeys],asStringArray(Document["keyIdGeneration"])??defaultKeyIdGeneration);
+    return verifySignaturesOf(Document, signatures, [...PublicKeys], documentKeyIdGeneration(Document));
 }
 
 /**
@@ -669,11 +679,13 @@ export function verifyEmbeddedSignaturesWithProperty(Embedded:               cha
     if (!Array.isArray(signatures) || signatures.length === 0)
         return { status: "unsigned", signatures: [], validCount: 0 };
 
-    return verifySignaturesOf(Embedded,
-                              signatures,
-                              PublicKeys !== undefined ? [ ...PublicKeys ] : collectDocumentPublicKeys(EnclosingDocument),
-                              asStringArray(EnclosingDocument["keyIdGeneration"]) ?? defaultKeyIdGeneration,
-                              SignaturePropertyName);
+    // A counter-signature may have been contributed by a different original.
+    return summarizeSignatures(signatures.map((signature: unknown, index: number) => {
+        const source = sourceDocument(EnclosingDocument, chargyLib.asJSONObject(signature) ?? Embedded);
+        return verifyDocumentSignature(Embedded, signature, index,
+            PublicKeys !== undefined ? [...PublicKeys] : collectDocumentPublicKeys(source),
+            documentKeyIdGeneration(source), SignaturePropertyName);
+    }));
 
 }
 
@@ -715,6 +727,10 @@ function verifySignaturesOf(SignedObject:           chargyLib.JSONObject,
                            verifyDocumentSignature(SignedObject, signature, index, PublicKeys, KeyIdGeneration, SignaturePropertyName)
                        );
 
+    return summarizeSignatures(results);
+}
+
+function summarizeSignatures(results: IDocumentSignatureResult[]): IDocumentSignaturesResult {
     const validCount = results.filter(result => result.status === "validSignature").length;
 
     return {

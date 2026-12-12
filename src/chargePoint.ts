@@ -736,7 +736,8 @@ export class ChargePointCrypt01 extends ACrypt {
     }
 
 
-    async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession): Promise<chargyInterfaces.ISessionCryptoResult>
+    async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession,
+                                detachedKeys: chargeTransparencyRecord.IChargeTransparencyRecord["publicKeys"] = []): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
         if (chargingSession.ctr === undefined)
@@ -773,26 +774,20 @@ export class ChargePointCrypt01 extends ACrypt {
             //#region Find public key, or use all available public keys
 
             const publicKeyId  = chargingSession.EVSEId?.replace(/:/g, "").replace(/-/g, "_");
-            const publicKeys   = [];
-
-            if (chargingSession.ctr.publicKeys != null)
-            {
-
-                for (const publicKeyInfo of chargingSession.ctr.publicKeys)
-                {
-                    if (publicKeyInfo["@id"] === publicKeyId)
-                        publicKeys.push(publicKeyInfo);
-                }
-
-                if (publicKeys.length == 0)
-                {
-                    for (const publicKeyInfo of chargingSession.ctr.publicKeys)
-                    {
-                        publicKeys.push(publicKeyInfo);
-                    }
-                }
-
-            }
+            const embedded = chargingSession.ctr.publicKeys ?? [];
+            const matches = [...embedded, ...detachedKeys].filter(key => {
+                const subject = chargyLib.asJSONObject(key.subject)?.["EVSEId"];
+                return publicKeyId !== undefined && (subject === undefined
+                    ? key["@id"] === publicKeyId : subject === publicKeyId);
+            });
+            const publicKeys = matches.length > 0 ? matches : embedded;
+            if (new Set(matches.map(key => key.value.toLowerCase())).size > 1)
+                return {
+                    status: chargyInterfaces.SessionVerificationResult.InvalidPublicKey,
+                    errors: [chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Conflicting ChargePoint keys"),
+                        chargyInterfaces.ErrorLevel.high, "AMBIGUOUS_EXTERNAL_KEY")],
+                    certainty: 0
+                };
 
             if (publicKeys.length == 0)
                 return {

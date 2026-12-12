@@ -16,6 +16,7 @@
  */
 
 import { Buffer } from 'buffer';
+import { resolveEnergyUnit } from './EnergyQuantities';
 import type { Chargy }                from './chargy'
 import { decodeDERECDSASignature,
          decodeDERSubjectPublicKeyInfo } from './ASN1'
@@ -1517,7 +1518,6 @@ export class BSMCrypt01 extends ACrypt {
     {
         const unitNames: Record<number, readonly string[]> = {
             255: ["UNITLESS", ""],
-            30:  ["WATT_HOUR", "WH"],
             27:  ["WATT", "W"],
             7:   ["SECOND", "S"],
             6:   ["MIN", "MINUTE"]
@@ -1534,8 +1534,9 @@ export class BSMCrypt01 extends ACrypt {
             if (matches.length !== 1 || value === undefined)
                 throw new Error(`Expected exactly one ${context}!`);
 
-            if (value.unitEncoded !== unitCode ||
-                unitNames[unitCode]?.includes(value.unit?.toUpperCase() ?? "") !== true)
+            const validUnit = unitCode === 30 ? this.UnitConverter(value.unit ?? "") === "Wh"
+                : unitNames[unitCode]?.includes(value.unit?.toUpperCase() ?? "") === true;
+            if (value.unitEncoded !== unitCode || !validUnit)
             {
                 throw new Error(`Invalid unit for ${context}!`);
             }
@@ -1573,9 +1574,9 @@ export class BSMCrypt01 extends ACrypt {
     }
 
     private UnitConverter(input: string): string{
+        const energy = resolveEnergyUnit(input);
+        if ("symbol" in energy) return energy.symbol;
         switch(input.toUpperCase()) {
-            case "WH":
-            case "WATT_HOUR":  return "Wh";
             case "W":
             case "WATT":       return "W";
             default:           return "";

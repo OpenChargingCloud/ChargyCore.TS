@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { bindSource } from './CTRSource';
 import { computeCanonicalObjectHash, verifyDocumentSignatures, verifyDocumentSignaturesWithKeys, type IDocumentPublicKey } from './DocumentSignatures';
 import type { JSONObject } from './interfaces/chargyLib';
 import type {
@@ -84,7 +85,7 @@ export function reconcileDualCTRs(
                          verifyDocumentSignaturesWithKeys(original, options.publicKeys);
         const copy = CloneCTR(original);
         const sessions = (copy.chargingSessions ?? []).map(session => ({
-            sessionId: session["@id"], verification: verifySessionEVData(session, original, options)
+            sessionId: session["@id"], verification: verifySessionEVData(session, copy, options)
         }));
         return { document, sessions };
     }
@@ -92,6 +93,12 @@ export function reconcileDualCTRs(
     const merged = CloneCTR(stationCTR);
     // The derived view has different canonical bytes from either signed original.
     delete merged["signatures"];
+    for (const [index, session] of (merged.chargingSessions ?? []).entries())
+        bindSource(merged, session, stationCTR, stationCTR.chargingSessions?.[index]);
+    const fromVehicleDocument = <T extends object>(item: T): T =>
+        bindSource(merged, structuredClone(item), vehicleCTR, item);
+    if (JSON.stringify(stationCTR.keyIdGeneration) !== JSON.stringify(vehicleCTR.keyIdGeneration))
+        delete merged.keyIdGeneration;
     const topFindings        = new Array<IEVFinding>();
     const sessionComparisons = new Array<IDualCTRSessionComparison>();
 
@@ -216,7 +223,7 @@ export function reconcileDualCTRs(
             matchedStationSession.clockComparisons ??= [];
             for (const series of vehicleSession.clockComparisons) {
                 if (!matchedStationSession.clockComparisons.some(s => s["@id"] === series["@id"]))
-                    matchedStationSession.clockComparisons.push(JSON.parse(JSON.stringify(series)) as typeof series);
+                    matchedStationSession.clockComparisons.push(fromVehicleDocument(series));
             }
         }
 
@@ -227,7 +234,7 @@ export function reconcileDualCTRs(
                     s => s.energyMeterId === series.energyMeterId && s.name === series.name
                 );
                 if (!exists)
-                    matchedStationSession.evMeasurements.push(JSON.parse(JSON.stringify(series)) as typeof series);
+                    matchedStationSession.evMeasurements.push(fromVehicleDocument(series));
             }
         }
 
@@ -244,13 +251,13 @@ export function reconcileDualCTRs(
                     confirmationConflicts.push({ confirmationId: id, station: structuredClone(fromStation), vehicle: structuredClone(fromVehicle) });
                     sessionFindings.push({ code: "DUAL_CTR_CONFIRMATION_CONFLICT", severity: "error", details: `Conflicting or duplicated confirmation '${id}'.` });
                 } else if (!st) {
-                    matchedStationSession.evConfirmations.push(structuredClone(v));
+                    matchedStationSession.evConfirmations.push(fromVehicleDocument(v));
                 } else if (v.stationCountersignatures !== undefined && v.stationCountersignatures.length > 0) {
                     st.stationCountersignatures ??= [];
                     for (const signature of v.stationCountersignatures) {
                         const hash = computeCanonicalObjectHash(signature as unknown as JSONObject, []);
                         if (!st.stationCountersignatures.some(other => computeCanonicalObjectHash(other as unknown as JSONObject, []) === hash))
-                            st.stationCountersignatures.push(structuredClone(signature));
+                            st.stationCountersignatures.push(fromVehicleDocument(signature));
                     }
                 }
             }
@@ -260,7 +267,7 @@ export function reconcileDualCTRs(
             matchedStationSession.scheduledReadingRequests ??= [];
             for (const req of vehicleSession.scheduledReadingRequests) {
                 if (!matchedStationSession.scheduledReadingRequests.some(r => r["@id"] === req["@id"]))
-                    matchedStationSession.scheduledReadingRequests.push(JSON.parse(JSON.stringify(req)) as typeof req);
+                    matchedStationSession.scheduledReadingRequests.push(fromVehicleDocument(req));
             }
         }
 
@@ -273,7 +280,7 @@ export function reconcileDualCTRs(
                                    existing => (existing as unknown as Record<string, unknown>)["@id"] === msgId
                                );
                 if (!exists)
-                    matchedStationSession.legallyRelevantLogMessages.push(JSON.parse(JSON.stringify(msg)) as typeof msg);
+                    matchedStationSession.legallyRelevantLogMessages.push(fromVehicleDocument(msg));
             }
         }
 

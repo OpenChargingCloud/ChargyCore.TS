@@ -18,6 +18,7 @@
 import type { IEVSignatureContext } from '../EVSignaturePolicy';
 import type { IMeterKeyEvidence, MeterKeyTrustStatus } from '../MeterKeyTrust';
 import type { IProofCheck } from '../EmbeddedEvidence';
+import type { EnergyIssue } from '../EnergyQuantities';
 import type { Decimal }               from 'decimal.js';
 import * as chargyLib             from './chargyLib'
 import type { IPublicKey }        from './IPublicKeyInfo';
@@ -764,6 +765,7 @@ export interface ISessionCryptoResult extends chargyLib.JSONObject
     dimensions?:                ISessionVerificationDimensions;
     /** Import register assessment by Chargy. Absent on direct format-verifier results. */
     totalEnergyPlausibility?:    TotalEnergyPlausibility;
+    energyIssues?:               readonly EnergyIssue[];
 
     status:                     SessionVerificationResult;
     message?:                   chargyLib.I18NString;

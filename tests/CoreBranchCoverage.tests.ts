@@ -1213,7 +1213,7 @@ describe("PTB audit hardening regressions (64-bit bounds, energy plausibility, m
         }
     });
 
-    test("fails closed when two merged CTRs claim the same energyMeterId with conflicting public keys", async () => {
+    test("rejects ambiguous global meter lookup while verifying each independent CTR with its own key", async () => {
         const chargy    = makeChargy();
         const firstRaw  = fixtureText("chargeIT/chargeIT-Testdata-02.chargy");
         const secondObj = JSON.parse(firstRaw) as {
@@ -1235,10 +1235,11 @@ describe("PTB audit hardening regressions (64-bit bounds, energy plausibility, m
         if (IsAChargeTransparencyRecord(conflictResult))
         {
             expect(conflictResult.errors?.length ?? 0).toBeGreaterThan(0);
-            for (const session of conflictResult.chargingSessions ?? []) {
-                expect(session.verificationResult?.status).not.toBe(SessionVerificationResult.ValidSignature);
-                expect(session.verificationResult?.dimensions?.publicKey).toBe("conflict");
-            }
+            const [good, bad] = conflictResult.chargingSessions ?? [];
+            expect(conflictResult.errors?.some(e => e.code === "AMBIGUOUS_METER_KEY")).toBe(true);
+            expect(chargy.GetMeter(good?.measurements?.[0]?.energyMeterId ?? "")).toBeNull();
+            expect(good?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+            expect(bad?.verificationResult?.status).not.toBe(SessionVerificationResult.ValidSignature);
         }
     });
 

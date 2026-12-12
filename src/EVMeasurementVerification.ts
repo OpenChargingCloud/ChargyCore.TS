@@ -16,6 +16,7 @@
  */
 
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings, type EVSessionIdentity } from './EVSignaturePolicy';
+import { sourceDocument } from './CTRSource';
 import { sameUnitQuantity, Units, type UnitRef } from '@vanaheimr/metrological-cbor';
 import { joulesToKWh, subtractQuantities } from './EnergyQuantities';
 import type Decimal from 'decimal.js';
@@ -135,7 +136,7 @@ export function verifyEVMeasurementSeries(
     const seriesFindings = new Array<IEVFinding>();
     const valueResults   = new Array<IEVMeasurementValueVerificationResult>();
 
-    const resolvedMeter = findEVMeter(enclosingDocument, series.energyMeterId, series.electricVehicleId ?? options.session?.electricVehicleId);
+    const resolvedMeter = findEVMeter(sourceDocument(enclosingDocument, series), series.energyMeterId, series.electricVehicleId ?? options.session?.electricVehicleId);
     const meterResolved = resolvedMeter !== undefined;
 
     if (!meterResolved) {
@@ -432,12 +433,12 @@ export function verifySessionEVData(
     if (!hasClock && !hasEV && !hasConfirm && !hasScheduled && !hasCP && !hasRecon)
         return undefined;
 
-    const docAsJSON = enclosingDocument as chargyLib.JSONObject;
+    const docAsJSON = enclosingDocument;
     const findings  = new Array<IEVFinding>();
 
     let vehicleResolved: boolean | undefined = undefined;
     if (session.electricVehicleId !== undefined) {
-        vehicleResolved = findVehicle(docAsJSON, session.electricVehicleId) !== undefined;
+        vehicleResolved = findVehicle(sourceDocument(docAsJSON, session), session.electricVehicleId) !== undefined;
         if (!vehicleResolved) {
             findings.push({
                 code:     "EV_VEHICLE_NOT_RESOLVED",
