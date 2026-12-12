@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { importedEnergyPhenomenon, stationDeltaJoules, stationEnergyJoules } from './EnergyQuantities';
+import { stationDeltaJoules, stationEnergyDirection, stationEnergyJoules } from './EnergyQuantities';
 import type { Decimal }                          from 'decimal.js';
 import { Buffer }                           from 'buffer';
 import { fileTypeFromBuffer }               from 'file-type';
@@ -2860,39 +2860,46 @@ export class Chargy {
 
     //#endregion
 
-    //#region (private) hasInplausibleChargingSessionTotalEnergyMeasurement(chargingSession)
+    //#region (private) assessTotalEnergy(chargingSession)
 
-    private hasInplausibleChargingSessionTotalEnergyMeasurement(chargingSession: chargeTransparencyRecord.IChargingSession): boolean
+    private assessTotalEnergy(chargingSession: chargeTransparencyRecord.IChargingSession): chargyInterfaces.TotalEnergyPlausibility
     {
 
+        let evaluated = false;
+        let incomplete = false;
         for (const measurement of chargingSession.measurements ?? [])
         {
-
-            if (measurement.name !== "ENERGY_TOTAL" && importedEnergyPhenomenon(measurement) === undefined)
+            if (stationEnergyDirection(measurement) !== "charge")
                 continue;
 
             const delta = stationDeltaJoules(chargingSession, measurement);
-            if (delta !== null && (delta.lt(0) || this.isInplausibleChargingSessionTotalEnergy(delta)))
-                return true;
+            if (delta === null) {
+                incomplete = true;
+                continue;
+            }
 
+            // A decreasing import counter is implausible even without an upper limit.
+            const exceedsRule = delta.lt(0) || this.matchesTotalEnergyRule(delta);
+            if (exceedsRule === true) return "implausible";
+            if (exceedsRule === undefined) incomplete = true;
+            evaluated = true;
         }
 
-        return false;
+        return evaluated && !incomplete ? "plausible" : "not-evaluated";
 
     }
 
-    private isInplausibleChargingSessionTotalEnergy(totalEnergyJoules: Decimal): boolean
+    private matchesTotalEnergyRule(totalEnergyJoules: Decimal): boolean | undefined
     {
 
         const totalEnergyRule = this.validationRules.chargingSession?.totalEnergy?.rule;
-
         if (totalEnergyRule == null)
-            return false;
+            return undefined;
 
         const [ operator, thresholdValue, thresholdUnit ] = totalEnergyRule;
         const thresholdJoules = stationEnergyJoules(thresholdValue, thresholdUnit, 0);
         if (thresholdJoules === null)
-            return false;
+            return undefined;
 
         switch (operator)
         {
@@ -2914,7 +2921,7 @@ export class Chargy {
                 return totalEnergyJoules.eq(thresholdJoules);
 
             default:
-                return false;
+                return undefined;
 
         }
 
@@ -3057,8 +3064,12 @@ export class Chargy {
 
         }
 
-        if (verificationResult.status === chargyInterfaces.SessionVerificationResult.ValidSignature &&
-            this.hasInplausibleChargingSessionTotalEnergyMeasurement(chargingSession))
+        verificationResult.totalEnergyPlausibility =
+            verificationResult.status === chargyInterfaces.SessionVerificationResult.ValidSignature
+                ? this.assessTotalEnergy(chargingSession)
+                : "not-evaluated";
+
+        if (verificationResult.totalEnergyPlausibility === "implausible")
         {
 
             this.addChargeTransparencyRecordWarning(

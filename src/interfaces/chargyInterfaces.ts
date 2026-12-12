@@ -724,8 +724,12 @@ export function CreateError(message:  chargyLib.I18NString,
 
 }
 
+export type TotalEnergyPlausibility = "plausible" | "implausible" | "not-evaluated";
+
 export interface ISessionCryptoResult extends chargyLib.JSONObject
 {
+    /** Import register assessment by Chargy. Absent on direct format-verifier results. */
+    totalEnergyPlausibility?:    TotalEnergyPlausibility;
 
     status:                     SessionVerificationResult;
     message?:                   chargyLib.I18NString;

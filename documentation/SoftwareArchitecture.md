@@ -18,9 +18,15 @@ It is the legal duty of charging station vendors and operators to provide all re
 
 To keep the metrologically relevant verification code minimal, auditable, and strictly separated from presentation logic, the Chargy architecture is split into three layers:
 
-1. **`ChargyCore.TS` (`@open-charging-cloud/chargy-core`)** — 100% DOM- and HTML-free metrological parsing, signature verification (`@noble/curves`, `@noble/hashes`, `@noble/post-quantum`, strict ASN.1 DER), and immutable detail models (`IMeasurementDetailModel`).
-2. **`ChargyGUI.TS` (`@open-charging-cloud/chargy-gui`)** — Safe, XSS-free DOM rendering of measurement details and shared WWCP-POI trust & verification UI panels.
+1. **`ChargyCore.TS` (`@open-charging-cloud/chargy-core`)** — metrological parsing, signature verification (`@noble/curves`, `@noble/hashes`, `@noble/post-quantum`, strict ASN.1 DER), and typed detail models (`IMeasurementDetailModel`).
+2. **`ChargyGUI.TS` (`@open-charging-cloud/chargy-gui`)** — DOM rendering of measurement details and shared WWCP-POI trust & verification UI panels.
 3. **Platform Shells (`ChargyWebApp`, `ChargyDesktopApp`, `ChargyMobileApp`)** — Thin Browser, Electron, and Apache Cordova host applications.
+
+The Core package includes input adapters. XML parsing uses `DOMParser` and
+the browser QR reader uses canvas. The Node and browser builds each combine
+verification, adapters and extensions. Shared functions such as energy
+conversion and key decoding must be included in change assessment. See
+[the audit guide](AUDIT.md) for the scope of each review.
 
 ## Stakeholders
 
@@ -55,7 +61,7 @@ Chargy operates within a highly regulated environment. The following constraints
 
 ## Approach
 
-`ChargyCore.TS` provides a lean, DOM-free verification kernel that parses and verifies the diverse vendor formats of German *Eichrecht* charging stations and produces uniform `IChargeTransparencyRecord` and `IMeasurementDetailModel` outputs. Shared UI presentation lives in `ChargyGUI.TS`, while platform-specific packaging is handled by `ChargyWebApp` (Browser), `ChargyDesktopApp` (Electron), and `ChargyMobileApp` (Apache Cordova).
+`ChargyCore.TS` provides a verification kernel that parses and verifies the diverse vendor formats of German *Eichrecht* charging stations and produces uniform `IChargeTransparencyRecord` and `IMeasurementDetailModel` outputs. Shared UI presentation lives in `ChargyGUI.TS`, while platform-specific packaging is handled by `ChargyWebApp` (Browser), `ChargyDesktopApp` (Electron), and `ChargyMobileApp` (Apache Cordova).
 
 ## Architecture
 

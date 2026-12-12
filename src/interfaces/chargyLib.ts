@@ -492,23 +492,20 @@ export function OBIS2Hex(OBIS: string): string
 
 }
 
-export function OBIS2MeasurementName(OBISString: string) : string
-{
-    switch (OBISString)
-    {
+/** Classify total active energy only. Keep the original identifier for signature checks.
+ * OCMF also uses a literal "b" channel and may omit the storage suffix.
+ */
+export function obisEnergyDirection(obis: string): "charge" | "discharge" | undefined {
+    const register = /^(?:1-(?:[0-9]+|b):|[0-9]+:)?([12])\.8\.0(?:\*[0-9]+)?$/.exec(obis);
+    if (register)
+        return register[1] === "1" ? "charge" : "discharge";
 
-        case "1-0:1.7.0*255":
-            return "Total Real Power";
+    // Six-byte hexadecimal OBIS as used in some meter exports.
+    const hex = /^01[0-9a-f]{2}0([12])0800[0-9a-f]{2}$/i.exec(obis);
+    if (hex)
+        return hex[1] === "1" ? "charge" : "discharge";
 
-        case "1-0:1.8.0*198":
-            return "ENERGY_TOTAL";
-
-        case "1-0:1.8.0*255":
-            return "ENERGY_TOTAL";
-
-        case "1-0:1.17.0*255":
-            return "ENERGY_TOTAL";
-
+    switch (obis) {
         // https://www.dzg.de/fileadmin/dzg/content/downloads/produkte-zaehler/gsh/DZG_GSH01_product_manual_2022_12_08.pdf
         // Obis Code         Description                                                                      Data Type   Unit   Scaler   Displayed Accuracy   OCMF Accuracy
         // ---------------   -------------------------------------------------------------------------------- ----------- ------ -------- -------------------- ---------------
@@ -524,14 +521,21 @@ export function OBIS2MeasurementName(OBISString: string) : string
         // 1-0:16.7.0*255    Total Device Power                       -                                       int64_t     W      -2       1                    -
         // 1-0:154.8.0*255   Total Import Line Loss Energy            -                                       int64_t     kWh    -4       2                    3
         // 1-0:156.8.0*255   Total Import Device Energy               -                                       int64_t     kWh    -4       2                    3
-
+        case "1-0:1.17.0*255":
         case "1-0:152.8.0*255":
         case "01-00:98.08.00.FF":
-            return "ENERGY_TOTAL";
-
+            return "charge";
         default:
-            return OBISString;
+            return undefined;
+    }
+}
 
+export function OBIS2MeasurementName(OBISString: string) : string
+{
+    switch (obisEnergyDirection(OBISString)) {
+        case "charge":    return "ENERGY_TOTAL";
+        case "discharge": return "ENERGY_DISCHARGED";
+        default:          return OBISString === "1-0:1.7.0*255" ? "Total Real Power" : OBISString;
     }
 }
 
@@ -542,6 +546,9 @@ export function measurementName2human(In: string) : string
 
         case "ENERGY_TOTAL":
             return "Bezogene Energiemenge";
+
+        case "ENERGY_DISCHARGED":
+            return "Rückgespeiste Energiemenge";
 
         default:
             return In;

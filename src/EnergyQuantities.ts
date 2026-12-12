@@ -18,7 +18,7 @@
 import { Decimal } from 'decimal.js';
 import { MAX_DECIMAL_EXPONENT, MAX_MANTISSA_DIGITS } from '@vanaheimr/metrological-cbor';
 import type { IChargingSession, IMeasurement, IMeasurementValue } from './interfaces/IChargeTransparencyRecord';
-import { asJSONObject, type JSONObject } from './interfaces/chargyLib';
+import { asJSONObject, obisEnergyDirection, type JSONObject } from './interfaces/chargyLib';
 
 // Operands are bounded by the mCBOR decimal limits. Include the full exponent
 // span, both mantissas and room for unit conversions and a second subtraction.
@@ -81,6 +81,24 @@ export function stationEnergyJoules(value: Decimal.Value, unit: string | undefin
 export function importedEnergyPhenomenon(measurement: IMeasurement): JSONObject | undefined {
     return measurement.phenomena?.map(item => asJSONObject(item))
         .find(item => item?.["value"] === "value" || item?.["name"] === "Real Energy Imported");
+}
+
+/** Both plausibility and EV reconciliation use the same station register.
+ * Explicit OBIS direction takes precedence over legacy CTR names and BSM fields.
+ */
+export function stationEnergyDirection(measurement: IMeasurement): "charge" | "discharge" | undefined {
+    const direction = obisEnergyDirection(measurement.obis);
+    if (direction !== undefined) return direction;
+    switch (measurement.name) {
+        case "ENERGY_TOTAL":
+        case "ENERGY_CHARGED":
+            return "charge";
+        case "ENERGY_DISCHARGED":
+        case "BPT_ENERGY_DISCHARGED":
+            return "discharge";
+        default:
+            return importedEnergyPhenomenon(measurement) === undefined ? undefined : "charge";
+    }
 }
 
 export function stationReadingJoules(session: IChargingSession, measurement: IMeasurement, sample: IMeasurementValue): Decimal | null {

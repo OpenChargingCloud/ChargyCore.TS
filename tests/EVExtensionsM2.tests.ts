@@ -928,7 +928,8 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
                     ]
                 },
                 {
-                    energyMeterId: "ST-CHARGE-1", clockId: "clk-meter", name: "ENERGY_DISCHARGED", obis: "1-b:2.8.0", unit: "kWh", scale: 0,
+                    // The explicit export OBIS takes precedence over a generic legacy name.
+                    energyMeterId: "ST-CHARGE-1", clockId: "clk-meter", name: "ENERGY_TOTAL", obis: "1-b:2.8.0", unit: "kWh", scale: 0,
                     values: [
                         { timestamp: "2026-12-01T10:00:00.105Z", value: new Decimal("50.000"), measurementUncertainty: "0.050 kWh" },
                         { timestamp: "2026-12-01T10:30:00.095Z", value: new Decimal("54.500"), measurementUncertainty: "0.050 kWh" }

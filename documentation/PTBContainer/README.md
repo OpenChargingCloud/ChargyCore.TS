@@ -213,25 +213,33 @@ Callers should test whether `result` is a Charge Transparency Record before
 accessing its sessions. Otherwise it is a structured session or validation
 error.
 
-## Test Data
+## Reproducing the reference checks
 
-The repository contains a complete PTB container built from the existing,
-cryptographically valid `OCMF-Testdata-01` fixture:
+Run `npm run test:node -- tests/PTBContainer.tests.ts` from the repository root.
+The [PTB tests](../../tests/PTBContainer.tests.ts) use the
+[completed POI session](../../tests/fixtures/POISession/completed-session-with-evse-proof.chargy)
+as a full PTB envelope. Its test key establishes mathematical validity only.
+The optional POI evidence has its own authorization checks in
+[MeterKeyVerification.tests.ts](../../tests/MeterKeyVerification.tests.ts).
 
-```text
-tests/fixtures/PTBContainer/ptb-ocmf-testdata-01.json
-```
+| Signed field | Begin | End |
+|---|---|---|
+| Transaction | `B` | `E` |
+| Timestamp (UTC) | 2026-10-31 23:41:21 | 2026-11-01 00:11:21 |
+| `1-b:1.8.0` | 1000 kWh | 1011 kWh |
 
-The older simplified PTB examples and a variant with one modified OCMF payload
-are also retained as legacy test data:
+The test hashes the original UTF-8 payload of each document with Node crypto,
+compares it with a fixed SHA-256 digest and the Core detail model, and verifies
+each signature with OpenSSL. Changing either reading invalidates its signature
+while the other reading remains valid.
 
-```text
-tests/fixtures/PTBContainer/ptb-simple.json
-tests/fixtures/PTBContainer/ptb-simple-signature_invalid.json
-```
+The delta is 11 kWh (39,600,000 J). The import keeps the signed OBIS string
+and assigns `ENERGY_TOTAL`. A rule of `> 10 kWh` or `>= 11000 Wh` produces
+`InplausibleMeasurement` and a warning. A rule of `> 11 kWh` does not.
+Individual signature results remain valid in both cases.
 
-The integration and validation tests are in:
-
-```text
-tests/PTBContainer.tests.ts
-```
+The [repeated start fixture](../../tests/fixtures/PTBContainer/ptb-ocmf-testdata-01.json)
+exercises envelope mapping only. Two valid signatures alone do not prove a
+complete session. The simplified `ptb-simple.json` and
+`ptb-simple-signature_invalid.json` fixtures lack required OCMF fields.
+Both must yield `InvalidSessionFormat` before any signature verdict.

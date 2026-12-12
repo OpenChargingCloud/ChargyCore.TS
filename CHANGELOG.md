@@ -9,8 +9,20 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Fixed
+
+- Station plausibility and EV reconciliation now share the same import/export
+  classification. OCMF `1-b:1.8.0` is checked against the configured energy
+  limit. The derived names are `ENERGY_TOTAL` and `ENERGY_DISCHARGED` for
+  recognized import and export counters. Original OBIS strings are preserved.
+
 ### Added
 
+- `Chargy` reports `totalEnergyPlausibility` on session verification results
+  independently of individual reading signatures. Direct verifier results
+  may omit it.
+- PTB container tests cross-check separate signed start and end readings
+  with Node crypto and verify threshold handling and legacy format errors.
 - **SBOM validation against the official schemas** (`npm run sbom:validate`,
   `scripts/validate-sboms.mjs`, development only): `artifacts/sbom.cdx.json` and
   `artifacts/sbom.spdx.json` are validated offline against the CycloneDX 1.6 and

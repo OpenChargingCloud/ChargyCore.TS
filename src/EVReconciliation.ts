@@ -16,7 +16,7 @@
  */
 
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings } from './EVSignaturePolicy';
-import { importedEnergyPhenomenon, joulesToKWh, stationDeltaJoules, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
+import { joulesToKWh, stationDeltaJoules, stationEnergyDirection, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
 import Decimal from 'decimal.js';
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
@@ -120,13 +120,9 @@ export function verifyEVReconciliation(session: IChargingSession, evResults: rea
         const declared = model?.directions[direction];
         if (!declared && !evResults.some(r => r.direction === direction)) return undefined;
         const ev = select(direction, model?.evPrimaryEnergyMeterId);
-        const station = unique((session.measurements ?? []).filter(m => {
-            if (model && m.energyMeterId !== model.stationEnergyMeterId) return false;
-            if (/(?:^|:)2\.8\.0(?:\*|$)/.test(m.obis)) return direction === "discharge";
-            if (/(?:^|:)1\.8\.0(?:\*|$)/.test(m.obis)) return direction === "charge";
-            return direction === "charge" ? ["ENERGY_TOTAL", "ENERGY_CHARGED"].includes(m.name) || importedEnergyPhenomenon(m) !== undefined :
-                                            ["ENERGY_DISCHARGED", "BPT_ENERGY_DISCHARGED"].includes(m.name);
-        }));
+        const station = unique((session.measurements ?? []).filter(m =>
+            (!model || m.energyMeterId === model.stationEnergyMeterId) && stationEnergyDirection(m) === direction
+        ));
         const findings: IEVFinding[] = [];
         const unresolved = (details: string): void => { findings.push({ code: "RECONCILIATION_UNRESOLVED", severity: "warning", details }); };
         const independent = ev?.independentOfEVSE === true;

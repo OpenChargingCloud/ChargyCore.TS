@@ -34,9 +34,9 @@ importing it, and moves to `@noble/curves` 2.5.0, `@noble/hashes` 2.5.0 and
 verification results along (see the
 [changelog](CHANGELOG.md#0211---2026-12-05)).
 
-0.19.0 introduced the strict DOM-free WELMEC 7.2 /
-PTB-A 50.7 core separation (`BuildMeasurementDetails()` / `ChargyGUI.TS`), removes
-`elliptic`, `asn1.js` and `moment`, adds a strict ASN.1 DER decoder (`src/ASN1.ts`),
+0.19.0 moved measurement rendering to `ChargyGUI.TS` and introduced
+`BuildMeasurementDetails()`. It removed `elliptic`, `asn1.js` and `moment`
+and added a strict DER decoder (`src/ASN1.ts`),
 archive resource limits, PTB/EU CRA audit documentation (`documentation/AUDIT.md`),
 deterministic CycloneDX/SPDX SBOM generation, and reproducible build verification.
 See the [changelog](CHANGELOG.md#0190---2026-11-29) for the complete changes
@@ -46,7 +46,7 @@ and [migration guidance](CHANGELOG.md#migration).
 ## Benefits of Chargy
 
 1. Chargy comes with __*meta data*__. True charging transparency is more than just signed smart meter values. Chargy allows you to group multiple signed smart meter values to entire charging sessions and to add additional meta data like EVSE information, geo coordinates, tariffs, ... within your backend in order to improve the user experience for the ev drivers.
-2. Chargy is __*secure*__. Chargy implements a public key infrastructure for managing certificates of smart meters, EVSEs, charging stations, charging station operators and e-mobility providers. By this the ev driver will always retrieve the correct public key to verify a charging process automatically and without complicated manual lookups in external databases.
+2. Chargy verifies signatures against supplied keys. Applications establish trust in those keys separately. See [explicit meter-key handoff](#explicit-meter-key-handoff-in-0180).
 3. Chargy is __*Open Source*__. In contrast to other vendors in e-mobility, we belief that true transparency is only trustworthy if the entire process and the required software is open and reusable under a fair copyleft license (AGPL).
 4. Chargy is __*open for your contributions*__. We currently support adapters for the protocols of different charging station vendors like chargeIT mobility, ABL (OCMF), chargepoint. The certification at the Physikalisch-Technische Bundesanstalt (PTB) is provided by chargeIT mobility. If you want to add your protocol or a protocol adapter feel free to read the contributor license agreement and to send us a pull request.
 
@@ -101,7 +101,7 @@ This allows applications to pass transparency data to ChargyCore.TS in the form 
 
 ## Applications based on this library
 
-Following the strict software separation requirements of WELMEC 7.2 and PTB-A 50.7, `ChargyCore.TS` is a 100% DOM-free verification core. Shared HTML presentation and WWCP POI panels live in the separate `ChargyGUI.TS` package, which is consumed by the applications:
+ChargyCore separates verification from HTML rendering. XML and browser QR import use DOM APIs. Shared HTML presentation and WWCP POI panels live in the separate `ChargyGUI.TS` package, which is consumed by the applications:
 
 - [Chargy Web App](https://github.com/OpenChargingCloud/ChargyWebApp/) (node.js), live demo at [https://chargy.charging.cloud](https://chargy.charging.cloud)
 - [Chargy Desktop App](https://github.com/OpenChargingCloud/ChargyDesktopApp/) (Electron)
@@ -278,6 +278,16 @@ We also appreciate any additional funding and long-term support for the Chargy f
 <center>
   <img src="images/NGI0_tag.svg" height="30">
 </center>
+
+## Station energy plausibility
+
+`Chargy.DetectAndConvertContentFormat` reports `totalEnergyPlausibility` on
+each session's `verificationResult`. For imported energy, `plausible` means
+that the evaluated registers passed the effective rule. `implausible` means
+a negative delta or a rule match. `not-evaluated` means the session signature
+was not valid, no import register could be assessed, or the check was incomplete.
+The default rule flags more than 1500 kWh per import register. Export registers
+are separate. See the [11 kWh reference case](documentation/PTBContainer/README.md#reproducing-the-reference-checks).
 
 ## Explicit meter-key handoff in 0.18.0
 

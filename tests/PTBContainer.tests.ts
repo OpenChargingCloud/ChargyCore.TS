@@ -1,3 +1,4 @@
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import {
@@ -6,6 +7,8 @@ import {
     PTB,
     SessionVerificationResult,
     VerificationResult,
+    WarningLevel,
+    type IValidationRules,
     type IOCMFMeasurementValue,
     type IPTBContainer,
     type IPTBValidationError
@@ -21,9 +24,9 @@ function readPTBFixture(fileName: string): IPTBContainer {
     return content as IPTBContainer;
 }
 
-async function detectPTBContainer(container: IPTBContainer): ReturnType<Chargy["DetectAndConvertContentFormat"]> {
+async function detectPTBContainer(container: IPTBContainer, validationRules?: IValidationRules): ReturnType<Chargy["DetectAndConvertContentFormat"]> {
 
-    return createTestChargy(Chargy).DetectAndConvertContentFormat([{
+    return new Chargy({}, ["en"], validationRules).DetectAndConvertContentFormat([{
         name: "ptb.json",
         type: "application/json",
         data: new TextEncoder().encode(JSON.stringify(container))
@@ -34,7 +37,7 @@ async function detectPTBContainer(container: IPTBContainer): ReturnType<Chargy["
 
 describe('PTB Container Tests', () => {
 
-    test("converts a PTB container carrying known valid OCMF test data", async () => {
+    test("maps PTB metadata using a repeated start document (adapter only)", async () => {
 
         // The PTB format requires separate begin and end records. This fixture
         // deliberately reuses the already verified OCMF-Testdata-01 record for
@@ -89,72 +92,107 @@ describe('PTB Container Tests', () => {
 
     });
 
-    test.skip("detects the PTB envelope and returns an OCMF CTR with location metadata", async () => {
+    // The POI example is a PTB envelope with two distinct, signed OCMF documents.
+    function completedSession(): IPTBContainer {
+        return JSON.parse(readFileSync(new URL("fixtures/POISession/completed-session-with-evse-proof.chargy", import.meta.url), "utf8")) as IPTBContainer;
+    }
 
-        const container = readPTBFixture("ptb-simple.json");
-        const result    = await detectPTBContainer(container);
+    test("verifies the complete PTB session against independent SHA-256 and OpenSSL results", async () => {
+        const container = completedSession();
+        const result = await detectPTBContainer(container);
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a complete PTB session");
 
-        expect(IsAChargeTransparencyRecord(result)).toBe(true);
-        if (!IsAChargeTransparencyRecord(result))
-            throw new Error("Expected a charge transparency record");
-
-        expect(result.chargingStations).toMatchObject([{
-            "@id":       container.chargeboxIdentifier,
-            address:     {
-                city:   "Berlin",
-                street: "Teststrasse 1"
-            },
-            geoLocation: {
-                lat: 52.5,
-                lng: 13.4
-            },
-            EVSEs: [{
-                "@id": container.chargeboxIdentifier
-            }]
-        }]);
-
-        const session     = result.chargingSessions?.[0];
+        expect(result.chargingStations?.[0]?.address).toMatchObject({ city: "Jena", postalCode: "07743" });
+        expect(result.chargingSessions).toHaveLength(1);
+        const session = result.chargingSessions?.[0];
+        expect(session?.EVSEId).toBe("DE*POI*E1*1");
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
         const measurement = session?.measurements?.[0];
-        const values      = measurement?.values as IOCMFMeasurementValue[] | undefined;
-
-        expect(session?.EVSEId).toBe(container.chargeboxIdentifier);
-        expect(measurement?.energyMeterId).toBe("METER12345678");
-        expect(measurement?.unit).toBe("Wh");
+        expect(measurement).toMatchObject({
+            energyMeterId: "CHARGY-POI-METER-001", name: "ENERGY_TOTAL", obis: "1-b:1.8.0", unit: "kWh", scale: 0
+        });
+        const values = measurement?.values as IOCMFMeasurementValue[] | undefined;
         expect(values).toHaveLength(2);
-        expect(values?.map(value => value.result?.status)).toEqual([
-            VerificationResult.ValidSignature,
-            VerificationResult.ValidSignature
-        ]);
-        expect(values?.map(value => value.ocmfDocument?.raw)).toEqual([
-            container.ocmfBegin,
-            container.ocmfEnd
+        expect(values?.map(v => [v.transaction, v.timestamp, v.value.toString()])).toEqual([
+            ["B", "2026-10-31T23:41:21.000+00:00", "1000"],
+            ["E", "2026-11-01T00:11:21.000+00:00", "1011"]
         ]);
 
+        const key = createPublicKey({ format: "der", type: "spki", key: Buffer.from(container.publicKey, "base64") });
+        for (const [index, raw, digest] of [
+            [0, container.ocmfBegin, "d19a88d74b7c9a87635dec91595270d67678fdba1ed1d05dd0caaa93ca544212"],
+            [1, container.ocmfEnd,   "5c46b318d4b3231c227df585f1065da465e3b28acab3e39e56365297f02874dc"]
+        ] as const) {
+            const value = values?.[index];
+            expect(value?.ocmfDocument?.raw).toBe(raw);
+            expect(value?.result?.status).toBe(VerificationResult.ValidSignature);
+            const split = raw.lastIndexOf("|");
+            const payload = Buffer.from(raw.slice("OCMF|".length, split));
+            const signature = JSON.parse(raw.slice(split + 1)) as { SD: string };
+            expect(createHash("sha256").update(payload).digest("hex")).toBe(digest);
+            expect(verify("sha256", payload, key, Buffer.from(signature.SD, "hex"))).toBe(true);
+            if (!value?.method) throw new Error("Missing detail method");
+            const details = await value.method.BuildMeasurementDetails(value);
+            if (details instanceof Error) throw details;
+            expect(details.hashedPlainText.value.replace(/\s/g, "")).toBe(digest);
+        }
     });
 
-
-    test.skip("keeps a failed legacy OCMF signature in the Core CTR", async () => {
-
-        const result = await detectPTBContainer(readPTBFixture("ptb-simple-signature_invalid.json"));
-
-        expect(IsAChargeTransparencyRecord(result)).toBe(true);
-        if (!IsAChargeTransparencyRecord(result))
-            throw new Error("Expected a charge transparency record");
-
-        const values = result.chargingSessions?.[0]?.measurements?.[0]?.values as IOCMFMeasurementValue[] | undefined;
-
-        expect(values).toHaveLength(2);
-        expect(values?.map(value => value.result?.status)).toEqual([
-            VerificationResult.InvalidSignature,
-            VerificationResult.ValidSignature
+    test.each([
+        [">",  "10",    "kWh", true],
+        [">",  "11",    "kWh", false],
+        [">=", "11000", "Wh",  true],
+        [">",  "1500",  "kWh", false]
+    ] as const)("checks the signed 11 kWh import against %s %s %s", async (operator, threshold, unit, warn) => {
+        const result = await detectPTBContainer(completedSession(), {
+            chargingSession: { totalEnergy: { rule: [operator, threshold, unit], level: WarningLevel.low } }
+        });
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a PTB session");
+        const session = result.chargingSessions?.[0];
+        expect(session?.verificationResult?.status).toBe(warn ? SessionVerificationResult.InplausibleMeasurement : SessionVerificationResult.ValidSignature);
+        expect(session?.verificationResult?.totalEnergyPlausibility).toBe(warn ? "implausible" : "plausible");
+        expect(result.warnings ?? []).toHaveLength(warn ? 1 : 0);
+        expect(session?.measurements?.[0]?.values.map(v => v.result?.status)).toEqual([
+            VerificationResult.ValidSignature, VerificationResult.ValidSignature
         ]);
-
     });
 
+    test("distinguishes a missing or unusable energy rule from a passed check", async () => {
+        for (const rules of [
+            {},
+            { chargingSession: { totalEnergy: { rule: [">", "10", "kW"], level: WarningLevel.low } } }
+        ] satisfies IValidationRules[]) {
+            const result = await detectPTBContainer(completedSession(), rules);
+            if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a PTB session");
+            expect(result.chargingSessions?.[0]?.verificationResult).toMatchObject({
+                status: SessionVerificationResult.ValidSignature, totalEnergyPlausibility: "not-evaluated"
+            });
+        }
+    });
 
-    test.skip("normalizes legacy town and zipCode aliases", async () => {
+    test.each(["ocmfBegin", "ocmfEnd"] as const)("preserves the other reading when %s fails verification", async field => {
+        const container = completedSession();
+        container[field] = container[field].replace(/"RV":\d+/, '"RV":1001');
+        const result = await detectPTBContainer(container);
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a PTB session");
+        const session = result.chargingSessions?.[0];
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.InvalidSignature);
+        expect(session?.verificationResult?.totalEnergyPlausibility).toBe("not-evaluated");
+        expect(session?.measurements?.[0]?.values.map(v => v.result?.status)).toEqual([
+            field === "ocmfBegin" ? VerificationResult.InvalidSignature : VerificationResult.ValidSignature,
+            field === "ocmfEnd"   ? VerificationResult.InvalidSignature : VerificationResult.ValidSignature
+        ]);
+    });
 
-        const original  = readPTBFixture("ptb-simple.json");
+    test.each(["ptb-simple.json", "ptb-simple-signature_invalid.json"])("rejects incomplete legacy OCMF in %s", async name => {
+        const result = await detectPTBContainer(readPTBFixture(name));
+        expect(IsAChargeTransparencyRecord(result)).toBe(false);
+        expect(result.status).toBe(SessionVerificationResult.InvalidSessionFormat);
+    });
+
+    test("normalizes legacy town and zipCode aliases", async () => {
+
+        const original = completedSession();
         const container: IPTBContainer = {
             ...original,
             address: {
