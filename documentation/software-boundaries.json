@@ -1,0 +1,296 @@
+{
+  "primitives": {
+    "files": [
+      "src/ASN1.ts",
+      "src/CTRSource.ts",
+      "src/EvidenceCose.ts",
+      "src/ReplayFacts.ts",
+      "src/ResourceLimits.ts",
+      "src/SignatureCrypto.ts",
+      "src/interfaces/secp224k1.ts"
+    ],
+    "allows": [],
+    "packages": [
+      "@noble/curves",
+      "@noble/hashes",
+      "@noble/post-quantum",
+      "@vanaheimr/cose"
+    ]
+  },
+  "model": {
+    "files": [
+      "src/MeasurementDetails.ts",
+      "src/SessionVerification.ts",
+      "src/interfaces/IChargeTransparencyLiveLink.ts",
+      "src/interfaces/IChargeTransparencyRecord.ts",
+      "src/interfaces/IChargeTransparencyRecordEV.ts",
+      "src/interfaces/IPublicKeyInfo.ts",
+      "src/interfaces/IURL.ts",
+      "src/interfaces/chargyInterfaces.ts",
+      "src/interfaces/chargyLib.ts"
+    ],
+    "allows": [
+      "primitives"
+    ],
+    "packages": [
+      "decimal.js",
+      "is-url-superb"
+    ]
+  },
+  "signatures": {
+    "files": [
+      "src/ACrypt.ts",
+      "src/DocumentSignatures.ts",
+      "src/LiveLinkPublicKeys.ts",
+      "src/OCMFKeyProfiles.ts",
+      "src/interfaces/CryptoUtils.ts"
+    ],
+    "allows": [
+      "primitives",
+      "model"
+    ],
+    "packages": [
+      "@noble/hashes",
+      "@vanaheimr/cose"
+    ]
+  },
+  "metrology": {
+    "files": [
+      "src/EVMetrologicalCBOR.ts",
+      "src/EnergyQuantities.ts",
+      "src/MeasurementUncertainty.ts",
+      "src/OCMF_BET_TariffTextExtension.ts"
+    ],
+    "allows": [
+      "model",
+      "signatures"
+    ],
+    "packages": [
+      "decimal.js",
+      "@vanaheimr/metrological-cbor",
+      "@vanaheimr/cose"
+    ]
+  },
+  "formats": {
+    "files": [
+      "src/Alfen.ts",
+      "src/BSMCrypt01.ts",
+      "src/EDL40.ts",
+      "src/EMHCrypt01.ts",
+      "src/GDFCrypt01.ts",
+      "src/Mennekes.ts",
+      "src/OCMF.ts",
+      "src/OCPI.ts",
+      "src/PCDF.ts",
+      "src/PTBContainer.ts",
+      "src/SAFE_XML.ts",
+      "src/XMLContainer.ts",
+      "src/chargeIT.ts",
+      "src/chargePoint.ts"
+    ],
+    "allows": [
+      "primitives",
+      "model",
+      "signatures",
+      "metrology"
+    ],
+    "packages": [
+      "@noble/hashes",
+      "buffer",
+      "base32-decode",
+      "decimal.js"
+    ]
+  },
+  "vehicle": {
+    "files": [
+      "src/EVClockAlignment.ts",
+      "src/EVConfirmationVerification.ts",
+      "src/EVDualCTRMerge.ts",
+      "src/EVMeasurementVerification.ts",
+      "src/EVReconciliation.ts",
+      "src/EVSignaturePolicy.ts",
+      "src/ScheduledReadingVerification.ts"
+    ],
+    "allows": [
+      "primitives",
+      "model",
+      "signatures",
+      "metrology",
+      "formats"
+    ],
+    "packages": [
+      "decimal.js",
+      "@vanaheimr/metrological-cbor",
+      "@noble/hashes"
+    ]
+  },
+  "trust": {
+    "files": [
+      "src/EmbeddedEvidence.ts",
+      "src/LiveSessionContinuity.ts",
+      "src/MeterKeyTrust.ts",
+      "src/MeterKeyVerification.ts",
+      "src/PublicKeyEvidence.ts",
+      "src/SessionPriceContext.ts",
+      "src/WWCPPOIEvidence.ts"
+    ],
+    "allows": [
+      "primitives",
+      "model",
+      "formats",
+      "signatures",
+      "metrology"
+    ],
+    "packages": [
+      "@noble/hashes",
+      "@open-charging-cloud/wwcp-poi",
+      "decimal.js"
+    ]
+  },
+  "network": {
+    "files": [
+      "src/Network.ts"
+    ],
+    "allows": [
+      "model"
+    ],
+    "packages": []
+  },
+  "media": {
+    "files": [
+      "src/pdfjs/browser.ts",
+      "src/pdfjs/node.ts",
+      "src/pdfjs/runtime.ts",
+      "src/qrCodeReader.ts",
+      "src/qrcode/browser.ts",
+      "src/qrcode/node.ts",
+      "src/qrcode/runtime.ts",
+      "src/qrcode/types.ts"
+    ],
+    "allows": [
+      "model"
+    ],
+    "packages": [
+      "node:buffer",
+      "node:module",
+      "pdfjs-dist",
+      "jsqr"
+    ]
+  },
+  "importer": {
+    "files": [
+      "src/chargy.ts"
+    ],
+    "allows": [
+      "network",
+      "media",
+      "primitives",
+      "model",
+      "metrology",
+      "formats",
+      "signatures",
+      "vehicle",
+      "trust"
+    ],
+    "packages": [
+      "buffer",
+      "file-type",
+      "seek-bzip"
+    ]
+  },
+  "reports": {
+    "files": [
+      "src/VerificationDecisionLog.ts",
+      "src/VerificationReport.ts",
+      "src/VerificationReportCose.ts",
+      "src/VerificationReportSchema.ts"
+    ],
+    "allows": [
+      "importer",
+      "model",
+      "metrology",
+      "vehicle",
+      "trust",
+      "signatures",
+      "primitives"
+    ],
+    "packages": [
+      "@noble/hashes",
+      "@vanaheimr/cose",
+      "@vanaheimr/metrological-cbor",
+      "decimal.js"
+    ]
+  },
+  "preservation": {
+    "files": [
+      "src/EvidenceArchive.ts",
+      "src/EvidenceTimestamps.ts",
+      "src/LongTermPolicy.ts",
+      "src/RFC3161.ts",
+      "src/SignatureHistory.ts",
+      "src/TimeQuorum.ts",
+      "src/TimeRounds.ts"
+    ],
+    "allows": [
+      "primitives",
+      "signatures",
+      "model"
+    ],
+    "packages": [
+      "@noble/hashes",
+      "@vanaheimr/cose",
+      "@vanaheimr/metrological-cbor"
+    ]
+  },
+  "replay": {
+    "files": [
+      "src/LongTermVerification.ts",
+      "src/VerificationEvidencePackage.ts"
+    ],
+    "allows": [
+      "preservation",
+      "reports",
+      "trust",
+      "signatures",
+      "primitives",
+      "model"
+    ],
+    "packages": [
+      "@noble/hashes",
+      "@vanaheimr/cose",
+      "@vanaheimr/metrological-cbor"
+    ]
+  },
+  "definitions": {
+    "files": [
+      "src/QIDigital_DCC.ts",
+      "src/QIDigital_DCoA.ts",
+      "src/QIDigital_DCoC.ts",
+      "src/declarations.d.ts"
+    ],
+    "allows": [],
+    "packages": []
+  },
+  "api": {
+    "files": [
+      "src/index.ts"
+    ],
+    "allows": [
+      "primitives",
+      "model",
+      "signatures",
+      "metrology",
+      "formats",
+      "vehicle",
+      "trust",
+      "media",
+      "network",
+      "importer",
+      "reports",
+      "preservation",
+      "replay",
+      "definitions"
+    ],
+    "packages": []
+  }
+}

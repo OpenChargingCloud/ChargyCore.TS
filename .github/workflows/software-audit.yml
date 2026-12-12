@@ -1,0 +1,81 @@
+name: Signed software audit
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.candidate.outputs.digest }}
+      revision: ${{ steps.candidate.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - if: github.event_name == 'workflow_dispatch'
+        run: npm run audit:package
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: software-audit-preview
+          path: artifacts/software-audit/
+          if-no-files-found: error
+      - if: github.event_name == 'push'
+        id: candidate
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          npm run audit:candidate
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum artifacts/audit-candidate/*.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-candidate
+          path: artifacts/audit-candidate/*.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: software-audit-release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18'
+      - uses: actions/download-artifact@v7
+        with:
+          name: unsigned-candidate
+          path: artifacts/audit-candidate/
+      - name: Check approved identity and sign without installing dependencies
+        env:
+          REVISION: ${{ needs.build.outputs.revision }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          CHARGY_AUDIT_SIGNING_KEY: ${{ secrets.CHARGY_AUDIT_SIGNING_KEY }}
+          CHARGY_AUDIT_SIGNER_SHA256: ${{ vars.CHARGY_AUDIT_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          test "$REVISION" = "$(git rev-parse HEAD)"
+          node scripts/sign-software-audit.mjs "$REVISION" "${GITHUB_REF_NAME#v}" "$DIGEST"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-software-audit-${{ github.ref_name }}
+          path: artifacts/software-audit/
+          if-no-files-found: error

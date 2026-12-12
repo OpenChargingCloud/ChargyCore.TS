@@ -1,0 +1,175 @@
+{
+  "seed": 20261212,
+  "properties": {
+    "CHARGY-INV-001": {
+      "predicate": "verify(sign(r),r) = allValid ∧ verify(sign(r),r′) = noneValid for r′.value ≠ r.value",
+      "runs": 64,
+      "examples": [
+        {
+          "value": 1000,
+          "scalar": 1,
+          "encoding": "base64"
+        }
+      ]
+    },
+    "CHARGY-INV-002": {
+      "predicate": "validSignature ∧ noExternalTrust ⇒ keyTrust = not-evaluated",
+      "runs": 24,
+      "examples": [
+        {
+          "claim": "verified",
+          "nonce": 0
+        }
+      ]
+    },
+    "CHARGY-INV-003": {
+      "predicate": "session(A,[A]) = session(A,[A,B]) = session(A,[B,A]) for distinct sessions A,B",
+      "runs": 32,
+      "examples": [
+        {
+          "a": "explicit",
+          "b": "explicit",
+          "value": 0,
+          "tampered": true
+        },
+        {
+          "a": "base64",
+          "b": "hex",
+          "value": 1,
+          "tampered": false
+        }
+      ]
+    },
+    "CHARGY-INV-004": {
+      "predicate": "missingIssuer(A) ⇒ verify(A ∣ donor B) = unknownPublicKey",
+      "runs": 32,
+      "examples": [
+        {
+          "value": 1,
+          "scalar": 2,
+          "encoding": "hex"
+        }
+      ]
+    },
+    "CHARGY-INV-005": {
+      "predicate": "status(t) = revoked ⇔ t ≥ effectiveAt for an otherwise valid assignment",
+      "runs": 32,
+      "examples": [
+        0,
+        1,
+        -1800000,
+        -1799999
+      ]
+    },
+    "CHARGY-INV-006": {
+      "predicate": "ΔJ = (end − begin) × J(unit) × 10^(alreadyScaled ? 0 : scale)",
+      "runs": 512,
+      "examples": [
+        {
+          "unit": "WATT_HOUR",
+          "scale": -1,
+          "start": "110281",
+          "delta": 6484,
+          "scaled": false
+        },
+        {
+          "unit": "mJ",
+          "scale": 6,
+          "start": "999999999999999999999999999999999999",
+          "delta": -1,
+          "scaled": true
+        }
+      ]
+    },
+    "CHARGY-INV-007": {
+      "predicate": "V = u² + v² − 2ρuv, conforming ⇔ T ≥ |Δ| ∧ (T − |Δ|)² ≥ 4V",
+      "runs": 384,
+      "examples": [
+        {
+          "delta": 100,
+          "u": 10,
+          "v": 10,
+          "rho": 1,
+          "tolerance": 120
+        },
+        {
+          "delta": -100,
+          "u": 10,
+          "v": 10,
+          "rho": 1,
+          "tolerance": 80
+        }
+      ]
+    },
+    "CHARGY-INV-008": {
+      "predicate": "verified ⇔ minₜ distinctOperators(t) ≥ quorum for valid assignments",
+      "runs": 32,
+      "examples": [
+        {
+          "count": 2,
+          "quorum": 2,
+          "partial": true
+        },
+        {
+          "count": 2,
+          "quorum": 2,
+          "partial": false
+        }
+      ]
+    },
+    "CHARGY-INV-009": {
+      "predicate": "decode(encode(R)) = R ∧ replay(R,bytes) ∧ ¬replay(R,bytes ∥ LF)",
+      "runs": 24,
+      "examples": [
+        {
+          "value": 1000,
+          "scalar": 3,
+          "encoding": "explicit",
+          "invalid": true
+        }
+      ]
+    },
+    "CHARGY-INV-010": {
+      "predicate": "decode(k₁) = decode(k₂) ⇒ reject({k₁:a,k₂:b})",
+      "runs": 512,
+      "examples": [
+        {
+          "key": "signatures",
+          "depth": 1
+        },
+        {
+          "key": "__proto__",
+          "depth": 0
+        }
+      ]
+    },
+    "CHARGY-INV-011": {
+      "predicate": "verify(C) ⇒ ¬verify(flipSignatureBit(C,i)) ∧ ¬verify(truncate(C,n))",
+      "runs": 384,
+      "examples": [
+        {
+          "bit": 0,
+          "cut": 1
+        },
+        {
+          "bit": 511,
+          "cut": 0
+        }
+      ]
+    },
+    "CHARGY-INV-012": {
+      "predicate": "decode(DER(r,s)) = (r,s) ∧ reject(truncated ∨ padded ∨ trailing bytes)",
+      "runs": 512,
+      "examples": [
+        {
+          "r": 1,
+          "s": 127,
+          "suffix": [
+            0
+          ],
+          "cut": 7
+        }
+      ]
+    }
+  }
+}

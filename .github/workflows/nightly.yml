@@ -22,6 +22,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  generated-invariants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18'
+          cache: npm
+      - run: npm ci
+      - name: Exercise all invariants with a fresh reproducible seed
+        env:
+          CHARGY_PROPERTY_SEED: ${{ github.run_number }}
+          CHARGY_PROPERTY_RUNS: '1024'
+        run: |
+          echo "Seed $CHARGY_PROPERTY_SEED"
+          npm run test:properties -- --reporter=default --reporter=json --outputFile.json=artifacts/properties.json
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-invariants-${{ github.run_number }}
+          path: |
+            artifacts/properties.json
+            artifacts/counterexamples/*.json
+            documentation/invariants.json
+
   # Exactly what the gate runs, on the same three legs. Repeating a suite that
   # is green and deterministic sounds pointless, but two things do move under
   # it: a test that only fails sometimes shows up over many runs rather than in

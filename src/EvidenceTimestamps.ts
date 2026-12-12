@@ -20,7 +20,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, CoseSign1, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
-import { signEvidencePayload } from "./VerificationReportCose";
+import { signEvidencePayload } from "./EvidenceCose";
 
 export const evidenceTimestampContext = "https://open.charging.cloud/contexts/evqi/evidenceTimestamp/v1";
 export const evidenceTimestampContentType = "application/vnd.openchargingcloud.evqi-evidence-timestamp+cbor";

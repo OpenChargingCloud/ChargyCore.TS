@@ -9,6 +9,19 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Added
+
+- Add twelve executable invariants for signed readings, source isolation, key
+  history, metrology, reports and parsers. Record seeded fast-check runs in
+  audit evidence, retain minimized failures and exercise larger nightly samples.
+- Extend the bilingual requirements matrix to all implementation modules and
+  Node suites, with reverse mappings and transitive change impact.
+- Check runtime layer boundaries and cycles. Separate network access, archive
+  limits and COSE primitives while retaining the public package exports.
+- Build deterministic software audit ZIPs with source, coverage, test evidence,
+  SBOMs and the reproducible npm tarball. Verify detached Ed25519 signatures
+  offline and isolate tag signing from preview builds.
+
 ### Fixed
 
 - Validate every OCMF entry in OCPI signed values and reject incomplete or

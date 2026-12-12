@@ -222,6 +222,1062 @@
   ],
   "requirements": [
 {
+  "id": "CHARGY-INV-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Every generated EV reading verifies before a signed value is changed. The same signature must then fail.",
+    "de": "Jeder erzeugte EV-Messwert ist vor der Änderung gültig. Nach Änderung des signierten Werts muss dieselbe Signatur scheitern."
+  },
+  "threats": [
+    "T-02"
+  ],
+  "implementation": [
+    "src/EVMeasurementVerification.ts",
+    "src/DocumentSignatures.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/CTR-EV/signed-reading.json"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-001"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-002",
+  "category": "trust",
+  "requirement": {
+    "en": "An embedded POI proof and an imported verdict cannot authorize a meter key without external trust.",
+    "de": "Ein eingebetteter POI-Nachweis und ein importiertes Urteil können ohne externes Vertrauen keinen Zählerschlüssel autorisieren."
+  },
+  "threats": [
+    "T-04",
+    "T-05"
+  ],
+  "implementation": [
+    "src/MeterKeyTrust.ts",
+    "src/EmbeddedEvidence.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/POISession/completed-session-with-evse-proof.chargy"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-002"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-003",
+  "category": "container",
+  "requirement": {
+    "en": "Independent CTRs keep the same session verdict in either order, including colliding key IDs.",
+    "de": "Unabhängige CTRs behalten ihr Sitzungsurteil in beiden Reihenfolgen, auch bei kollidierenden Schlüssel-IDs."
+  },
+  "threats": [
+    "T-01",
+    "T-04"
+  ],
+  "implementation": [
+    "src/chargy.ts",
+    "src/CTRSource.ts",
+    "src/EVMeasurementVerification.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/CTR-EV/signed-reading.json"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-003"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-004",
+  "category": "trust",
+  "requirement": {
+    "en": "A second CTR cannot supply a missing issuer and key to an independent receipt.",
+    "de": "Ein zweiter CTR kann fehlende Aussteller und Schlüssel eines unabhängigen Belegs nicht ersetzen."
+  },
+  "threats": [
+    "T-04",
+    "T-06"
+  ],
+  "implementation": [
+    "src/chargy.ts",
+    "src/EVSignaturePolicy.ts",
+    "src/DocumentSignatures.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/CTR-EV/signed-reading.json"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-004"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-005",
+  "category": "trust",
+  "requirement": {
+    "en": "Historical revocation applies to each reading from the effective millisecond inclusive.",
+    "de": "Ein historischer Widerruf gilt je Messwert ab der Wirksamkeitsgrenze einschließlich der ersten Millisekunde."
+  },
+  "threats": [
+    "T-04",
+    "T-10"
+  ],
+  "implementation": [
+    "src/MeterKeyTrust.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/POISession/completed-session-with-evse-proof.chargy"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-005"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-006",
+  "category": "metrology",
+  "requirement": {
+    "en": "Equivalent unit and scale encodings yield exact joules and identical signed deltas without double scaling.",
+    "de": "Gleichwertige Einheiten und Skalen ergeben exakte Joulewerte und identische vorzeichenbehaftete Differenzen ohne Doppelskalierung."
+  },
+  "threats": [
+    "T-07"
+  ],
+  "implementation": [
+    "src/EnergyQuantities.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-006"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-007",
+  "category": "metrology",
+  "requirement": {
+    "en": "Decide a two-reading uncertainty budget from exact covariance before rounding, independently of term order.",
+    "de": "Bei zwei Ablesungen entscheidet die exakte Kovarianz vor der Rundung und unabhängig von der Reihenfolge der Terme."
+  },
+  "threats": [
+    "T-07"
+  ],
+  "implementation": [
+    "src/MeasurementUncertainty.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-007"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-008",
+  "category": "trust",
+  "requirement": {
+    "en": "Insufficient independent operators at any reading prevent verified historical trust.",
+    "de": "Fehlen unabhängige Betreiber bei einer Ablesung, bleibt die historische Vertrauensprüfung unbestätigt."
+  },
+  "threats": [
+    "T-04",
+    "T-05"
+  ],
+  "implementation": [
+    "src/MeterKeyTrust.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/POISession/completed-session-with-evse-proof.chargy"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-008"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-009",
+  "category": "audit",
+  "requirement": {
+    "en": "JSON, Metrological CBOR and COSE preserve the report. Replay binds even semantically irrelevant input bytes.",
+    "de": "JSON, Metrological CBOR und COSE erhalten den Bericht. Die Wiederholung bindet auch semantisch irrelevante Eingabebytes."
+  },
+  "threats": [
+    "T-09"
+  ],
+  "implementation": [
+    "src/VerificationReport.ts",
+    "src/VerificationReportCose.ts",
+    "src/EvidenceCose.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/CTR-EV/signed-reading.json"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-009"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-010",
+  "category": "container",
+  "requirement": {
+    "en": "A repeated JSON key is rejected even when its second occurrence uses Unicode escapes.",
+    "de": "Doppelte JSON-Schlüssel werden auch dann abgelehnt, wenn der zweite Schlüssel Unicode-Escapes nutzt."
+  },
+  "threats": [
+    "T-01",
+    "T-02"
+  ],
+  "implementation": [
+    "src/interfaces/chargyLib.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-010"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-011",
+  "category": "signature",
+  "requirement": {
+    "en": "A changed COSE signature or truncated signed report cannot be verified.",
+    "de": "Eine veränderte COSE-Signatur oder ein abgeschnittener signierter Bericht darf nicht verifizieren."
+  },
+  "threats": [
+    "T-02",
+    "T-09"
+  ],
+  "implementation": [
+    "src/VerificationReportCose.ts",
+    "src/EvidenceCose.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/CTR-EV/signed-reading.json"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-011"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-012",
+  "category": "signature",
+  "requirement": {
+    "en": "Decode minimal DER signature integers and reject truncation, unnecessary padding and trailing bytes.",
+    "de": "Minimal kodierte DER-Signaturkomponenten lesen und abgeschnittene, unnötig aufgefüllte oder verlängerte Daten ablehnen."
+  },
+  "threats": ["T-02"],
+  "implementation": ["src/ASN1.ts"],
+  "tests": [{"file": "tests/Invariants.tests.ts", "cases": ["CHARGY-INV-012"]}]
+},
+{
+  "id": "CHARGY-DER-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Validate key identifiers and reject non-minimal or trailing DER data.",
+    "de": "Schlüsselkennungen prüfen und nicht minimale oder angehängte DER-Daten ablehnen."
+  },
+  "threats": [
+    "T-03",
+    "T-04"
+  ],
+  "implementation": [
+    "src/ASN1.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/ASN1.tests.ts",
+      "cases": [
+        "decodes a standard P-256 SubjectPublicKeyInfo",
+        "decodes an Ed25519 SubjectPublicKeyInfo without parameter OID",
+        "rejects SPKI with trailing bytes, unused bits, or non-minimal DER length",
+        "decodes a valid DER ECDSA signature",
+        "rejects negative, zero, non-minimal, or trailing-data DER ECDSA signatures"
+      ]
+    },
+    {
+      "file": "tests/SecurityHardening.tests.ts",
+      "cases": [
+        "rejects SPKI public keys whose curve OID does not match the OCMF signature algorithm"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-JCS-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Order JSON keys deterministically and reject values outside the canonical profile.",
+    "de": "JSON-Schlüssel deterministisch sortieren und Werte außerhalb des kanonischen Profils ablehnen."
+  },
+  "threats": [
+    "T-02",
+    "T-09"
+  ],
+  "implementation": [
+    "src/interfaces/CryptoUtils.ts",
+    "src/DocumentSignatures.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/CanonicalJSON.test.ts",
+      "cases": [
+        "serializes object properties in ordinal order without whitespace",
+        "keeps array order and canonicalizes objects inside arrays",
+        "uses RFC 8259 JSON string escaping and UTF-8 bytes",
+        "serializes URLs as regular JSON string values",
+        "serializes timestamps as regular JSON string values",
+        "rejects values that are not valid JSON values",
+        "rejects sparse arrays and non-index array properties",
+        "rejects circular references and unsupported objects"
+      ]
+    },
+    {
+      "file": "tests/CryptoUtils.test.ts",
+      "cases": [
+        "returns false when signed JSON has been changed",
+        "returns false for missing or malformed signatures"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-SUITES-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Check the configured EC, EdDSA and ML-DSA suites and enforce Ed25519ctx domain separation.",
+    "de": "Konfigurierte EC-, EdDSA- und ML-DSA-Verfahren prüfen und die Kontexttrennung für Ed25519ctx erzwingen."
+  },
+  "threats": [
+    "T-03"
+  ],
+  "implementation": [
+    "src/SignatureCrypto.ts",
+    "src/interfaces/CryptoUtils.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/CryptoUtils.test.ts",
+      "cases": [
+        "signs and verifies with the ECDSA-secp256k1 provider",
+        "signs and verifies with the ECDSA-P256 provider",
+        "signs and verifies with the ECDSA-P384 provider",
+        "signs and verifies with the ECDSA-P521 provider",
+        "signs and verifies with the Ed25519 provider",
+        "signs and verifies with the Ed25519ctx provider",
+        "signs and verifies with the Ed25519ph provider",
+        "signs and verifies with the Ed448 provider",
+        "signs and verifies with the Ed448ph provider",
+        "signs and verifies with the ML-DSA-44 provider",
+        "signs and verifies with the ML-DSA-65 provider",
+        "signs and verifies with the ML-DSA-87 provider",
+        "rejects Ed25519ctx with no context when signing and verifying",
+        "rejects Ed25519ctx with empty context when signing and verifying",
+        "reports a stored Ed25519ctx signature without its context as invalid",
+        "persists an Ed25519ctx domain-separation context"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-LEGACY-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Limit legacy secp224k1 to verification and reject invalid points and signature components.",
+    "de": "Für secp224k1 nur Verifikation anbieten und ungültige Punkte oder Signaturkomponenten ablehnen."
+  },
+  "threats": [
+    "T-03",
+    "T-04"
+  ],
+  "implementation": [
+    "src/interfaces/secp224k1.ts",
+    "src/ACrypt.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/secp224k1.tests.ts",
+      "cases": [
+        "does not expose insecure signing or key-generation methods on the public API",
+        "accepts the generator point as being on the curve",
+        "rejects points that are not on the curve",
+        "rejects points whose coordinates are not reduced",
+        "verifies a valid signature over a pre-truncated hash",
+        "rejects a signature that was made over a different hash",
+        "returns false instead of computing with an off-curve public key",
+        "still rejects out-of-range signature components"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-DOCUMENT-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Report each document and log signature separately, including missing keys and excluded fields.",
+    "de": "Dokument- und Logsignaturen einzeln prüfen und fehlende Schlüssel sowie ausgeschlossene Felder berücksichtigen."
+  },
+  "threats": [
+    "T-02",
+    "T-04",
+    "T-08"
+  ],
+  "implementation": [
+    "src/DocumentSignatures.ts",
+    "src/LiveLinkPublicKeys.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/DocumentSignatures.tests.ts",
+      "cases": [
+        "verifies every signature of a signed live link",
+        "finds the public keys of the operator, the energy meter and the grid operator",
+        "reports a document without signatures as unsigned",
+        "notices when the signed content was changed",
+        "ignores what the signatures do not cover",
+        "reports a signature whose key the document does not carry",
+        "reports an algorithm it does not know, rather than guessing",
+        "reports malformed entries instead of throwing",
+        "mixes outcomes when only one signature is broken",
+        "verifies a log message against the keys of the enclosing document",
+        "notices a log message that was changed after it was signed",
+        "reports a log message without signatures as unsigned",
+        "cannot judge a log message when the enclosing document lists no matching key"
+      ]
+    },
+    {
+      "file": "tests/SecurityHardening.tests.ts",
+      "cases": [
+        "does not mutate caller excludedProperties and reports effective excludedProperties"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-KEYIO-001",
+  "category": "trust",
+  "requirement": {
+    "en": "Preserve key identity across supported COSE, PEM and SPKI encodings. Surface undecodable keys.",
+    "de": "Schlüsselidentitäten bei COSE, PEM und SPKI erhalten und nicht dekodierbare Schlüssel melden."
+  },
+  "threats": [
+    "T-03",
+    "T-04"
+  ],
+  "implementation": [
+    "src/LiveLinkPublicKeys.ts",
+    "src/interfaces/IPublicKeyInfo.ts",
+    "src/chargy.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/LiveLinkPublicKeys.tests.ts",
+      "cases": [
+        "a P-256 key as a COSE key verifies what its SubjectPublicKeyInfo twin verifies",
+        "a COSE key with a private-use crv says that its curve cannot be expressed",
+        "a SubjectPublicKeyInfo may travel as base64url",
+        "a SubjectPublicKeyInfo may travel as PEM",
+        "a key in an encoding nobody reads is reported, not dropped",
+        "an undecodable meter key is distinct from a cryptographic signature failure",
+        "an EdDSA key becomes the raw key its verifier takes",
+        "a value that does not decode is an invalid key, not an unknown format",
+        "a COSE key signs a document like any other key, because it has a key id"
+      ]
+    },
+    {
+      "file": "tests/PublicKeyFiles.tests.ts",
+      "cases": [
+        "recognizes 001-01_Ed25519.publicKey.pem",
+        "recognizes 001-01_Ed448.publicKey.pem",
+        "recognizes 001-01_ML-DSA-44.publicKey.pem",
+        "recognizes 001-01_ML-DSA-65.publicKey.pem",
+        "recognizes 001-01_ML-DSA-87.publicKey.pem"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-SHAPE-001",
+  "category": "container",
+  "requirement": {
+    "en": "Check file payloads, CTR containers and public key records at the public API.",
+    "de": "Dateidaten, CTR-Container und öffentliche Schlüssel an der öffentlichen API prüfen."
+  },
+  "threats": [
+    "T-01",
+    "T-09"
+  ],
+  "implementation": [
+    "src/interfaces/chargyInterfaces.ts",
+    "src/interfaces/IChargeTransparencyRecord.ts",
+    "src/interfaces/IPublicKeyInfo.ts",
+    "src/index.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/chargyInterfaces.tests.ts",
+      "cases": [
+        "accepts browser file payloads backed by ArrayBuffer or Uint8Array",
+        "rejects malformed file info objects"
+      ]
+    },
+    {
+      "file": "tests/data-structures.test.ts",
+      "cases": [
+        "recognizes a charge transparency record by its required structural fields",
+        "recognizes public key info and rejects incomplete keys",
+        "recognizes public key lookup containers"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-NETWORK-001",
+  "category": "transport",
+  "requirement": {
+    "en": "Do not fetch detected URLs by default. Allow an explicit application resolver.",
+    "de": "Erkannte URLs standardmäßig nicht abrufen. Eine explizite Auflösung durch die Anwendung zulassen."
+  },
+  "threats": [
+    "T-01",
+    "T-08"
+  ],
+  "implementation": [
+    "src/Network.ts",
+    "src/interfaces/IURL.ts",
+    "src/chargy.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/SimpleURLs.tests.ts",
+      "cases": [
+        "recognizes HTTP and HTTPS URLs",
+        "converts a URL string into an IURL object",
+        "validates the optional IURL properties",
+        "resolves URLs as application/chargy when enabled",
+        "does not request detected URLs by default",
+        "allows the complete URL resolution to be replaced",
+        "recognizes a URL read from the existing QR code fixture"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-LIMITS-001",
+  "category": "container",
+  "requirement": {
+    "en": "Enforce nesting, byte and entry limits before accepting imported evidence.",
+    "de": "Verschachtelung, Datenmenge und Eintragszahl beim Import begrenzen."
+  },
+  "threats": [
+    "T-01"
+  ],
+  "implementation": [
+    "src/ResourceLimits.ts",
+    "src/chargy.ts",
+    "src/EvidenceArchive.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/SecurityHardening.tests.ts",
+      "cases": [
+        "stops extracting nested archives beyond MAX_ARCHIVE_NESTING_DEPTH",
+        "aborts gzip streams exceeding MAX_DECOMPRESSED_BYTES",
+        "rejects ZIP archives declaring more than MAX_ARCHIVE_ENTRIES entries"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-ADAPTER-001",
+  "category": "transport",
+  "requirement": {
+    "en": "Route PDF and image data through platform adapters. Repeat media checks in the packed browser suite.",
+    "de": "PDF- und Bilddaten über Plattformadapter verarbeiten. Medienprüfung im gepackten Browserpaket wiederholen."
+  },
+  "threats": [
+    "T-01"
+  ],
+  "implementation": [
+    "src/qrCodeReader.ts",
+    "src/qrcode/node.ts",
+    "src/qrcode/browser.ts",
+    "src/qrcode/runtime.ts",
+    "src/qrcode/types.ts",
+    "src/pdfjs/browser.ts",
+    "src/pdfjs/node.ts",
+    "src/pdfjs/runtime.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/SAFE.tests.ts",
+      "cases": [
+        "SAFE Testdata 02 with XML namespace via PDF/A-3"
+      ]
+    },
+    {
+      "file": "tests/ALFEN.tests.ts",
+      "cases": [
+        "ALFEN Testdata 03 - SAFE XML-Container as QR Code PNG",
+        "ALFEN Testdata 03 - SAFE XML-Container as QR Code JPEG",
+        "ALFEN Testdata 03 - SAFE XML-Container as QR Code SVG",
+        "ALFEN Testdata 03 - QR Code png (image/png) can be decoded",
+        "ALFEN Testdata 03 - QR Code png (undefined) can be decoded",
+        "ALFEN Testdata 03 - QR Code svg (image/svg+xml) can be decoded"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-DETAILS-001",
+  "category": "audit",
+  "requirement": {
+    "en": "Keep verification details structured and independent of HTML rendering.",
+    "de": "Prüfdetails strukturiert und unabhängig von der HTML-Darstellung bereitstellen."
+  },
+  "threats": [
+    "T-09"
+  ],
+  "implementation": [
+    "src/MeasurementDetails.ts",
+    "src/ACrypt.ts",
+    "src/OCMF.ts",
+    "src/chargy.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/SecurityHardening.tests.ts",
+      "cases": [
+        "CheckMeterPublicKeySignatureResult returns structured data without HTML markup",
+        "OCMFv1_x.BuildMeasurementDetails returns a pure DOM-free model",
+        "OCMFv1_x does not overwrite an earlier invalid measurement with a later valid one",
+        "Alfen, BSM, EMH, GDF and Mennekes preserve failure when a second measurement succeeds"
+      ]
+    },
+    {
+      "file": "tests/OCMFDiagnostics.tests.ts",
+      "cases": [
+        "records a structured reason (i18n key + raw detail) on the OCMF document",
+        "omits the technical detail when none is supplied (e.g. a genuine mismatch)"
+      ]
+    },
+    {
+      "file": "tests/OCMFErrorPropagation.tests.ts",
+      "cases": [
+        "surfaces a wrong public key as a structured error on the measurement value result"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-LINK-001",
+  "category": "transport",
+  "requirement": {
+    "en": "Check live-link timestamps and transport headers and distinguish unsigned or modified log messages.",
+    "de": "Zeitstempel und Transportheader von Live-Links prüfen und unsignierte oder veränderte Logmeldungen unterscheiden."
+  },
+  "threats": [
+    "T-08",
+    "T-09"
+  ],
+  "implementation": [
+    "src/interfaces/IChargeTransparencyLiveLink.ts",
+    "src/LiveSessionContinuity.ts",
+    "src/chargy.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/ChargeTransparencyLiveLink.tests.ts",
+      "cases": [
+        "recognizes live links by their JSON-LD context",
+        "parses the signed meter values of a live link into a verified CTR",
+        "verifies the signatures over the whole document",
+        "verifies the signatures a log message carries over itself",
+        "warns when a log message was changed after it was signed",
+        "warns about a log message that carries no signature of its own",
+        "warns about a broken document signature, but still reads the document",
+        "warns about an unsigned document, but still reads it",
+        "keeps the timestamp the document states, and requires one",
+        "reads the custom headers of an https transport",
+        "validates the custom headers on every transport",
+        "records the session's tariff changes in the OCMF tariff text",
+        "marks the readings at which the tariff changes with TX \"T\""
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-OCMFID-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Derive session identity from the document and preserve signed firmware and cable data across wrappers.",
+    "de": "Sitzungsidentität aus dem Dokument ableiten und signierte Firmware- und Kabeldaten über Containergrenzen erhalten."
+  },
+  "threats": [
+    "T-02",
+    "T-04"
+  ],
+  "implementation": [
+    "src/OCMF.ts",
+    "src/SAFE_XML.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/OCMFSessionIdentity.tests.ts",
+      "cases": [
+        "derives an id from the document instead of using a constant",
+        "gives the same record the same id every time",
+        "gives the same id whatever the line endings are",
+        "gives different records different ids",
+        "takes the session start and end from the readings",
+        "mirrors the session timespan onto the record"
+      ]
+    },
+    {
+      "file": "tests/OCMFVersions.tests.ts",
+      "cases": [
+        "randomized version data covers EVSEID and CBIDC mappings",
+        "maps signed CF onto a CBIDC charging station firmware",
+        "signed CF overrides container charging station firmware for EVSEID",
+        "signed LC overrides matching container cable data"
+      ]
+    },
+    {
+      "file": "tests/SAFE_withChargyExtensions.tests.ts",
+      "cases": [
+        "SAFE chargingStation context is parsed into a JSON object",
+        "SAFE OCMF v0.1 with chargingStation extensions is merged into the CTR",
+        "SAFE OCMF v0.1 chargingStation extensions are wired into the charging station and EVSE"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-MODERN-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Verify EdDSA and ML-DSA vectors and distinguish key mismatches from unsupported algorithms.",
+    "de": "EdDSA- und ML-DSA-Vektoren prüfen und Schlüsselkonflikte von unbekannten Verfahren unterscheiden."
+  },
+  "threats": [
+    "T-03",
+    "T-04"
+  ],
+  "implementation": [
+    "src/OCMF.ts",
+    "src/OCMFKeyProfiles.ts",
+    "src/MeterKeyVerification.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/OCMFModernSignatures.tests.ts",
+      "cases": [
+        "detects and verifies 001-01_Ed25519.ocmf together with 001-01_Ed25519.publicKey.pem",
+        "detects and verifies 001-01_Ed448.ocmf together with 001-01_Ed448.publicKey.pem",
+        "detects and verifies 001-01_ML-DSA-44.ocmf together with 001-01_ML-DSA-44.publicKey.pem",
+        "detects and verifies 001-01_ML-DSA-65.ocmf together with 001-01_ML-DSA-65.publicKey.pem",
+        "detects and verifies 001-01_ML-DSA-87.ocmf together with 001-01_ML-DSA-87.publicKey.pem",
+        "verifies 001-01_Ed25519.ocmf using EdDSA-Ed25519",
+        "verifies 001-01_Ed448.ocmf using EdDSA-Ed448",
+        "verifies 001-01_ML-DSA-44.ocmf using ML-DSA-44",
+        "verifies 001-01_ML-DSA-65.ocmf using ML-DSA-65",
+        "verifies 001-01_ML-DSA-87.ocmf using ML-DSA-87"
+      ]
+    },
+    {
+      "file": "tests/OCMFAndMeterKeyBranchCoverage.tests.ts",
+      "cases": [
+        "ocmfSessionMaterial rejects missing raw documents, wrong meter count, and unsupported container key encodings",
+        "verifyOCMFSessionWithMeterKey handles meter serial conflict, unreadable/non-canonical keys, and malformed originals",
+        "verifyOCMFSessionWithMeterKey checks signed CT/CI identity, SA algorithm, historical coverage, and mid-check expiry",
+        "verifyHistoricalOCMFSession rejects one signed document switching bindings between readings",
+        "verifies multi-curve ECDSA (secp256k1, P-384/SHA-256, P-384/SHA-384, P-521/SHA-512) and rejects tampered signatures",
+        "verifies EdDSA-Ed25519, EdDSA-Ed448, ML-DSA-44 and handles raw key decoding errors",
+        "handles public key encodings (explicit & guessed hex/base32/base64, IPublicKeyXY, multi-key candidates) and SPKI/SA errors"
+      ]
+    },
+    {
+      "file": "tests/WWCPComposite.tests.ts",
+      "cases": [
+        "covers every supported OCMF composite profile"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-PRICE-001",
+  "category": "metrology",
+  "requirement": {
+    "en": "Bind tariff comparisons to the original start, handle competing starts and compare exact rates.",
+    "de": "Tarifvergleich an den Originalstart binden, konkurrierende Starts erkennen und Preise exakt vergleichen."
+  },
+  "threats": [
+    "T-02",
+    "T-07"
+  ],
+  "implementation": [
+    "src/SessionPriceContext.ts",
+    "src/OCMF_BET_TariffTextExtension.ts",
+    "src/OCMF.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/MeterKeyVerification.tests.ts",
+      "cases": [
+        "discovers a unique original start and binds its unchanged complete document bytes",
+        "never trusts cached payloads or displayed timestamps when discovering original price context",
+        "can verify the first start before an end reading exists",
+        "a second competing start never acquires an implicit price subject",
+        "compares exact raw cents without rounding and distinguishes unsupported conditions"
+      ]
+    },
+    {
+      "file": "tests/OCMFTariffText.tests.ts",
+      "cases": [
+        "parses profile 001 and creates energy plus delayed blocking prices",
+        "parses profile 002 and creates blocking prices after charging",
+        "parses profile 003 and creates a time-based price",
+        "rejects malformed or unsupported tariff texts"
+      ]
+    },
+    {
+      "file": "tests/OCMF_BET_TariffTextExtension.tests.ts",
+      "cases": [
+        "001/001-01 matches its expected CTR tariff mapping",
+        "001/001-02 matches its expected CTR tariff mapping",
+        "001/001-03 matches its expected CTR tariff mapping",
+        "002/002-01 matches its expected CTR tariff mapping",
+        "002/002-02 matches its expected CTR tariff mapping",
+        "002/002-03 matches its expected CTR tariff mapping",
+        "003/003-01 matches its expected CTR tariff mapping",
+        "003/003-02 matches its expected CTR tariff mapping",
+        "003/003-03 matches its expected CTR tariff mapping"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-CLOCK-001",
+  "category": "metrology",
+  "requirement": {
+    "en": "Reconstruct signed times under explicit offsets and check the requested reference clock.",
+    "de": "Signierte Zeitangaben mit explizitem Versatz rekonstruieren und die angeforderte Referenzuhr prüfen."
+  },
+  "threats": [
+    "T-02",
+    "T-07"
+  ],
+  "implementation": [
+    "src/interfaces/chargyLib.ts",
+    "src/EVClockAlignment.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/Timestamps.tests.ts",
+      "cases": [
+        "writes the same bytes in every time zone for an explicit UTC offset",
+        "writes the same bytes in every time zone for a UTC timestamp",
+        "writes the same bytes in every time zone for no zone at all",
+        "resolves the German offset including daylight saving time",
+        "resolves other time zones on request",
+        "formats unix timestamps to ISO-8601 in UTC and with explicit offsets"
+      ]
+    },
+    {
+      "file": "tests/EVExtensionsM2.tests.ts",
+      "cases": [
+        "uses the requested ev clock and peer identity",
+        "uses the requested evse clock and peer identity",
+        "uses the requested meter clock and peer identity"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-SCHEDULE-001",
+  "category": "metrology",
+  "requirement": {
+    "en": "Bind scheduled readings to the requested series, clock and tolerance boundary.",
+    "de": "Angeforderte Ablesungen der richtigen Messreihe, Uhr und Toleranzgrenze zuordnen."
+  },
+  "threats": [
+    "T-06",
+    "T-07"
+  ],
+  "implementation": [
+    "src/ScheduledReadingVerification.ts",
+    "src/EVClockAlignment.ts",
+    "src/EVMeasurementVerification.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/EVExtensionsM2.tests.ts",
+      "cases": [
+        "resolves scheduled reading evidence (below)",
+        "resolves scheduled reading evidence (boundary)",
+        "resolves scheduled reading evidence (above)",
+        "resolves scheduled reading evidence (wrong page)",
+        "resolves scheduled reading evidence (wrong request)",
+        "resolves scheduled reading evidence (wrong series)",
+        "resolves scheduled reading evidence (wrong clock)",
+        "resolves scheduled reading evidence (no coverage)",
+        "resolves scheduled reading evidence (clock step)",
+        "resolves scheduled reading evidence (overlap)",
+        "resolves scheduled reading evidence (anonymous miss)",
+        "verifies scheduled signed meter reading requests with clock-offset alignment and missed-reading detection"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-EVENT-001",
+  "category": "signature",
+  "requirement": {
+    "en": "Check control pilot events and preserve confirmation and countersignature evidence in merged sessions.",
+    "de": "Control-Pilot-Ereignisse prüfen und Bestätigungs- sowie Gegenzeichnungsnachweise beim Zusammenführen erhalten."
+  },
+  "threats": [
+    "T-06",
+    "T-07"
+  ],
+  "implementation": [
+    "src/EVMeasurementVerification.ts",
+    "src/EVConfirmationVerification.ts",
+    "src/EVSignaturePolicy.ts",
+    "src/interfaces/IChargeTransparencyRecordEV.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/EVExtensionsM2.tests.ts",
+      "cases": [
+        "verifies hash-chained EV confirmations (accepted + rejected with errorCode/I18N + countersignature) and catches broken chains or missing errorCode",
+        "verifies CP_STATE_CHANGED events in legallyRelevantLogMessages with clock alignment"
+      ]
+    },
+    {
+      "file": "tests/EVGoldenFixturesAndCoverage.tests.ts",
+      "cases": [
+        "verifies the frozen full-session-ctr-ev.json golden fixture end-to-end via Chargy",
+        "merges the frozen dual-ctr-station.json and dual-ctr-vehicle.json golden fixtures preserving conflicts and merging countersignatures & auxiliary evidence",
+        "verifies the frozen binary confirmation-countersigned.cose golden fixture and its CBOR Tag 44252 structure",
+        "covers EVDualCTRMerge station reading contradiction and empty-CTR warning branches",
+        "verifies simulated 40-min DC winter session (18 intermediate readings, tapering power, variable EV heating, 10-min clock sync, 20 signed confirmations)",
+        "verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and reconciliation deviation"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-MCBOR-001",
+  "category": "metrology",
+  "requirement": {
+    "en": "Preserve declared resolution and uncertainty and convert only designated quantity fields.",
+    "de": "Angegebene Auflösung und Unsicherheit erhalten und nur vorgesehene Größenfelder umwandeln."
+  },
+  "threats": [
+    "T-02",
+    "T-07"
+  ],
+  "implementation": [
+    "src/EVMetrologicalCBOR.ts",
+    "src/interfaces/IChargeTransparencyRecordEV.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/MetrologicalTypes.tests.ts",
+      "cases": [
+        "recognizes context lists while rejecting malformed context entries",
+        "retains resolution and uncertainty through a CBOR reading",
+        "converts only schema-selected quantity fields"
+      ]
+    },
+    {
+      "file": "tests/EVGoldenFixturesAndCoverage.tests.ts",
+      "cases": [
+        "verifies the frozen binary confirmation-countersigned.cose golden fixture and its CBOR Tag 44252 structure",
+        "covers EVMetrologicalCBOR duration, energy, formatting, and non-strict/malformed-header branches"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-REPORTIO-001",
+  "category": "audit",
+  "requirement": {
+    "en": "Check policy consistency and the exact signed report payload. Keep negative outcomes signable.",
+    "de": "Konsistenz der Richtlinie und die signierten Berichtsbytes prüfen. Negative Ergebnisse müssen signierbar bleiben."
+  },
+  "threats": [
+    "T-03",
+    "T-09"
+  ],
+  "implementation": [
+    "src/VerificationReportSchema.ts",
+    "src/EvidenceCose.ts",
+    "src/VerificationReportCose.ts",
+    "src/VerificationReport.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/VerificationReport.tests.ts",
+      "cases": [
+        "snapshots the exact input view, policy and verified readings before caller mutation",
+        "distinguishes identical verification results over byte-different sources and different trust inputs",
+        "preserves failures, mixed imports and absent data without fabricating a session",
+        "validates the frozen schema and report, including software version on live reports",
+        "verifies the P-384 COSE fixture independently with OpenSSL using the signed byte string",
+        "rejects ambiguous JSON, inconsistent policy, invalid dates and missing quantity tags",
+        "signs a report about invalid meter data and rejects wrong keys, changed bytes and detached envelopes",
+        "omits explicit undefined properties in evPublicKeys when computing policySha256"
+      ]
+    }
+  ]
+},
+{
   "id": "CHARGY-QUORUM-001",
   "category": "audit",
   "requirement": {

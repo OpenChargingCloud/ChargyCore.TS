@@ -3,6 +3,38 @@ import { expect, test } from "vitest";
 import { checkMatrix, checkResults, impact, render } from "../../scripts/audit-matrix.mjs";
 
 const source = () => JSON.parse(readFileSync(new URL("../../documentation/audit-matrix.json", import.meta.url), "utf8"));
+const profile = JSON.parse(readFileSync(new URL("../../documentation/invariants.json", import.meta.url), "utf8"));
+const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).devDependencies["fast-check"];
+
+function passed(title) {
+    const p = profile.properties[title];
+    return {title, status: "passed", ...(p ? {meta: {invariant: {id: title, seed: profile.seed, runs: p.runs,
+        regressions: p.examples.length, version, replay: false, skips: 0}}} : {})};
+}
+
+test("invariant evidence rejects orphan mappings, short runs, replays and unrecorded generator changes", () => {
+    const matrix = source();
+    const id = "CHARGY-INV-001";
+    const row = matrix.requirements.find(r => r.id === id);
+    for (const change of [
+        p => delete p.properties[id], p => p.properties[id].runs = 0, p => p.properties[id].examples = [],
+        p => p.properties.extra = p.properties[id], p => p.seed = 1.5
+    ]) {
+        const copy = structuredClone(profile);
+        change(copy);
+        expect(() => checkMatrix(matrix, copy)).toThrow();
+    }
+    const check = item => checkResults({requirements: [row]}, {success: true,
+        testResults: [{name: row.tests[0].file, assertionResults: [item]}]});
+    expect(check(passed(id))[0].invariant).toEqual(passed(id).meta.invariant);
+    for (const edit of [{seed: -1}, {runs: 1}, {regressions: 0}, {replay: true}, {skips: 1}, {version: "0"}]) {
+        const item = passed(id);
+        Object.assign(item.meta.invariant, edit);
+        expect(() => check(item)).toThrow(/non-standard/);
+    }
+    expect(() => check({title: id, status: "passed"})).toThrow();
+    expect(impact(matrix, ["tests/propertyHarness.ts"]).affected).toHaveLength(Object.keys(profile.properties).length);
+});
 
 test("the published audit matrix is closed and all controls have evidence", () => {
     checkMatrix(source());
@@ -34,7 +66,7 @@ test("exact test identity, uniqueness and successful execution are required", ()
         }
     }
     const report = {success: true, testResults: [...testResults].map(([name, cases]) =>
-        ({name, assertionResults: [...cases].map(title => ({title, status: "passed"}))}))};
+        ({name, assertionResults: [...cases].map(passed)}))};
     expect(checkResults(matrix, report).length).toBeGreaterThan(0);
     for (const change of [
         r => r.success = false,

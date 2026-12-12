@@ -44,6 +44,10 @@ import { readQRCodeTextFromImage }          from './qrCodeReader'
 import { importPdfJs }                      from '#pdfjs-runtime'
 import defaultValidationRules               from '../validationRules.json'
 import seekBzip                             from 'seek-bzip';
+import { MAX_ARCHIVE_NESTING_DEPTH, MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
+export { MAX_ARCHIVE_NESTING_DEPTH, MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
+import { resolveURL } from "./Network";
+
 import { createCompatibleCurve }            from './SignatureCrypto'
 import { decodeDERSubjectPublicKeyInfo }    from './ASN1'
 import * as documentSignatures              from './DocumentSignatures'
@@ -76,10 +80,6 @@ const pdfAttachmentTypes: ReadonlyArray<{ extension: string, type: string, info:
     { extension: '.json',   type: "application/json",   info: "A JSON file extracted from a PDF/A-3 or newer attachment"   },
     { extension: '.csv',    type: "text/csv",           info: "A CSV file extracted from a PDF/A-3 or newer attachment"    }
 ];
-
-export const MAX_ARCHIVE_NESTING_DEPTH: number = 5;
-export const MAX_ARCHIVE_ENTRIES:       number = 1000;
-export const MAX_DECOMPRESSED_BYTES:    number = 50 * 1024 * 1024; // 50 MiB
 
 export interface IMeterPublicKeySignatureCheckResult {
     readonly valid:  boolean;
@@ -234,56 +234,8 @@ export class Chargy {
     }
 
     private async resolveURL(url: simpleURL.IURL): Promise<simpleURL.IURL> {
-
-        if (!this.resolveURLs)
-            return url;
-
-        try
-        {
-
-            if (this.urlResolver != null)
-                return await this.urlResolver(url);
-
-            const response = await fetch(url.url, {
-                method:  "GET",
-                headers: {
-                    "Accept": "application/chargy"
-                }
-            });
-
-            if (!response.ok)
-                return url;
-
-            const resolvedURL: simpleURL.IURL = { ...url };
-            const contentType = response.headers.get("Content-Type")?.split(';')[0]?.trim().toLowerCase();
-
-            if (contentType === "application/chargy")
-                resolvedURL.serviceTypes = [ "chargy" ];
-
-            const responseBody = await response.text();
-
-            try
-            {
-                const serviceData: unknown = JSON.parse(responseBody);
-
-                if (chargyLib.isMandatoryJSONObject(serviceData))
-                    resolvedURL.serviceData = serviceData;
-            }
-            catch
-            {
-                // A non-JSON response body is valid and needs no service data.
-            }
-
-            return resolvedURL;
-
-        }
-        catch
-        {
-            return url;
-        }
-
+        return this.resolveURLs ? resolveURL(url, this.urlResolver) : url;
     }
-
 
     private fileNameWithoutExtension(fileName: string): string {
 

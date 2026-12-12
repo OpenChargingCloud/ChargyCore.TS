@@ -34,7 +34,7 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
       "tests/build/**"
     ],
     coverage: {
-      reporter: ["text", "html"],
+      reporter: ["text", "html", "json-summary"],
       include: ["src/**/*.ts"],
       exclude: [
         "src/declarations.d.ts",

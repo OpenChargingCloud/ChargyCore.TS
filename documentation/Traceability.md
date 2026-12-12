@@ -6,7 +6,9 @@ Each row describes a tested property of the named profile. It does not certify a
 
 Run `npm run audit:verify` to check the [matrix](audit-matrix.json) against the [schema](../schemas/audit-matrix-v1.schema.json), the generated pages, branch thresholds and actual Node test results.
 
-Use `npm run audit:impact -- src/OCPI.ts` for direct links. Without arguments the command compares the working tree with HEAD. Review unmapped files and indirect dependencies manually.
+Use `npm run audit:impact -- src/OCPI.ts` for direct links and transitive runtime dependants. Without arguments the command compares the working tree with HEAD. Review unmapped changes manually.
+
+The inventory covers 81 source files and 62 Node test suites. See [module rules](software-boundaries.json) and [audit procedure](SoftwareAudit.md). A link to a suite covers only the named cases in the matrix.
 
 ## Trust boundaries
 
@@ -22,21 +24,53 @@ Use `npm run audit:impact -- src/OCPI.ts` for direct links. Without arguments th
 
 | ID | Boundary | Scenario | Control | Residual risk | Requirements |
 | --- | --- | --- | --- | --- | --- |
-| T-01 | INPUT | Container confusion, omitted evidence or resource exhaustion | Reject inconsistent records and enforce import limits. | The host still bounds total job time and memory. | CHARGY-QUORUM-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-SAFE-001, CHARGY-PTB-001, CHARGY-CIT-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001 |
-| T-02 | METER | Changed reading or truncated field | Reconstruct signed bytes and verify each signature before aggregation. | Meter compromise, physical accuracy and unsigned costs remain outside signature verification. | CHARGY-HISTORY-001, CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-ALFEN-001, CHARGY-BSM-001, CHARGY-CP-001, CHARGY-EDL-001, CHARGY-EMH-001, CHARGY-MEN-001, CHARGY-OCMF-001, CHARGY-PCDF-001 |
-| T-03 | METER | Algorithm downgrade or missing hybrid component | Bind verification to the declared profile and require both hybrid components. | A valid legacy profile may be disallowed by deployment policy. | CHARGY-TSA-001, CHARGY-HYBRID-001 |
-| T-04 | AUTH | Substituted, leaked or retrospectively revoked meter key | Check assignment intervals, independent operators and local revocation evidence. | Missing compromise reports cannot be inferred. | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-HISTORY-001, CHARGY-KEY-001 |
-| T-05 | AUTH | Inconsistent POI checkpoints or unauthorized witnesses | Require the local trust anchor, binding and witness policy. | Offline verification cannot detect an unseen fork or collusion of all required witnesses. | CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
-| T-06 | EV | Foreign countersignature or replayed confirmation | Check source scope, signer role and reference to the exact reading. | A valid response does not establish that the EV received every request. | CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CTR-001, CHARGY-EV-001 |
-| T-07 | EV | Wrong sign, scale, correlation or clock alignment | Normalize quantities once and expose uncertainty assumptions and decisions. | The caller validates tolerances and calibration evidence. DCC references are claims. | CHARGY-ENERGY-001, CHARGY-UNC-001 |
-| T-08 | AUTH | Replayed live document or unauthorized key rotation | Bind updates to the accepted history and operator authorization. | The host persists the last accepted state across restarts. | CHARGY-LIVE-001 |
-| T-09 | AUDIT | Forged verdict or mismatched policy | Authenticate reports and replay original evidence under local rules. | A report signature authenticates its issuer, including when the outcome is negative. | CHARGY-TIMETARGET-001, CHARGY-REPORT-001, CHARGY-VEP-001 |
-| T-10 | AUDIT | Backdating, rollback or renewal after retirement | Check the external archive head, timestamp chain and historical algorithm policy. | The external clock must be trustworthy. Without a pinned head an older valid prefix can be replayed. | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001, CHARGY-VEPL-001 |
+| T-01 | INPUT | Container confusion, omitted evidence or resource exhaustion | Reject inconsistent records and enforce import limits. | The host still bounds total job time and memory. | CHARGY-INV-003, CHARGY-INV-010, CHARGY-SHAPE-001, CHARGY-NETWORK-001, CHARGY-LIMITS-001, CHARGY-ADAPTER-001, CHARGY-QUORUM-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-SAFE-001, CHARGY-PTB-001, CHARGY-CIT-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001 |
+| T-02 | METER | Changed reading or truncated field | Reconstruct signed bytes and verify each signature before aggregation. | Meter compromise, physical accuracy and unsigned costs remain outside signature verification. | CHARGY-INV-001, CHARGY-INV-010, CHARGY-INV-011, CHARGY-INV-012, CHARGY-JCS-001, CHARGY-DOCUMENT-001, CHARGY-OCMFID-001, CHARGY-PRICE-001, CHARGY-CLOCK-001, CHARGY-MCBOR-001, CHARGY-HISTORY-001, CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-ALFEN-001, CHARGY-BSM-001, CHARGY-CP-001, CHARGY-EDL-001, CHARGY-EMH-001, CHARGY-MEN-001, CHARGY-OCMF-001, CHARGY-PCDF-001 |
+| T-03 | METER | Algorithm downgrade or missing hybrid component | Bind verification to the declared profile and require both hybrid components. | A valid legacy profile may be disallowed by deployment policy. | CHARGY-DER-001, CHARGY-SUITES-001, CHARGY-LEGACY-001, CHARGY-KEYIO-001, CHARGY-MODERN-001, CHARGY-REPORTIO-001, CHARGY-TSA-001, CHARGY-HYBRID-001 |
+| T-04 | AUTH | Substituted, leaked or retrospectively revoked meter key | Check assignment intervals, independent operators and local revocation evidence. | Missing compromise reports cannot be inferred. | CHARGY-INV-002, CHARGY-INV-003, CHARGY-INV-004, CHARGY-INV-005, CHARGY-INV-008, CHARGY-DER-001, CHARGY-LEGACY-001, CHARGY-DOCUMENT-001, CHARGY-KEYIO-001, CHARGY-OCMFID-001, CHARGY-MODERN-001, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-HISTORY-001, CHARGY-KEY-001 |
+| T-05 | AUTH | Inconsistent POI checkpoints or unauthorized witnesses | Require the local trust anchor, binding and witness policy. | Offline verification cannot detect an unseen fork or collusion of all required witnesses. | CHARGY-INV-002, CHARGY-INV-008, CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
+| T-06 | EV | Foreign countersignature or replayed confirmation | Check source scope, signer role and reference to the exact reading. | A valid response does not establish that the EV received every request. | CHARGY-INV-004, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CTR-001, CHARGY-EV-001 |
+| T-07 | EV | Wrong sign, scale, correlation or clock alignment | Normalize quantities once and expose uncertainty assumptions and decisions. | The caller validates tolerances and calibration evidence. DCC references are claims. | CHARGY-INV-006, CHARGY-INV-007, CHARGY-PRICE-001, CHARGY-CLOCK-001, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-MCBOR-001, CHARGY-ENERGY-001, CHARGY-UNC-001 |
+| T-08 | AUTH | Replayed live document or unauthorized key rotation | Bind updates to the accepted history and operator authorization. | The host persists the last accepted state across restarts. | CHARGY-DOCUMENT-001, CHARGY-NETWORK-001, CHARGY-LINK-001, CHARGY-LIVE-001 |
+| T-09 | AUDIT | Forged verdict or mismatched policy | Authenticate reports and replay original evidence under local rules. | A report signature authenticates its issuer, including when the outcome is negative. | CHARGY-INV-009, CHARGY-INV-011, CHARGY-JCS-001, CHARGY-SHAPE-001, CHARGY-DETAILS-001, CHARGY-LINK-001, CHARGY-REPORTIO-001, CHARGY-TIMETARGET-001, CHARGY-REPORT-001, CHARGY-VEP-001 |
+| T-10 | AUDIT | Backdating, rollback or renewal after retirement | Check the external archive head, timestamp chain and historical algorithm policy. | The external clock must be trustworthy. Without a pinned head an older valid prefix can be replayed. | CHARGY-INV-005, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001, CHARGY-VEPL-001 |
 
 ## Support and verification matrix
 
 | ID | Scope | Requirement | Threat | Implementation | Tests and vectors |
 | --- | --- | --- | --- | --- | --- |
+| CHARGY-INV-001 | signature | Every generated EV reading verifies before a signed value is changed. The same signature must then fail. | T-02 | [EVMeasurementVerification.ts](../src/EVMeasurementVerification.ts), [DocumentSignatures.ts](../src/DocumentSignatures.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [signed-reading.json](../tests/fixtures/CTR-EV/signed-reading.json) |
+| CHARGY-INV-002 | trust | An embedded POI proof and an imported verdict cannot authorize a meter key without external trust. | T-04, T-05 | [MeterKeyTrust.ts](../src/MeterKeyTrust.ts), [EmbeddedEvidence.ts](../src/EmbeddedEvidence.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [completed-session-with-evse-proof.chargy](../tests/fixtures/POISession/completed-session-with-evse-proof.chargy) |
+| CHARGY-INV-003 | container | Independent CTRs keep the same session verdict in either order, including colliding key IDs. | T-01, T-04 | [chargy.ts](../src/chargy.ts), [CTRSource.ts](../src/CTRSource.ts), [EVMeasurementVerification.ts](../src/EVMeasurementVerification.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [signed-reading.json](../tests/fixtures/CTR-EV/signed-reading.json) |
+| CHARGY-INV-004 | trust | A second CTR cannot supply a missing issuer and key to an independent receipt. | T-04, T-06 | [chargy.ts](../src/chargy.ts), [EVSignaturePolicy.ts](../src/EVSignaturePolicy.ts), [DocumentSignatures.ts](../src/DocumentSignatures.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [signed-reading.json](../tests/fixtures/CTR-EV/signed-reading.json) |
+| CHARGY-INV-005 | trust | Historical revocation applies to each reading from the effective millisecond inclusive. | T-04, T-10 | [MeterKeyTrust.ts](../src/MeterKeyTrust.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [completed-session-with-evse-proof.chargy](../tests/fixtures/POISession/completed-session-with-evse-proof.chargy) |
+| CHARGY-INV-006 | metrology | Equivalent unit and scale encodings yield exact joules and identical signed deltas without double scaling. | T-07 | [EnergyQuantities.ts](../src/EnergyQuantities.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts) |
+| CHARGY-INV-007 | metrology | Decide a two-reading uncertainty budget from exact covariance before rounding, independently of term order. | T-07 | [MeasurementUncertainty.ts](../src/MeasurementUncertainty.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts) |
+| CHARGY-INV-008 | trust | Insufficient independent operators at any reading prevent verified historical trust. | T-04, T-05 | [MeterKeyTrust.ts](../src/MeterKeyTrust.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [completed-session-with-evse-proof.chargy](../tests/fixtures/POISession/completed-session-with-evse-proof.chargy) |
+| CHARGY-INV-009 | audit | JSON, Metrological CBOR and COSE preserve the report. Replay binds even semantically irrelevant input bytes. | T-09 | [VerificationReport.ts](../src/VerificationReport.ts), [VerificationReportCose.ts](../src/VerificationReportCose.ts), [EvidenceCose.ts](../src/EvidenceCose.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [signed-reading.json](../tests/fixtures/CTR-EV/signed-reading.json) |
+| CHARGY-INV-010 | container | A repeated JSON key is rejected even when its second occurrence uses Unicode escapes. | T-01, T-02 | [chargyLib.ts](../src/interfaces/chargyLib.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts) |
+| CHARGY-INV-011 | signature | A changed COSE signature or truncated signed report cannot be verified. | T-02, T-09 | [VerificationReportCose.ts](../src/VerificationReportCose.ts), [EvidenceCose.ts](../src/EvidenceCose.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts), [signed-reading.json](../tests/fixtures/CTR-EV/signed-reading.json) |
+| CHARGY-INV-012 | signature | Decode minimal DER signature integers and reject truncation, unnecessary padding and trailing bytes. | T-02 | [ASN1.ts](../src/ASN1.ts) | [Invariants.tests.ts](../tests/Invariants.tests.ts) |
+| CHARGY-DER-001 | signature | Validate key identifiers and reject non-minimal or trailing DER data. | T-03, T-04 | [ASN1.ts](../src/ASN1.ts) | [ASN1.tests.ts](../tests/ASN1.tests.ts), [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts) |
+| CHARGY-JCS-001 | signature | Order JSON keys deterministically and reject values outside the canonical profile. | T-02, T-09 | [CryptoUtils.ts](../src/interfaces/CryptoUtils.ts), [DocumentSignatures.ts](../src/DocumentSignatures.ts) | [CanonicalJSON.test.ts](../tests/CanonicalJSON.test.ts), [CryptoUtils.test.ts](../tests/CryptoUtils.test.ts) |
+| CHARGY-SUITES-001 | signature | Check the configured EC, EdDSA and ML-DSA suites and enforce Ed25519ctx domain separation. | T-03 | [SignatureCrypto.ts](../src/SignatureCrypto.ts), [CryptoUtils.ts](../src/interfaces/CryptoUtils.ts) | [CryptoUtils.test.ts](../tests/CryptoUtils.test.ts) |
+| CHARGY-LEGACY-001 | signature | Limit legacy secp224k1 to verification and reject invalid points and signature components. | T-03, T-04 | [secp224k1.ts](../src/interfaces/secp224k1.ts), [ACrypt.ts](../src/ACrypt.ts) | [secp224k1.tests.ts](../tests/secp224k1.tests.ts) |
+| CHARGY-DOCUMENT-001 | signature | Report each document and log signature separately, including missing keys and excluded fields. | T-02, T-04, T-08 | [DocumentSignatures.ts](../src/DocumentSignatures.ts), [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts) | [DocumentSignatures.tests.ts](../tests/DocumentSignatures.tests.ts), [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts) |
+| CHARGY-KEYIO-001 | trust | Preserve key identity across supported COSE, PEM and SPKI encodings. Surface undecodable keys. | T-03, T-04 | [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts), [IPublicKeyInfo.ts](../src/interfaces/IPublicKeyInfo.ts), [chargy.ts](../src/chargy.ts) | [LiveLinkPublicKeys.tests.ts](../tests/LiveLinkPublicKeys.tests.ts), [PublicKeyFiles.tests.ts](../tests/PublicKeyFiles.tests.ts) |
+| CHARGY-SHAPE-001 | container | Check file payloads, CTR containers and public key records at the public API. | T-01, T-09 | [chargyInterfaces.ts](../src/interfaces/chargyInterfaces.ts), [IChargeTransparencyRecord.ts](../src/interfaces/IChargeTransparencyRecord.ts), [IPublicKeyInfo.ts](../src/interfaces/IPublicKeyInfo.ts), [index.ts](../src/index.ts) | [chargyInterfaces.tests.ts](../tests/chargyInterfaces.tests.ts), [data-structures.test.ts](../tests/data-structures.test.ts) |
+| CHARGY-NETWORK-001 | transport | Do not fetch detected URLs by default. Allow an explicit application resolver. | T-01, T-08 | [Network.ts](../src/Network.ts), [IURL.ts](../src/interfaces/IURL.ts), [chargy.ts](../src/chargy.ts) | [SimpleURLs.tests.ts](../tests/SimpleURLs.tests.ts) |
+| CHARGY-LIMITS-001 | container | Enforce nesting, byte and entry limits before accepting imported evidence. | T-01 | [ResourceLimits.ts](../src/ResourceLimits.ts), [chargy.ts](../src/chargy.ts), [EvidenceArchive.ts](../src/EvidenceArchive.ts) | [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts) |
+| CHARGY-ADAPTER-001 | transport | Route PDF and image data through platform adapters. Repeat media checks in the packed browser suite. | T-01 | [qrCodeReader.ts](../src/qrCodeReader.ts), [node.ts](../src/qrcode/node.ts), [browser.ts](../src/qrcode/browser.ts), [runtime.ts](../src/qrcode/runtime.ts), [types.ts](../src/qrcode/types.ts), [browser.ts](../src/pdfjs/browser.ts), [node.ts](../src/pdfjs/node.ts), [runtime.ts](../src/pdfjs/runtime.ts) | [SAFE.tests.ts](../tests/SAFE.tests.ts), [ALFEN.tests.ts](../tests/ALFEN.tests.ts) |
+| CHARGY-DETAILS-001 | audit | Keep verification details structured and independent of HTML rendering. | T-09 | [MeasurementDetails.ts](../src/MeasurementDetails.ts), [ACrypt.ts](../src/ACrypt.ts), [OCMF.ts](../src/OCMF.ts), [chargy.ts](../src/chargy.ts) | [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts), [OCMFDiagnostics.tests.ts](../tests/OCMFDiagnostics.tests.ts), [OCMFErrorPropagation.tests.ts](../tests/OCMFErrorPropagation.tests.ts) |
+| CHARGY-LINK-001 | transport | Check live-link timestamps and transport headers and distinguish unsigned or modified log messages. | T-08, T-09 | [IChargeTransparencyLiveLink.ts](../src/interfaces/IChargeTransparencyLiveLink.ts), [LiveSessionContinuity.ts](../src/LiveSessionContinuity.ts), [chargy.ts](../src/chargy.ts) | [ChargeTransparencyLiveLink.tests.ts](../tests/ChargeTransparencyLiveLink.tests.ts) |
+| CHARGY-OCMFID-001 | signature | Derive session identity from the document and preserve signed firmware and cable data across wrappers. | T-02, T-04 | [OCMF.ts](../src/OCMF.ts), [SAFE_XML.ts](../src/SAFE_XML.ts) | [OCMFSessionIdentity.tests.ts](../tests/OCMFSessionIdentity.tests.ts), [OCMFVersions.tests.ts](../tests/OCMFVersions.tests.ts), [SAFE_withChargyExtensions.tests.ts](../tests/SAFE_withChargyExtensions.tests.ts) |
+| CHARGY-MODERN-001 | signature | Verify EdDSA and ML-DSA vectors and distinguish key mismatches from unsupported algorithms. | T-03, T-04 | [OCMF.ts](../src/OCMF.ts), [OCMFKeyProfiles.ts](../src/OCMFKeyProfiles.ts), [MeterKeyVerification.ts](../src/MeterKeyVerification.ts) | [OCMFModernSignatures.tests.ts](../tests/OCMFModernSignatures.tests.ts), [OCMFAndMeterKeyBranchCoverage.tests.ts](../tests/OCMFAndMeterKeyBranchCoverage.tests.ts), [WWCPComposite.tests.ts](../tests/WWCPComposite.tests.ts) |
+| CHARGY-PRICE-001 | metrology | Bind tariff comparisons to the original start, handle competing starts and compare exact rates. | T-02, T-07 | [SessionPriceContext.ts](../src/SessionPriceContext.ts), [OCMF_BET_TariffTextExtension.ts](../src/OCMF_BET_TariffTextExtension.ts), [OCMF.ts](../src/OCMF.ts) | [MeterKeyVerification.tests.ts](../tests/MeterKeyVerification.tests.ts), [OCMFTariffText.tests.ts](../tests/OCMFTariffText.tests.ts), [OCMF_BET_TariffTextExtension.tests.ts](../tests/OCMF_BET_TariffTextExtension.tests.ts) |
+| CHARGY-CLOCK-001 | metrology | Reconstruct signed times under explicit offsets and check the requested reference clock. | T-02, T-07 | [chargyLib.ts](../src/interfaces/chargyLib.ts), [EVClockAlignment.ts](../src/EVClockAlignment.ts) | [Timestamps.tests.ts](../tests/Timestamps.tests.ts), [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) |
+| CHARGY-SCHEDULE-001 | metrology | Bind scheduled readings to the requested series, clock and tolerance boundary. | T-06, T-07 | [ScheduledReadingVerification.ts](../src/ScheduledReadingVerification.ts), [EVClockAlignment.ts](../src/EVClockAlignment.ts), [EVMeasurementVerification.ts](../src/EVMeasurementVerification.ts) | [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) |
+| CHARGY-EVENT-001 | signature | Check control pilot events and preserve confirmation and countersignature evidence in merged sessions. | T-06, T-07 | [EVMeasurementVerification.ts](../src/EVMeasurementVerification.ts), [EVConfirmationVerification.ts](../src/EVConfirmationVerification.ts), [EVSignaturePolicy.ts](../src/EVSignaturePolicy.ts), [IChargeTransparencyRecordEV.ts](../src/interfaces/IChargeTransparencyRecordEV.ts) | [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts), [EVGoldenFixturesAndCoverage.tests.ts](../tests/EVGoldenFixturesAndCoverage.tests.ts) |
+| CHARGY-MCBOR-001 | metrology | Preserve declared resolution and uncertainty and convert only designated quantity fields. | T-02, T-07 | [EVMetrologicalCBOR.ts](../src/EVMetrologicalCBOR.ts), [IChargeTransparencyRecordEV.ts](../src/interfaces/IChargeTransparencyRecordEV.ts) | [MetrologicalTypes.tests.ts](../tests/MetrologicalTypes.tests.ts), [EVGoldenFixturesAndCoverage.tests.ts](../tests/EVGoldenFixturesAndCoverage.tests.ts) |
+| CHARGY-REPORTIO-001 | audit | Check policy consistency and the exact signed report payload. Keep negative outcomes signable. | T-03, T-09 | [VerificationReportSchema.ts](../src/VerificationReportSchema.ts), [EvidenceCose.ts](../src/EvidenceCose.ts), [VerificationReportCose.ts](../src/VerificationReportCose.ts), [VerificationReport.ts](../src/VerificationReport.ts) | [VerificationReport.tests.ts](../tests/VerificationReport.tests.ts) |
 | CHARGY-QUORUM-001 | audit | Require distinct authorized holders with consistent uncertainty intervals and continuous renewal of the original evidence and earlier rounds. | T-01, T-04, T-10 | [TimeRounds.ts](../src/TimeRounds.ts), [TimeQuorum.ts](../src/TimeQuorum.ts), [LongTermVerification.ts](../src/LongTermVerification.ts) | [TimeQuorum.tests.ts](../tests/TimeQuorum.tests.ts) |
 | CHARGY-TSA-001 | audit | Verify the RFC 3161 message imprint, policy, authorized TSA leaf, accuracy and CMS signature offline. | T-03, T-04, T-10 | [TimeRounds.ts](../src/TimeRounds.ts), [TimeQuorum.ts](../src/TimeQuorum.ts), [LongTermVerification.ts](../src/LongTermVerification.ts), [RFC3161.ts](../src/RFC3161.ts), [ASN1.ts](../src/ASN1.ts) | [TimeQuorum.tests.ts](../tests/TimeQuorum.tests.ts) |
 | CHARGY-TIMETARGET-001 | audit | Resolve reading, event and signature targets against local replay and record time conflicts separately. | T-06, T-09, T-10 | [TimeRounds.ts](../src/TimeRounds.ts), [TimeQuorum.ts](../src/TimeQuorum.ts), [LongTermVerification.ts](../src/LongTermVerification.ts) | [TimeQuorum.tests.ts](../tests/TimeQuorum.tests.ts) |
@@ -69,3 +103,177 @@ Use `npm run audit:impact -- src/OCPI.ts` for direct links. Without arguments th
 | CHARGY-REPORT-001 | audit | Reports and decision logs. Separate report authenticity, signature validity and plausibility. | T-09 | [VerificationReport.ts](../src/VerificationReport.ts), [VerificationReportCose.ts](../src/VerificationReportCose.ts), [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | [VerificationReport.tests.ts](../tests/VerificationReport.tests.ts), [VerificationDecisionLog.tests.ts](../tests/VerificationDecisionLog.tests.ts) |
 | CHARGY-VEP-001 | audit | VEP. Authenticate the inventory and replay against local rules. | T-09 | [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts), [EvidenceArchive.ts](../src/EvidenceArchive.ts) | [VerificationEvidencePackage.tests.ts](../tests/VerificationEvidencePackage.tests.ts) |
 | CHARGY-VEPL-001 | audit | VEPL. Reject broken continuity and assess time, renewal and replay separately. | T-10 | [LongTermVerification.ts](../src/LongTermVerification.ts), [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts), [LongTermPolicy.ts](../src/LongTermPolicy.ts) | [LongTermVerification.tests.ts](../tests/LongTermVerification.tests.ts) |
+
+## Executable invariants
+
+The [profile](invariants.json) supplies fixed examples and run counts. These bounded tests can find counterexamples. They do not prove universal validity.
+
+Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tests).
+
+| ID | Predicate | Generated | Fixed |
+| --- | --- | --- | --- |
+| CHARGY-INV-001 | `verify(sign(r),r) = allValid ∧ verify(sign(r),r′) = noneValid for r′.value ≠ r.value` | 64 | 1 |
+| CHARGY-INV-002 | `validSignature ∧ noExternalTrust ⇒ keyTrust = not-evaluated` | 24 | 1 |
+| CHARGY-INV-003 | `session(A,[A]) = session(A,[A,B]) = session(A,[B,A]) for distinct sessions A,B` | 32 | 2 |
+| CHARGY-INV-004 | `missingIssuer(A) ⇒ verify(A ∣ donor B) = unknownPublicKey` | 32 | 1 |
+| CHARGY-INV-005 | `status(t) = revoked ⇔ t ≥ effectiveAt for an otherwise valid assignment` | 32 | 4 |
+| CHARGY-INV-006 | `ΔJ = (end − begin) × J(unit) × 10^(alreadyScaled ? 0 : scale)` | 512 | 2 |
+| CHARGY-INV-007 | `V = u² + v² − 2ρuv, conforming ⇔ T ≥ \|Δ\| ∧ (T − \|Δ\|)² ≥ 4V` | 384 | 2 |
+| CHARGY-INV-008 | `verified ⇔ minₜ distinctOperators(t) ≥ quorum for valid assignments` | 32 | 2 |
+| CHARGY-INV-009 | `decode(encode(R)) = R ∧ replay(R,bytes) ∧ ¬replay(R,bytes ∥ LF)` | 24 | 1 |
+| CHARGY-INV-010 | `decode(k₁) = decode(k₂) ⇒ reject({k₁:a,k₂:b})` | 512 | 2 |
+| CHARGY-INV-011 | `verify(C) ⇒ ¬verify(flipSignatureBit(C,i)) ∧ ¬verify(truncate(C,n))` | 384 | 2 |
+| CHARGY-INV-012 | `decode(DER(r,s)) = (r,s) ∧ reject(truncated ∨ padded ∨ trailing bytes)` | 512 | 1 |
+
+## Reverse source inventory
+
+| Source | Layer | Requirements |
+| --- | --- | --- |
+| [ACrypt.ts](../src/ACrypt.ts) | signatures | CHARGY-LEGACY-001, CHARGY-DETAILS-001 |
+| [ASN1.ts](../src/ASN1.ts) | primitives | CHARGY-INV-012, CHARGY-DER-001, CHARGY-TSA-001 |
+| [Alfen.ts](../src/Alfen.ts) | formats | CHARGY-HISTORY-001, CHARGY-ALFEN-001 |
+| [BSMCrypt01.ts](../src/BSMCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-BSM-001 |
+| [CTRSource.ts](../src/CTRSource.ts) | primitives | CHARGY-INV-003, CHARGY-CTR-001 |
+| [DocumentSignatures.ts](../src/DocumentSignatures.ts) | signatures | CHARGY-INV-001, CHARGY-INV-004, CHARGY-JCS-001, CHARGY-DOCUMENT-001, CHARGY-HISTORY-001, CHARGY-CTR-001, CHARGY-LIVE-001 |
+| [EDL40.ts](../src/EDL40.ts) | formats | CHARGY-HISTORY-001, CHARGY-EDL-001 |
+| [EMHCrypt01.ts](../src/EMHCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-XML-001, CHARGY-EMH-001, CHARGY-CIT-001 |
+| [EVClockAlignment.ts](../src/EVClockAlignment.ts) | vehicle | CHARGY-CLOCK-001, CHARGY-SCHEDULE-001, CHARGY-ENERGY-001 |
+| [EVConfirmationVerification.ts](../src/EVConfirmationVerification.ts) | vehicle | CHARGY-EVENT-001, CHARGY-EV-001 |
+| [EVDualCTRMerge.ts](../src/EVDualCTRMerge.ts) | vehicle | CHARGY-CTR-001 |
+| [EVMeasurementVerification.ts](../src/EVMeasurementVerification.ts) | vehicle | CHARGY-INV-001, CHARGY-INV-003, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-EV-001 |
+| [EVMetrologicalCBOR.ts](../src/EVMetrologicalCBOR.ts) | metrology | CHARGY-MCBOR-001, CHARGY-EV-001 |
+| [EVReconciliation.ts](../src/EVReconciliation.ts) | vehicle | CHARGY-ENERGY-001, CHARGY-UNC-001 |
+| [EVSignaturePolicy.ts](../src/EVSignaturePolicy.ts) | vehicle | CHARGY-INV-004, CHARGY-EVENT-001, CHARGY-HISTORY-001, CHARGY-EV-001 |
+| [EmbeddedEvidence.ts](../src/EmbeddedEvidence.ts) | trust | CHARGY-INV-002, CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
+| [EnergyQuantities.ts](../src/EnergyQuantities.ts) | metrology | CHARGY-INV-006, CHARGY-ENERGY-001 |
+| [EvidenceArchive.ts](../src/EvidenceArchive.ts) | preservation | CHARGY-LIMITS-001, CHARGY-VEP-001 |
+| [EvidenceCose.ts](../src/EvidenceCose.ts) | primitives | CHARGY-INV-009, CHARGY-INV-011, CHARGY-REPORTIO-001 |
+| [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts) | preservation | CHARGY-VEPL-001 |
+| [GDFCrypt01.ts](../src/GDFCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-GDF-001 |
+| [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts) | signatures | CHARGY-DOCUMENT-001, CHARGY-KEYIO-001, CHARGY-LIVE-001 |
+| [LiveSessionContinuity.ts](../src/LiveSessionContinuity.ts) | trust | CHARGY-LINK-001, CHARGY-LIVE-001 |
+| [LongTermPolicy.ts](../src/LongTermPolicy.ts) | preservation | CHARGY-VEPL-001 |
+| [LongTermVerification.ts](../src/LongTermVerification.ts) | replay | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001, CHARGY-VEPL-001 |
+| [MeasurementDetails.ts](../src/MeasurementDetails.ts) | model | CHARGY-DETAILS-001 |
+| [MeasurementUncertainty.ts](../src/MeasurementUncertainty.ts) | metrology | CHARGY-INV-007, CHARGY-UNC-001 |
+| [Mennekes.ts](../src/Mennekes.ts) | formats | CHARGY-HISTORY-001, CHARGY-MEN-001 |
+| [MeterKeyTrust.ts](../src/MeterKeyTrust.ts) | trust | CHARGY-INV-002, CHARGY-INV-005, CHARGY-INV-008, CHARGY-KEY-001 |
+| [MeterKeyVerification.ts](../src/MeterKeyVerification.ts) | trust | CHARGY-MODERN-001, CHARGY-KEY-001 |
+| [Network.ts](../src/Network.ts) | network | CHARGY-NETWORK-001 |
+| [OCMF.ts](../src/OCMF.ts) | formats | CHARGY-DETAILS-001, CHARGY-OCMFID-001, CHARGY-MODERN-001, CHARGY-PRICE-001, CHARGY-OCPI-001, CHARGY-OCMF-001, CHARGY-HYBRID-001, CHARGY-PTB-001 |
+| [OCMFKeyProfiles.ts](../src/OCMFKeyProfiles.ts) | signatures | CHARGY-MODERN-001, CHARGY-HYBRID-001 |
+| [OCMF_BET_TariffTextExtension.ts](../src/OCMF_BET_TariffTextExtension.ts) | metrology | CHARGY-PRICE-001 |
+| [OCPI.ts](../src/OCPI.ts) | formats | CHARGY-OCPI-001 |
+| [PCDF.ts](../src/PCDF.ts) | formats | CHARGY-HISTORY-001, CHARGY-PCDF-001 |
+| [PTBContainer.ts](../src/PTBContainer.ts) | formats | CHARGY-PTB-001 |
+| [PublicKeyEvidence.ts](../src/PublicKeyEvidence.ts) | trust | CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
+| [QIDigital_DCC.ts](../src/QIDigital_DCC.ts) | definitions | Type declarations only, no verification claim |
+| [QIDigital_DCoA.ts](../src/QIDigital_DCoA.ts) | definitions | Type declarations only, no verification claim |
+| [QIDigital_DCoC.ts](../src/QIDigital_DCoC.ts) | definitions | Type declarations only, no verification claim |
+| [RFC3161.ts](../src/RFC3161.ts) | preservation | CHARGY-TSA-001 |
+| [ReplayFacts.ts](../src/ReplayFacts.ts) | primitives | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
+| [ResourceLimits.ts](../src/ResourceLimits.ts) | primitives | CHARGY-LIMITS-001 |
+| [SAFE_XML.ts](../src/SAFE_XML.ts) | formats | CHARGY-OCMFID-001, CHARGY-SAFE-001 |
+| [ScheduledReadingVerification.ts](../src/ScheduledReadingVerification.ts) | vehicle | CHARGY-SCHEDULE-001 |
+| [SessionPriceContext.ts](../src/SessionPriceContext.ts) | trust | CHARGY-PRICE-001 |
+| [SessionVerification.ts](../src/SessionVerification.ts) | model | CHARGY-CP-001 |
+| [SignatureCrypto.ts](../src/SignatureCrypto.ts) | primitives | CHARGY-SUITES-001, CHARGY-OCMF-001, CHARGY-HYBRID-001 |
+| [SignatureHistory.ts](../src/SignatureHistory.ts) | preservation | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
+| [TimeQuorum.ts](../src/TimeQuorum.ts) | preservation | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
+| [TimeRounds.ts](../src/TimeRounds.ts) | preservation | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
+| [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | reports | CHARGY-REPORT-001 |
+| [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | replay | CHARGY-VEP-001 |
+| [VerificationReport.ts](../src/VerificationReport.ts) | reports | CHARGY-INV-009, CHARGY-REPORTIO-001, CHARGY-REPORT-001 |
+| [VerificationReportCose.ts](../src/VerificationReportCose.ts) | reports | CHARGY-INV-009, CHARGY-INV-011, CHARGY-REPORTIO-001, CHARGY-REPORT-001 |
+| [VerificationReportSchema.ts](../src/VerificationReportSchema.ts) | reports | CHARGY-REPORTIO-001 |
+| [WWCPPOIEvidence.ts](../src/WWCPPOIEvidence.ts) | trust | CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
+| [XMLContainer.ts](../src/XMLContainer.ts) | formats | CHARGY-XML-001 |
+| [chargeIT.ts](../src/chargeIT.ts) | formats | CHARGY-EMH-001, CHARGY-CIT-001 |
+| [chargePoint.ts](../src/chargePoint.ts) | formats | CHARGY-HISTORY-001, CHARGY-CP-001 |
+| [chargy.ts](../src/chargy.ts) | importer | CHARGY-INV-003, CHARGY-INV-004, CHARGY-KEYIO-001, CHARGY-NETWORK-001, CHARGY-LIMITS-001, CHARGY-DETAILS-001, CHARGY-LINK-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001, CHARGY-CTR-001 |
+| [declarations.d.ts](../src/declarations.d.ts) | definitions | Type declarations only, no verification claim |
+| [index.ts](../src/index.ts) | api | CHARGY-SHAPE-001 |
+| [CryptoUtils.ts](../src/interfaces/CryptoUtils.ts) | signatures | CHARGY-JCS-001, CHARGY-SUITES-001 |
+| [IChargeTransparencyLiveLink.ts](../src/interfaces/IChargeTransparencyLiveLink.ts) | model | CHARGY-LINK-001 |
+| [IChargeTransparencyRecord.ts](../src/interfaces/IChargeTransparencyRecord.ts) | model | CHARGY-SHAPE-001 |
+| [IChargeTransparencyRecordEV.ts](../src/interfaces/IChargeTransparencyRecordEV.ts) | model | CHARGY-EVENT-001, CHARGY-MCBOR-001 |
+| [IPublicKeyInfo.ts](../src/interfaces/IPublicKeyInfo.ts) | model | CHARGY-KEYIO-001, CHARGY-SHAPE-001 |
+| [IURL.ts](../src/interfaces/IURL.ts) | model | CHARGY-NETWORK-001 |
+| [chargyInterfaces.ts](../src/interfaces/chargyInterfaces.ts) | model | CHARGY-SHAPE-001 |
+| [chargyLib.ts](../src/interfaces/chargyLib.ts) | model | CHARGY-INV-010, CHARGY-CLOCK-001, CHARGY-GDF-001, CHARGY-IMPORT-001 |
+| [secp224k1.ts](../src/interfaces/secp224k1.ts) | primitives | CHARGY-LEGACY-001 |
+| [browser.ts](../src/pdfjs/browser.ts) | media | CHARGY-ADAPTER-001 |
+| [node.ts](../src/pdfjs/node.ts) | media | CHARGY-ADAPTER-001, CHARGY-MEDIA-001 |
+| [runtime.ts](../src/pdfjs/runtime.ts) | media | CHARGY-ADAPTER-001 |
+| [qrCodeReader.ts](../src/qrCodeReader.ts) | media | CHARGY-ADAPTER-001, CHARGY-MEDIA-001 |
+| [browser.ts](../src/qrcode/browser.ts) | media | CHARGY-ADAPTER-001 |
+| [node.ts](../src/qrcode/node.ts) | media | CHARGY-ADAPTER-001 |
+| [runtime.ts](../src/qrcode/runtime.ts) | media | CHARGY-ADAPTER-001 |
+| [types.ts](../src/qrcode/types.ts) | media | CHARGY-ADAPTER-001 |
+
+## Reverse test inventory
+
+| Suite | Requirements |
+| --- | --- |
+| [ALFEN.tests.ts](../tests/ALFEN.tests.ts) | CHARGY-ADAPTER-001, CHARGY-ALFEN-001, CHARGY-MEDIA-001 |
+| [ASN1.tests.ts](../tests/ASN1.tests.ts) | CHARGY-DER-001 |
+| [AdversarialSecurity.tests.ts](../tests/AdversarialSecurity.tests.ts) | CHARGY-OCMF-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001 |
+| [BSMCrypt01.tests.ts](../tests/BSMCrypt01.tests.ts) | CHARGY-BSM-001 |
+| [CTRJSONReverification.tests.ts](../tests/CTRJSONReverification.tests.ts) | CHARGY-OCMF-001 |
+| [CanonicalJSON.test.ts](../tests/CanonicalJSON.test.ts) | CHARGY-JCS-001 |
+| [ChargePoint.tests.ts](../tests/ChargePoint.tests.ts) | CHARGY-CP-001 |
+| [ChargeTransparencyLiveLink.tests.ts](../tests/ChargeTransparencyLiveLink.tests.ts) | CHARGY-LINK-001 |
+| [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) | CHARGY-EMH-001, CHARGY-SAFE-001, CHARGY-CTR-001 |
+| [CryptoUtils.test.ts](../tests/CryptoUtils.test.ts) | CHARGY-JCS-001, CHARGY-SUITES-001 |
+| [DocumentSignatures.tests.ts](../tests/DocumentSignatures.tests.ts) | CHARGY-DOCUMENT-001 |
+| [EDL40.tests.ts](../tests/EDL40.tests.ts) | CHARGY-EDL-001 |
+| [EMHCrypt01.tests.ts](../tests/EMHCrypt01.tests.ts) | CHARGY-EMH-001 |
+| [EVExtensionsM1.tests.ts](../tests/EVExtensionsM1.tests.ts) | CHARGY-EV-001 |
+| [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) | CHARGY-CLOCK-001, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-EV-001, CHARGY-ENERGY-001 |
+| [EVGoldenFixturesAndCoverage.tests.ts](../tests/EVGoldenFixturesAndCoverage.tests.ts) | CHARGY-EVENT-001, CHARGY-MCBOR-001 |
+| [EVMetrologicalCBOR.tests.ts](../tests/EVMetrologicalCBOR.tests.ts) | CHARGY-EV-001 |
+| [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts) | CHARGY-CIT-001, CHARGY-ENERGY-001 |
+| [FormatAudit.tests.ts](../tests/FormatAudit.tests.ts) | CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001 |
+| [ImportIsolation.tests.ts](../tests/ImportIsolation.tests.ts) | CHARGY-CTR-001 |
+| [Invariants.tests.ts](../tests/Invariants.tests.ts) | CHARGY-INV-001, CHARGY-INV-002, CHARGY-INV-003, CHARGY-INV-004, CHARGY-INV-005, CHARGY-INV-006, CHARGY-INV-007, CHARGY-INV-008, CHARGY-INV-009, CHARGY-INV-010, CHARGY-INV-011, CHARGY-INV-012 |
+| [KEBA.tests.ts](../tests/KEBA.tests.ts) | CHARGY-SAFE-001 |
+| [LiveCPOAuthority.tests.ts](../tests/LiveCPOAuthority.tests.ts) | CHARGY-LIVE-001 |
+| [LiveLinkPublicKeys.tests.ts](../tests/LiveLinkPublicKeys.tests.ts) | CHARGY-KEYIO-001 |
+| [LiveSessionContinuity.tests.ts](../tests/LiveSessionContinuity.tests.ts) | CHARGY-LIVE-001 |
+| [LongTermVerification.tests.ts](../tests/LongTermVerification.tests.ts) | CHARGY-VEPL-001 |
+| [MeasurementUncertainty.tests.ts](../tests/MeasurementUncertainty.tests.ts) | CHARGY-UNC-001 |
+| [Mennekes.tests.ts](../tests/Mennekes.tests.ts) | CHARGY-MEN-001 |
+| [MeterKeyTrust.tests.ts](../tests/MeterKeyTrust.tests.ts) | CHARGY-KEY-001 |
+| [MeterKeyVerification.tests.ts](../tests/MeterKeyVerification.tests.ts) | CHARGY-PRICE-001, CHARGY-KEY-001 |
+| [MetrologicalTypes.tests.ts](../tests/MetrologicalTypes.tests.ts) | CHARGY-MCBOR-001 |
+| [OCMF.tests.ts](../tests/OCMF.tests.ts) | CHARGY-OCMF-001 |
+| [OCMFAndMeterKeyBranchCoverage.tests.ts](../tests/OCMFAndMeterKeyBranchCoverage.tests.ts) | CHARGY-MODERN-001 |
+| [OCMFComposite.tests.ts](../tests/OCMFComposite.tests.ts) | CHARGY-HYBRID-001 |
+| [OCMFDiagnostics.tests.ts](../tests/OCMFDiagnostics.tests.ts) | CHARGY-DETAILS-001 |
+| [OCMFErrorPropagation.tests.ts](../tests/OCMFErrorPropagation.tests.ts) | CHARGY-DETAILS-001 |
+| [OCMFModernSignatures.tests.ts](../tests/OCMFModernSignatures.tests.ts) | CHARGY-MODERN-001 |
+| [OCMFSessionIdentity.tests.ts](../tests/OCMFSessionIdentity.tests.ts) | CHARGY-OCMFID-001 |
+| [OCMFTariffText.tests.ts](../tests/OCMFTariffText.tests.ts) | CHARGY-PRICE-001 |
+| [OCMFVersions.tests.ts](../tests/OCMFVersions.tests.ts) | CHARGY-OCMFID-001 |
+| [OCMF_BET_TariffTextExtension.tests.ts](../tests/OCMF_BET_TariffTextExtension.tests.ts) | CHARGY-PRICE-001 |
+| [OCPI.tests.ts](../tests/OCPI.tests.ts) | CHARGY-OCPI-001 |
+| [PCDF.tests.ts](../tests/PCDF.tests.ts) | CHARGY-PCDF-001 |
+| [PTBContainer.tests.ts](../tests/PTBContainer.tests.ts) | CHARGY-PTB-001 |
+| [PublicKeyEvidence.tests.ts](../tests/PublicKeyEvidence.tests.ts) | CHARGY-POI-001 |
+| [PublicKeyFiles.tests.ts](../tests/PublicKeyFiles.tests.ts) | CHARGY-KEYIO-001 |
+| [SAFE.tests.ts](../tests/SAFE.tests.ts) | CHARGY-ADAPTER-001, CHARGY-SAFE-001, CHARGY-MEDIA-001 |
+| [SAFE_withChargyExtensions.tests.ts](../tests/SAFE_withChargyExtensions.tests.ts) | CHARGY-OCMFID-001 |
+| [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts) | CHARGY-DER-001, CHARGY-DOCUMENT-001, CHARGY-LIMITS-001, CHARGY-DETAILS-001, CHARGY-ALFEN-001 |
+| [SessionVerification.tests.ts](../tests/SessionVerification.tests.ts) | CHARGY-CP-001 |
+| [SignatureHistory.tests.ts](../tests/SignatureHistory.tests.ts) | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
+| [SimpleURLs.tests.ts](../tests/SimpleURLs.tests.ts) | CHARGY-NETWORK-001 |
+| [TimeQuorum.tests.ts](../tests/TimeQuorum.tests.ts) | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
+| [Timestamps.tests.ts](../tests/Timestamps.tests.ts) | CHARGY-CLOCK-001 |
+| [VerificationDecisionLog.tests.ts](../tests/VerificationDecisionLog.tests.ts) | CHARGY-REPORT-001 |
+| [VerificationEvidencePackage.tests.ts](../tests/VerificationEvidencePackage.tests.ts) | CHARGY-VEP-001 |
+| [VerificationReport.tests.ts](../tests/VerificationReport.tests.ts) | CHARGY-REPORTIO-001, CHARGY-PTB-001, CHARGY-REPORT-001 |
+| [WWCPComposite.tests.ts](../tests/WWCPComposite.tests.ts) | CHARGY-MODERN-001 |
+| [chargeIT.tests.ts](../tests/chargeIT.tests.ts) | CHARGY-CIT-001 |
+| [chargyInterfaces.tests.ts](../tests/chargyInterfaces.tests.ts) | CHARGY-SHAPE-001 |
+| [data-structures.test.ts](../tests/data-structures.test.ts) | CHARGY-SHAPE-001 |
+| [secp224k1.tests.ts](../tests/secp224k1.tests.ts) | CHARGY-LEGACY-001 |

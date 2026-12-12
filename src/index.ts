@@ -24,6 +24,7 @@ export * from "./chargeIT";
 export * from "./chargePoint";
 export * from "./chargy";
 export * from "./interfaces/chargyLib";
+export { hashFile } from "./Network";
 export * from "./qrCodeReader";
 export * from "./interfaces/secp224k1";
 export * from "./interfaces/chargyInterfaces";

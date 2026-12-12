@@ -58,6 +58,14 @@ The [verification matrix and threat model](documentation/Traceability.md)
 to its implementation, test cases and residual risks. Run `npm run audit:verify`
 from a source checkout to check the links against actual test outcomes.
 
+Run `npm run test:properties` to exercise the [executable invariants](documentation/invariants.json).
+The [replay guide](documentation/SoftwareAudit.md#property-tests) explains fixed examples,
+seeded generation and how to reproduce a minimized counterexample.
+
+The [software audit guide](documentation/SoftwareAudit.md) describes the enforced
+module boundaries and offline release signature check. Run `npm run audit:package`
+to build a local preview with source, test results, SBOMs and the npm tarball.
+
 ChargyCore.TS supports a broad range of charge transparency data formats used by charging stations, energy meters, backend systems, and invoice-related exports.
 
 Currently supported formats include:

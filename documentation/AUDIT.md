@@ -19,6 +19,29 @@ The evidence records HEAD and whether the working tree has changes.
 The local record is unsigned. Use a clean checkout for revision comparisons.
 The packed guides need the matching source checkout for links to code and tests.
 
+### Executable invariants and fuzzing
+
+Run `npm run test:properties` for the [invariant profile](invariants.json).
+The [matrix](Traceability.md) connects each predicate to threats, modules and
+its test. Inspect `invariant` in each corresponding `audit-evidence.json` entry
+for the generator version, seed, fixed examples and executed run count.
+The [replay guide](SoftwareAudit.md#property-tests) describes the generator
+domains and failure artifacts. These bounded checks do not prove universal validity.
+
+### Software separation and signed release dossier
+
+`npm run audit:check` checks [module ownership and allowed imports](software-boundaries.json),
+dependency cycles and mappings for implementation modules and Node suites.
+`audit:verify` writes `artifacts/module-graph.json`. Review indirect effects with
+`npm run audit:impact -- src/SignatureCrypto.ts`. Static checks cannot isolate
+processes or inspect third-party code.
+
+Use the [software audit guide](SoftwareAudit.md) to verify a release offline
+before extraction with an independently authenticated key, revision and version.
+`npm run audit:package` produces a preview with an ephemeral key. The dossier
+covers software, test outcomes, SBOMs and the npm package. Individual charging
+sessions still need their own verification evidence.
+
 For changes run `npm run audit:impact -- src/OCPI.ts`. Check shared helpers,
 new files and indirect dependencies manually. Update the JSON, run
 `npm run audit:generate` and review both translations before verification.

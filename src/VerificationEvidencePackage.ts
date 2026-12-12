@@ -20,7 +20,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
 import defaultRules from "../validationRules.json";
-import { MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./chargy";
+import { MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
 import type { IFileInfo } from "./interfaces/chargyInterfaces";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
 import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoUtils";

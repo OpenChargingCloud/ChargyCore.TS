@@ -149,7 +149,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.leg }}
-          path: artifacts/*.xml
+          path: |
+            artifacts/*.xml
+            artifacts/counterexamples/*.json
 
   supply-chain-audit:
     # Verifies deterministic two-pass builds, SHA-256/SHA-512 artifact
@@ -214,6 +216,10 @@ jobs:
             artifacts/TARBALL-SHA512SUMS.txt
             artifacts/build-manifest.json
             artifacts/audit-evidence.json
+            artifacts/module-graph.json
+            documentation/invariants.json
+            documentation/software-boundaries.json
+            documentation/SoftwareAudit.md
             documentation/audit-matrix.json
             documentation/Traceability*.md
             schemas/audit-matrix-v1.schema.json

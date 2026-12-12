@@ -24,36 +24,12 @@ import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
     Chargy, IsAChargeTransparencyRecord, createVerificationReport, reproduceVerificationReport,
     serializeVerificationReport, parseVerificationReport, signVerificationReportCose, verifyVerificationReportCose,
-    verificationReportSchemaV2, verificationReportContextV2, type IMeterKeyBinding, type IMeterKeyTrustPolicy,
+    verificationReportSchemaV2, verificationReportContextV2, type IMeterKeyTrustPolicy,
     type IVerificationReport, type ISessionVerificationDimensions, type IOCMFMeasurementValue
 } from "@open-charging-cloud/chargy-core";
 import schema from "../schemas/verification-report-v2.schema.json";
 import meta from "./fixtures/POISession/provenance.json";
-
-const name = "completed-session-with-evse-proof.chargy";
-const data = readFileSync(new URL("./fixtures/POISession/" + name, import.meta.url));
-const raw = JSON.parse(data.toString()) as { publicKey: string; ocmfBegin: string; ocmfEnd: string };
-const at = Date.parse(meta.generatedAt);
-const start = Date.parse(meta.begin);
-const end = Date.parse(meta.end);
-const spkiSha256 = createHash("sha256").update(Buffer.from(raw.publicKey, "base64")).digest("hex");
-
-// Stand-ins for external authorization. The fixture itself is never an anchor.
-function binding(times: number[] = [start, end], operator = "RNO-1"): IMeterKeyBinding {
-    return {
-        chargingStationId: "DE*POI*S1", meterId: "DE*POI*M1", evseId: meta.evseId, meterSerialNumber: meta.meterSerial,
-        key: { id: meta.meterKeyId, canonicalId: meta.meterKeyId, idScheme: "sha256-spki",
-            value: raw.publicKey, encodings: ["SubjectPublicKeyInfo", "DER", "base64"], algorithm: "ECDSA-secp256r1" },
-        evidence: { association: "historical-attestation", verifiedAt: at, validUntil: at + 1000,
-            measurementTimes: times, historicalStatementDigest: "archived-statement", attestationValidUntil: end,
-            roamingNetworkId: meta.networkId, roamingNetworkOperatorId: operator, commitId: "commit", revision: 1,
-            treeRoot: "root", keyStatementDigest: "current-statement" }
-    };
-}
-
-function policy(...bindings: IMeterKeyBinding[]): IMeterKeyTrustPolicy {
-    return { association: "historical-attestation", evaluatedAt: at, bindings };
-}
+import { name, data, raw, at, start, end, spkiSha256, binding, policy } from "./meterTrustFixture";
 
 async function report(meterKeyTrust: IMeterKeyTrustPolicy, input = data): Promise<IVerificationReport> {
     return createVerificationReport([{ name, data: input }], { meterKeyTrust });

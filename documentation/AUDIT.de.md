@@ -21,6 +21,44 @@ eine Kennzeichnung lokaler Änderungen. Für Revisionsvergleiche eine saubere
 Arbeitskopie verwenden. Quellcode- und Testverweise benötigen auch beim
 npm-Paket den zugehörigen Quellstand.
 
+### Ausführbare Invarianten und Fuzzing
+
+`npm run test:properties` führt zuerst je Invariante die festen Beispiele
+und anschließend die generierten Fälle aus. Das [Prüfprofil](invariants.json)
+enthält Prädikate, Standard-Seed, Fallzahlen und den Regressionskorpus.
+Die [Matrix](Traceability.de.md) verbindet jede ID mit Bedrohungen,
+Implementierung und Test. Die Prädikate gelten unter den Voraussetzungen der
+jeweiligen Generatoren. Bestandene Stichproben sind kein formaler Beweis.
+
+Im Standardlauf dokumentiert `artifacts/audit-evidence.json` zu jeder
+Invariante die fast-check-Version, den Seed und die ausgeführten Fallzahlen.
+Der Audit-Check lehnt abweichende Seeds, verkürzte Läufe und einzelne
+Wiederholungen ab. Bei einem Fehler in einem generierten Fall enthält
+`artifacts/counterexamples/<ID>.json` das verkleinerte Beispiel und den
+Pfad zur Wiederholung. Für eine [gezielte Wiederholung](SoftwareAudit.md#property-tests)
+`CHARGY_INVARIANT`, `CHARGY_PROPERTY_SEED` und `CHARGY_PROPERTY_PATH`
+aus der Datei übernehmen. Das Beispiel nach Prüfung dauerhaft in die
+Liste `examples` der betroffenen ID aufnehmen.
+
+### Softwaretrennung und signiertes Software-Audit-Paket
+
+`npm run audit:check` prüft die [Modulgrenzen](software-boundaries.json),
+erlaubte Laufzeitimporte, Zyklen und die Zuordnung aller Implementierungsmodule
+und Node-Testsuiten. `artifacts/module-graph.json` dokumentiert die Ergebnisse
+von `audit:verify`. `npm run audit:impact -- src/SignatureCrypto.ts` zeigt auch
+indirekt betroffene Module und Anforderungen. Die statische Prüfung ersetzt
+keine Prozessisolation und erfasst keinen Code in Fremdbibliotheken.
+
+`npm run audit:package` erstellt eine lokale Vorschau mit Einmalschlüssel.
+Das [Software-Audit-Paket](SoftwareAudit.md) enthält Quellen, Prüfnachweise,
+Teststatus einschließlich übersprungener Fälle, SBOMs und das npm-Archiv.
+Vor dem Entpacken die Freigabe mit einem unabhängig bezogenen Prüfer und
+öffentlichen Schlüssel offline prüfen. Der Befehl
+`node verify-software-audit.mjs ARCHIV.zip VERTRAUENSSCHLÜSSEL.pem COMMIT VERSION`
+erwartet die vollständige Commit-ID und die Version ohne v. Ein mitgelieferter
+Schlüssel allein belegt keine Herkunft. Die Freigabe bezieht sich auf den
+Softwarestand. Einzelne Ladevorgänge benötigen weiterhin eigene Nachweise.
+
 Bei Änderungen mit `npm run audit:impact -- src/OCPI.ts` beginnen.
 Gemeinsame Hilfsfunktionen, neue Dateien und indirekte Abhängigkeiten
 zusätzlich manuell prüfen. JSON aktualisieren, `npm run audit:generate`

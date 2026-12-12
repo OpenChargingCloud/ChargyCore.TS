@@ -23,14 +23,14 @@ import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoU
 import { replayWithSessions, type EvidenceReplayOptions } from "./VerificationEvidencePackage";
 import { SignatureHistory, type IHistoricalPublication, type IHistoricalSignature, type ISignatureHistoryOptions } from "./SignatureHistory";
 export type { IHistoricalPublication, IHistoricalSignature, IHistoricalBinding, ISignatureHistoryOptions } from "./SignatureHistory";
-import { signEvidencePayload, verifyEvidencePayload } from "./VerificationReportCose";
+import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
 import type { IVerificationReport } from "./VerificationReportSchema";
 import { evidenceTimestampContentType, instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
 import { readTimeArchive } from "./TimeRounds";
 import { timeDecisions, verifyTimeRounds, type ITimeEvidence, type ITimeQuorum } from "./TimeQuorum";
 export type { ITimeEvidence, ITimeQuorum, ITimeRoundAssessment, ITimeVote, ITimeDecision } from "./TimeQuorum";
 import { PolicyTimeline, type ILongTermPolicy, type ICryptoAssessment } from "./LongTermPolicy";
-import { MAX_DECOMPRESSED_BYTES } from "./chargy";
+import { MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
 
 export const longTermReportContext = "https://open.charging.cloud/contexts/evqi/longTermVerification/v1";
 export const longTermReportContextV2 = "https://open.charging.cloud/contexts/evqi/longTermVerification/v2";

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import * as chargyInterfaces  from './chargyInterfaces'
+import type * as chargyInterfaces from "./chargyInterfaces"
 import { Decimal }                from 'decimal.js';
 
 
@@ -641,24 +641,6 @@ export function hexToArrayBuffer(hex: string): ArrayBuffer {
 
     return view.buffer
 
-}
-
-export async function hashFile(url: string): Promise<ArrayBuffer>
-{
-    try
-    {
-
-        const response = await fetch(url);
-
-        if (!response.ok)
-            throw new Error(`Failed to fetch ${url}: ${response.statusText}`);
-
-        return await crypto.subtle.digest('SHA-512', await response.arrayBuffer());
-
-    } catch (error) {
-        console.error(`Error fetching or hashing ${url}: ${String(error)}`);
-        return new ArrayBuffer(0);
-    }
 }
 
 export function ConcatenateBuffers(buffers: ArrayBuffer[]): ArrayBuffer {
@@ -1507,12 +1489,8 @@ export function isEncodedValue(data: unknown): boolean
 
 export function InformationRelevanceToString(InfoRelevance: chargyInterfaces.InformationRelevance) : string
 {
-    switch (InfoRelevance) {
-        case chargyInterfaces.InformationRelevance.Ignored:      return "Ignored";
-        case chargyInterfaces.InformationRelevance.Informative:  return "Informative";
-        case chargyInterfaces.InformationRelevance.Important:    return "Important";
-        default:                                                 return "Unknown";
-    }
+    const value: string = InfoRelevance;
+    return value === "Ignored" || value === "Informative" || value === "Important" ? value : "Unknown";
 }
 
 

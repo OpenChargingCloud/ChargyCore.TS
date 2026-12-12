@@ -16,7 +16,7 @@
  */
 
 import { bytesEqual } from "@vanaheimr/cose";
-import { MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./chargy";
+import { MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
 
 // VEP v1 uses a canonical STORE-only ZIP subset. No filesystem extraction,
 // decompression, extra fields, comments, timestamps from the host or ZIP64.

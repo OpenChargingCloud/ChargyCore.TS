@@ -21,7 +21,7 @@ import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson } from "@vanaheimr/metrological-cbor";
 import { canonicalJSONBytes } from "./interfaces/CryptoUtils";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
-import { signEvidencePayload, verifyEvidencePayload } from "./VerificationReportCose";
+import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
 import { instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
 import type { ILongTermVerificationReportV2 } from "./LongTermVerification";
 
