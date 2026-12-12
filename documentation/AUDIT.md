@@ -263,7 +263,16 @@ Run `npm run test:node -- tests/ImportIsolation.tests.ts tests/EnergyNormalizati
 
 With an explicit `meterKeyTrust` policy, [MeterKeyTrust](../src/MeterKeyTrust.ts) checks each original OCMF document with the key assigned to the EVSE, meter and measurement instant. The application authorizes operators and supplies verified bindings (v2) or configures local proof verifiers (v3). Chargy Core counts distinct authorized operators per instant. The application must establish their independence. Embedded POI data, stored findings and report signatures grant no authority.
 
-For [v3](VerificationReport.md#embedded-proofs-in-v3), run `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts`. Compare `proofChecks` in the [reference report](../tests/fixtures/VerificationReport/historical.embedded.report.json) against the original proof and local test policy. Check that changing the anchor or commit prevents authorization. For each [hybrid OCMF profile](../README.md#hybrid-ocmf-signatures), altering either component must invalidate the signature. The fixture keys are for tests only.
+For [v3](VerificationReport.md#embedded-proofs-in-v3), run `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts`. Compare `proofChecks` in the [reference report](../tests/fixtures/VerificationReport/historical.embedded.report.json) against the original proof and local test policy. Check that changing the anchor or commit prevents authorization. For each [hybrid OCMF profile](OCMF/README.md#hybrid-ocmf-signatures), altering either component must invalidate the signature. The fixture keys are for tests only.
+
+For [composite meter keys](VerificationReport.md#hybrid-meter-key-evidence), run
+`npm run test:node -- tests/WWCPComposite.tests.ts` with WWCP/POI 0.8.0.
+For each of the five profiles, compare the SHA-256 digest of the complete DER SPKI
+at both readings with the `canonicalId` in the [fixture manifest](../tests/fixtures/POISession/composite/manifest.json).
+The published checkpoint must identify the independently authorized witness.
+A mismatched `keyAlgorithm`, insufficient witness quorum or revocation effective
+at the last reading must prevent authorization. The unmodified measurement
+signatures remain valid. WWCP/POI 0.7.x cannot verify these assignments.
 
 Run `npm run test:node -- tests/MeterKeyTrust.tests.ts` to repeat the [reference check](../tests/MeterKeyTrust.tests.ts). The [test bindings](../tests/fixtures/VerificationReport/historical.key-policy.json) cover both readings. Compare document hashes, key fingerprints, historical statements and validity times in the [v2 report](../tests/fixtures/VerificationReport/historical.report.json) with the authorized sources. Replay with an independently supplied evaluation time and revocation list.
 
@@ -278,6 +287,22 @@ Run `npm run test:node -- tests/MeterKeyTrust.tests.ts` to repeat the [reference
 #### Machine-readable verification report v1
 
 [Report generation](../src/VerificationReport.ts) hashes the same bytes it passes to a fresh verifier. Review the [schema and consistency checks](../src/VerificationReportSchema.ts) and [Metrological CBOR and COSE code](../src/VerificationReportCose.ts) against the [wire profile](VerificationReport.md).
+
+### Review the evidence package and decision log
+
+1. With WWCP/POI installed, run `npm run build` and `node scripts/create-evidence-example.mjs`.
+   Inspect the [package](VerificationEvidencePackage.md) in `artifacts/evidence-example/`.
+   The example uses publicly known test keys. Select manifest and report signers independently in production.
+2. Use `decodeVerificationEvidencePackage` to check both signatures, the complete
+   inventory and the regenerated log. Match original inputs by ordinal. Rejected
+   files and personal information can be present in plaintext.
+3. Run `reproduceEvidencePackage` with local settings or an independently approved
+   full policy digest. Never approve the digest from the package itself.
+   Remove local trust anchors and inspect the `keyTrust` difference. A negative finding can reproduce.
+4. Resolve the [decision log](VerificationEvidencePackage.md#decision-log-v1)
+   JSON Pointers against the report. Check that the chargeIT exclusion rule
+   `>= 648.4 Wh` triggers at exactly 2334240 J while the signature remains valid.
+   Run `npm run test:node -- tests/VerificationEvidencePackage.tests.ts tests/VerificationDecisionLog.tests.ts`.
 
 Run `npm run test:node -- tests/VerificationReport.tests.ts`. The [tests](../tests/VerificationReport.tests.ts) reproduce the sample, independently check the ES384 signature with Node/OpenSSL and reject altered bytes, wrong keys and missing quantity tags. Verify with a separately authorized report key, replay with the original inputs and local policy, then assess each dimension. Even a correctly signed report can identify invalid meter signatures. Meter-key authorization remains a separate check.
 

@@ -243,6 +243,36 @@ OCMF|
 
    Deterministically re-signed examples based on the payload of `BET_TariffTextExtension/001/001-01.ocmf` are included as `001-01_Ed25519.ocmf`, `001-01_Ed448.ocmf`, and `001-01_ML-DSA-65.ocmf`. Each example has both a `*.publicKey.hex` raw-key fixture and a standards-compliant `*.publicKey.pem` SubjectPublicKeyInfo representation. Ed25519 and Ed448 use the algorithm identifiers defined by RFC 8410; ML-DSA uses the identifiers and raw-key BIT STRING encoding defined by RFC 9881. AlgorithmIdentifier parameters are absent in all three formats.
 
+### Hybrid OCMF signatures
+
+Chargy verifies the following **OCMF extensions**. The `SA` identifiers
+select [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) composite
+signatures. These identifiers are specific to Chargy’s OCMF profile.
+
+| OCMF `SA` | Post-quantum component | Classical component | Payload prehash |
+|---|---|---|---|
+| `MLDSA44-Ed25519-SHA512` | ML-DSA-44 | Ed25519 | SHA-512 |
+| `MLDSA65-Ed25519-SHA512` | ML-DSA-65 | Ed25519 | SHA-512 |
+| `MLDSA65-ECDSA-P384-SHA512` | ML-DSA-65 | ECDSA P-384/SHA-384 | SHA-512 |
+| `MLDSA87-ECDSA-P384-SHA512` | ML-DSA-87 | ECDSA P-384/SHA-384 | SHA-512 |
+| `MLDSA87-Ed448-SHAKE256` | ML-DSA-87 | Ed448 | SHAKE256, 64 bytes |
+
+Both components must verify over the same domain-separated representative
+of the **original UTF-8 OCMF payload**, with an empty application context.
+The composite key and signature each place the ML-DSA bytes first. The
+classical component uses raw EdDSA or an uncompressed P-384 point and a DER
+ECDSA signature. Encode `SD` as hex or Base64 according to `SE`.
+The verifier rejects a missing, invalid or substituted component.
+
+Direct OCMF verification and explicitly authorized meter-key bindings
+support all five profiles. Standalone P-521 uses `SA=ECDSA-secp521r1-SHA512`
+and the meter-key algorithm `ECDSA-secp521r1`.
+
+With WWCP/POI 0.8.0, [current and historical inclusion proofs](../VerificationReport.md#hybrid-meter-key-evidence)
+can authorize the complete composite key for a meter. The identifier is
+SHA-256 over the entire DER SubjectPublicKeyInfo, including the algorithm OID
+and both public keys in order. Separate authorizations for the two components
+never establish authority for their combination.
 
 
 ## Limitations

@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Chargy evidence manifest v1",
+  "type": "object",
+  "properties": {
+    "@context": {
+      "const": "https://open.charging.cloud/contexts/evqi/verificationEvidencePackage/v1"
+    },
+    "profile": {
+      "const": "evidence"
+    },
+    "software": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "@open-charging-cloud/chargy-core"
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "createdAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "policySha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "enum": [
+              "input",
+              "policy",
+              "report",
+              "reportJSON",
+              "reportSignature",
+              "decisionLog",
+              "buildManifest",
+              "cyclonedxSBOM",
+              "spdxSBOM"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^(inputs/[0-9]{4}\\.bin|policies/verification\\.json|reports/(verification\\.(json|mcbor|cose)|decisions\\.json)|software/(build|sbom\\.(cdx|spdx))\\.json)$"
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha384": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{96}$"
+          }
+        },
+        "required": [
+          "role",
+          "path",
+          "length",
+          "sha384"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "@context",
+    "profile",
+    "software",
+    "createdAt",
+    "policySha256",
+    "artifacts"
+  ],
+  "additionalProperties": false
+}

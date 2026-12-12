@@ -68,7 +68,7 @@ Currently supported formats include:
   - **EdDSA** with Ed25519 and Ed448
   - **Post-Quantum Cryptography** with ML-DSA-44, ML-DSA-65 and ML-DSA-87
   - **Hybrid Post-Quantum Cryptography** with ML-DSA and Ed25519, Ed448 or ECDSA P-384
-    ([five composite signature profiles](#hybrid-ocmf-signatures))
+    ([five composite signature profiles](documentation/OCMF/README.md#hybrid-ocmf-signatures))
 - **Porsche Charging Data Format (PCDF)**
 
 Detailed per-format documentation (data structures, signed payloads and signature verification) is available in [`documentation/`](documentation/README.md).
@@ -84,33 +84,6 @@ and [time synchronization sources](documentation/CTR_Time_Synchronization_Source
 including event pagination, hash chaining, NTS source information, clock
 quality, and significant time-source changes.
 
-
-### Hybrid OCMF signatures
-
-Chargy verifies the following **OCMF extensions**. The `SA` identifiers
-select [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) composite
-signatures. These identifiers are specific to Chargy’s OCMF profile.
-
-| OCMF `SA` | Post-quantum component | Classical component | Payload prehash |
-|---|---|---|---|
-| `MLDSA44-Ed25519-SHA512` | ML-DSA-44 | Ed25519 | SHA-512 |
-| `MLDSA65-Ed25519-SHA512` | ML-DSA-65 | Ed25519 | SHA-512 |
-| `MLDSA65-ECDSA-P384-SHA512` | ML-DSA-65 | ECDSA P-384/SHA-384 | SHA-512 |
-| `MLDSA87-ECDSA-P384-SHA512` | ML-DSA-87 | ECDSA P-384/SHA-384 | SHA-512 |
-| `MLDSA87-Ed448-SHAKE256` | ML-DSA-87 | Ed448 | SHAKE256, 64 bytes |
-
-Both components must verify over the same domain-separated representative
-of the **original UTF-8 OCMF payload**, with an empty application context.
-The composite key and signature each place the ML-DSA bytes first. The
-classical component uses raw EdDSA or an uncompressed P-384 point and a DER
-ECDSA signature. Encode `SD` as hex or Base64 according to `SE`.
-The verifier rejects a missing, invalid or substituted component.
-
-Direct OCMF verification and explicitly authorized meter-key bindings
-support all five profiles. Standalone P-521 uses `SA=ECDSA-secp521r1-SHA512`
-and the meter-key algorithm `ECDSA-secp521r1`. The optional WWCP/POI 0.7.0 adapter supports the
-individual ECDSA, EdDSA and ML-DSA meter keys available in that package.
-It cannot establish a composite key assignment from two separate keys.
 
 ## Supported Data Representations
 
@@ -372,6 +345,15 @@ caller-selected key. A valid report signature can cover failed measurements.
 See the [report profile and signing example](documentation/VerificationReport.md)
 and [JSON Schema](schemas/verification-report-v1.schema.json).
 
+## Offline audit packages and decision logs
+
+The [Verification Evidence Package](documentation/VerificationEvidencePackage.md)
+preserves original files, verification settings, the report and a machine-readable
+decision log in a single ZIP. Auditors can authenticate its COSE signatures,
+replay with an independently approved policy and compare individual findings.
+The [decision log](documentation/VerificationEvidencePackage.md#decision-log-v1)
+also works with existing reports v1 through v3.
+
 ## Station energy plausibility
 
 `Chargy.DetectAndConvertContentFormat` reports `totalEnergyPlausibility` on
@@ -393,6 +375,8 @@ See [diagnostics and replay](documentation/VerificationReport.md#source-isolatio
 To check inclusion proofs embedded in a CTR or PTB container, supply an
 independently provisioned trust anchor and authorized identity key IDs.
 Chargy loads the optional `@open-charging-cloud/wwcp-poi` package on demand.
+Version 0.8.0 adds [proofs for hybrid OCMF keys](documentation/VerificationReport.md#hybrid-meter-key-evidence).
+The 0.7.x provider can verify individual key assignments only.
 
 ```ts
 import { createVerificationReport, createWWCPPOIEvidenceVerifier } from "@open-charging-cloud/chargy-core";

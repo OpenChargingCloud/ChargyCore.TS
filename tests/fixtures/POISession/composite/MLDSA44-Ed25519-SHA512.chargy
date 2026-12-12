@@ -1,0 +1,557 @@
+{
+  "format": "ptb",
+  "formatVersion": "1.0",
+  "publicKey": "MIIFUTAKBggrBgEFBQcGJwOCBUEAOyfEkHMH9VhHtgU9NQAAAw259lZkv1QAXhaZTWTmV2MWhlOUYLpDzVKeNPd9ju9txrnvXjCJCeGE4+FXwU6RTzOWR40ZLHuRJ19KPHxegQi0qa6cQRuoF3GfV9ZhrB1hxEDIhHJX3NWnZGnGVfxZkSmvE7C23J5Djr4JN2osk/0KrF19gRWheNfoj5tcJ8vwzBYu9Kn21vv/4N4mubURCQT6y16NuNKWwgQPS3M6B+/kjO17LlQ3+mFBP0Yy7LCI+Ux2Pu/qj1StNW1eu3bv3QvsaZGagOls1ymyK5YAkqNm+yGlnBRt5wMUWJ37C9/eA71alGW+IJXYuiroYX/He/AFMqEIZoysUw5wdtmSReBsBqMqknVDezSJbyQ12JoGJq+Aym77eYkHWX/uiaf4Td+2746x+qQHfpubJOCVOOvD4BSopp4CYKmihVzQvhvM5gdi/dwjVwRnQF+Jjy0QVSUptEKOCa0U9pfjVGcAVWu4r5ipcCVPKCw66tl7C6Bfqub51zds9Src5cF77yiQmd7jRm7lsUGjj4PrCS1sNtBBUirvBjJwBS/Silvql3xZV3Ypq5b8w2d4ly24BPrdTxjUlsfFP5qBOl+lc8hIyTEP4zWpU1+laWvY7IF/r+c3b2sl6bmIXn/p0SCQvIcEjcXo0/ilhYDUBZL4bD9J+4oyYNjNXcSybYjenxj+zjI5voGR+zQtFB9+bmLVWF6Gewt9gn0I6RDp5X35Ni6I1XUvUz/gFceZ/DHG9zU0PYcbsUDiz4QekjomjGGE5nZ1egarsnh1PIhBfc7mb+EiT7FOYWxe073xIRJlrNj9HjzlUkP0lNmGg1XKH3adasv/C2zcgx+10OkczDCxk0+iqmoGeaCUgIYBtfzRGCDdl0gObCtqo/S+BFs5icMp7cFSVzLFl9YMOCY+Dqs5U0XF914BTqtOvo0q7uUlyWYYoWaVcroM/D+QxBlfUWh+T5/drmVxUXeTcBahEYk+RrzEjeIoREDZ1e3z9Z29zt/Sw6tQ55cTXU0fKbGUgKaUe7GrMNljrFsKWU66EjKyndxlxJh83Vgzxz8I+u5MiwnGyaMqJsgSZ8GbTLC3+Zj1VDY4lP9YVpTU+aIJ2ORzxiFEw+kx/7mxES9WOGJdSkenbsGe52/rTTXTw5m3vhJtXhjVk4S8VGi82OxFlrX+QJli/6CZb7xyu4NEjmCvH11d7cBu4DsS1pRF12bP5hfddjAg6TG6x8WUJ82BoMmcncXt+QXm5tzjk16gbObz01PyERTHCrNddJ20mseOZ66eo3OHdPVKAt3lJK9kuYOz5C6XDdqTH2T4Mym/GOrd+RAi28oM3RH02JZBqVodckgkoh0rc4DK1JbnNngUMJKIIBXGZuH63+FBC1eeRuxh1NPtbCfC2X5m0H4EaC5tR4e9xBsME3qhmHpWi3UDy0Y79hGtJpax7sbiXYbOoBhBMUIOBrJuSIncJo9AodAzGitjODte6IaMQJS3YcXXjk6ttYCAsqp9yhIAp1xy8wmXyv04hYNCIvkWiHFy4y/l1u0+NeroT0kvm4pch9c9y+Gs1PeOeB0TvaxdrO5f2vDW5f4LKN3cQgMGRohrsjjLYhzgTO+Rhi8jp4/eigGdwDDZsJ7UK2TpPsdhZzf8dkyqaq8to4uW4nEHQ5/PmVXGje/rIlQBQZmzu4fQR/RUGgnJiAAnxLOr5vCWCJ9apjH+sdLYM4oNiRGzdj3tGpDgcLHO57m+HRKkFZLIt8F9QFnnspth6P+Wx0FfL4AzSPLwF+BbnqHa",
+  "chargeboxIdentifier": "DE*POI*E1*1",
+  "address": {
+    "street": "Demo Street 1",
+    "city": "Jena",
+    "postalCode": "07743",
+    "country": "DE"
+  },
+  "geoLocation": {
+    "lat": 50.9271,
+    "lng": 11.5892
+  },
+  "ocmfBegin": "OCMF|{\"FV\":\"1.0\",\"GI\":\"Chargy POI demo\",\"GS\":\"DEMO-GATEWAY-001\",\"GV\":\"1.0\",\"PG\":\"T42\",\"MV\":\"Chargy\",\"MM\":\"Demo meter\",\"MS\":\"CHARGY-POI-METER-001\",\"MF\":\"1.0\",\"IS\":true,\"IL\":\"VERIFIED\",\"IF\":[\"OCPP_AUTH\"],\"IT\":\"ISO14443\",\"ID\":\"DEMO-CONTRACT-001\",\"CT\":\"EVSEID\",\"CI\":\"DE*POI*E1*1\",\"TT\":\"001;EUR;0;35;0;0\",\"RD\":[{\"TM\":\"2026-06-01T10:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":1000,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\",\"RT\":\"AC\",\"EF\":\"\",\"ST\":\"G\"}]}|{\"SA\":\"MLDSA44-Ed25519-SHA512\",\"SE\":\"base64\",\"SD\":\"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\"}",
+  "ocmfEnd": "OCMF|{\"FV\":\"1.0\",\"GI\":\"Chargy POI demo\",\"GS\":\"DEMO-GATEWAY-001\",\"GV\":\"1.0\",\"PG\":\"T42\",\"MV\":\"Chargy\",\"MM\":\"Demo meter\",\"MS\":\"CHARGY-POI-METER-001\",\"MF\":\"1.0\",\"IS\":true,\"IL\":\"VERIFIED\",\"IF\":[\"OCPP_AUTH\"],\"IT\":\"ISO14443\",\"ID\":\"DEMO-CONTRACT-001\",\"CT\":\"EVSEID\",\"CI\":\"DE*POI*E1*1\",\"TT\":\"001;EUR;0;35;0;0\",\"RD\":[{\"TM\":\"2026-06-01T10:30:00,000+0000 S\",\"TX\":\"E\",\"RV\":1011,\"RI\":\"1-b:1.8.0\",\"RU\":\"kWh\",\"RT\":\"AC\",\"EF\":\"\",\"ST\":\"G\"}]}|{\"SA\":\"MLDSA44-Ed25519-SHA512\",\"SE\":\"base64\",\"SD\":\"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\"}",
+  "poiEvidence": {
+    "@context": "https://open.charging.cloud/contexts/chargy/poiEvidence/v1",
+    "EVSEId": "DE*POI*E1*1",
+    "roamingNetworkId": "CHARGY-POI-DEMO",
+    "bootstrap": {
+      "trustAnchor": "WWCP/TA-2:P1LJ68GVCYM8RB8+09ZW521ANW5BY8T1A/PD-FFNLG344WMHA 5V75U0HNXFX:AYMA0 CXZHU%VAULQK5R7MRPE:Y23AR*64PPK93RB/6P07/BI1R7ZGNANHZ7CN0R:POE$PR8F1W487JJBI..DF$DZNK6VCQ8FLN8GECT3D$3421ANW50$C-3E QEVKEBWE-3E.245UA QEJQE29DNXOZQE: CJA51$CL8FLN8GECT3D$3421AC440$C-3E QEVKEBWE-3E.247WE QEJ44C$C6PEMVC.KE4REO8FA9DIWENPEJ/5S9EGDDB$CBECP9ESZCAIACPEYM8RB8+09ZW521ANW5BY8X1AD68-3E7WEBAFB9FA9DIWENPEJ/5/3E1$C+%5 8D$KEZED:1DRPC34E.TCUPCG/DB$CLWE10684F98E0LEBECZEDV2D7$CK4F-KE/:56LE QEAC8NPC04E006%G6J$DC.D-3ELQEF/D7%E20",
+      "keyStatement": {
+        "@id": "CHARGY-DEMO-RNO",
+        "name": {
+          "en": "Chargy demo roaming operator"
+        },
+        "minConsensus": 2,
+        "identityKeys": [
+          {
+            "@id": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+            "key": "owEBIAYhWCBFCKB6qUFwfz6y25TIiXqAssEZdHa23iE6wnPffYbE/w==",
+            "holder": "Demo holder B",
+            "notBefore": "2026-01-01T00:00:00.000Z",
+            "notAfter": "2030-01-01T00:00:00.000Z"
+          },
+          {
+            "@id": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+            "key": "owEBIAYhWCD6SDQUf25pDDaT7/YTNgRkA82K4qFPMbPEBzWFaSOVZQ==",
+            "holder": "Demo holder A",
+            "notBefore": "2026-01-01T00:00:00.000Z",
+            "notAfter": "2030-01-01T00:00:00.000Z"
+          }
+        ],
+        "keyStatement": {
+          "roamingNetworkId": "CHARGY-POI-DEMO",
+          "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+          "minConsensus": 2,
+          "identityKeys": [
+            {
+              "@id": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+              "key": "owEBIAYhWCBFCKB6qUFwfz6y25TIiXqAssEZdHa23iE6wnPffYbE/w==",
+              "holder": "Demo holder B",
+              "notBefore": "2026-01-01T00:00:00.000Z",
+              "notAfter": "2030-01-01T00:00:00.000Z"
+            },
+            {
+              "@id": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+              "key": "owEBIAYhWCD6SDQUf25pDDaT7/YTNgRkA82K4qFPMbPEBzWFaSOVZQ==",
+              "holder": "Demo holder A",
+              "notBefore": "2026-01-01T00:00:00.000Z",
+              "notAfter": "2030-01-01T00:00:00.000Z"
+            }
+          ],
+          "signedAt": "2026-01-01T00:00:00.000Z",
+          "validUntil": "2030-01-01T00:00:00.000Z",
+          "signatures": [
+            {
+              "algorithm": "Ed25519",
+              "keyId": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+              "value": "HNOCxPLO8KC8WfaLrSNO5pXkRiXrq0+7BN02196gNuGHbhSNz0LfvvLC/P7Rpr1fgcufggOIrmNaV4NPvFOoBw=="
+            },
+            {
+              "algorithm": "Ed25519",
+              "keyId": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+              "value": "SDK1KmiTT7oP9EkbvbJ9xu4ZLDtRCpntEYTD05JiA+lbhqr8notyra9SRdqJws3F5LqnNtVrHZplFTI0ZfA9Cw=="
+            }
+          ]
+        },
+        "signingKeyCertificates": [
+          {
+            "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+            "signingKey": {
+              "@id": "b6b112c5e7c8b3e9f630ceba38a7b2b46828d0cf3d932b7b0d992fb2299026c6",
+              "key": "owEBIAYhWCAZf2sj4WyFMsaryDj6zV6nib4MdrKSAzQDm/qLPTaNYQ==",
+              "holder": "Demo holder A",
+              "notBefore": "2026-01-01T00:00:00.000Z",
+              "notAfter": "2030-01-01T00:00:00.000Z"
+            },
+            "signedAt": "2026-01-01T00:00:00.000Z",
+            "algorithm": "Ed25519",
+            "keyId": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+            "value": "zCS97I3AmgWiACZFboccjkA0RhSKoE4b8+rrIdQuoRHVqVJYNVpyILCMQ/H4otibvK31VF0NqHx3Bo0Ko6agCA=="
+          },
+          {
+            "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+            "signingKey": {
+              "@id": "e390e8d9949a5bd60b036132621265eeb93474b5b8da1ae3660740eaad5e8ae7",
+              "key": "owEBIAYhWCCUdcbPDto0BXUo2GlHgezJKtY51+K9J3Ye0+90kkvrBw==",
+              "holder": "Demo holder B",
+              "notBefore": "2026-01-01T00:00:00.000Z",
+              "notAfter": "2030-01-01T00:00:00.000Z"
+            },
+            "signedAt": "2026-01-01T00:00:00.000Z",
+            "algorithm": "Ed25519",
+            "keyId": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+            "value": "3wx39roj9GLYm/aIDh9dbpN+TSG+nnkn5RN0xbGgOLC3hHOndZTC5nF1sT5unafPWzV08cfaUEIfteivqg3AAA=="
+          }
+        ],
+        "created": "2026-01-01T00:00:00.000Z",
+        "lastChange": "2026-01-01T00:00:00.000Z"
+      }
+    },
+    "historicalEvidence": {
+      "@context": "https://open.charging.cloud/contexts/wwcp/historicalMeterEvidence/v1",
+      "EVSEId": "DE*POI*E1*1",
+      "versions": [
+        {
+          "chargingStationProof": {
+            "@context": "https://open.charging.cloud/contexts/wwcp/roamingNetwork/proof/v1",
+            "hashAlgorithm": "sha256",
+            "commitId": "f74a2caf13e2568477ce7b63202534f3b1145f9954eb347446b00864834fecf6",
+            "revision": 0,
+            "roamingNetwork": {
+              "@context": "https://open.charging.cloud/contexts/wwcp/roamingNetwork/v1",
+              "@id": "CHARGY-POI-DEMO",
+              "name": {
+                "en": "Chargy POI demonstration (test keys)",
+                "de": "Chargy POI-Demonstration (Testschlüssel)"
+              },
+              "operator": {
+                "@id": "CHARGY-DEMO-RNO",
+                "name": {
+                  "en": "Chargy demo roaming operator"
+                },
+                "minConsensus": 2,
+                "identityKeys": [
+                  {
+                    "@id": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                    "key": "owEBIAYhWCBFCKB6qUFwfz6y25TIiXqAssEZdHa23iE6wnPffYbE/w==",
+                    "holder": "Demo holder B",
+                    "notBefore": "2026-01-01T00:00:00.000Z",
+                    "notAfter": "2030-01-01T00:00:00.000Z"
+                  },
+                  {
+                    "@id": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                    "key": "owEBIAYhWCD6SDQUf25pDDaT7/YTNgRkA82K4qFPMbPEBzWFaSOVZQ==",
+                    "holder": "Demo holder A",
+                    "notBefore": "2026-01-01T00:00:00.000Z",
+                    "notAfter": "2030-01-01T00:00:00.000Z"
+                  }
+                ],
+                "keyStatement": {
+                  "roamingNetworkId": "CHARGY-POI-DEMO",
+                  "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+                  "minConsensus": 2,
+                  "identityKeys": [
+                    {
+                      "@id": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                      "key": "owEBIAYhWCBFCKB6qUFwfz6y25TIiXqAssEZdHa23iE6wnPffYbE/w==",
+                      "holder": "Demo holder B",
+                      "notBefore": "2026-01-01T00:00:00.000Z",
+                      "notAfter": "2030-01-01T00:00:00.000Z"
+                    },
+                    {
+                      "@id": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                      "key": "owEBIAYhWCD6SDQUf25pDDaT7/YTNgRkA82K4qFPMbPEBzWFaSOVZQ==",
+                      "holder": "Demo holder A",
+                      "notBefore": "2026-01-01T00:00:00.000Z",
+                      "notAfter": "2030-01-01T00:00:00.000Z"
+                    }
+                  ],
+                  "signedAt": "2026-05-31T10:00:00.000Z",
+                  "validUntil": "2026-06-01T14:00:00.000Z",
+                  "signatures": [
+                    {
+                      "algorithm": "Ed25519",
+                      "keyId": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                      "value": "fWP8aI7oVXkceyXrhUoQdIukaPBQojQcqSJKkQ64bARhm8S+SRiVCkWKfFUl+lAnW9wgaS3P8UDtGPIax2zeCA=="
+                    },
+                    {
+                      "algorithm": "Ed25519",
+                      "keyId": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                      "value": "DBthz5j+6vnyVQhQuo7qfb/PgIuH3BrUrQtuypr50a+IxeG+aVYnQ2PgCilKJuRIIAlCctohKuKAMiUltijOAQ=="
+                    }
+                  ]
+                },
+                "signingKeyCertificates": [
+                  {
+                    "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+                    "signingKey": {
+                      "@id": "246936bafabf3d38bce4ef993b69c4e3f8e802807ce5ecbe1db30f61a8e43826",
+                      "key": "owEBIAYhWCDiiolwdTMyvXL+9BPmsLLvG0qt2nqiwUHyM3EqaHazUQ==",
+                      "holder": "Demo holder A",
+                      "notBefore": "2026-05-30T10:00:00.000Z",
+                      "notAfter": "2026-06-01T14:00:00.000Z"
+                    },
+                    "signedAt": "2026-05-31T10:00:00.000Z",
+                    "algorithm": "Ed25519",
+                    "keyId": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                    "value": "RgD6WYm/nDZ50lF2QreiZi4/1hbIufscvrG0+t6FvzkNsrESnYEM9VcIBpsKRkEUhFS1rbkYSGcAqB/MJYnVBQ=="
+                  },
+                  {
+                    "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+                    "signingKey": {
+                      "@id": "57d8d1d7d2fe013457970ef0a433526df62e5d629ae10a56479b44c66091fadd",
+                      "key": "owEBIAYhWCDU7sGGn7G4pOgXUWrVqTFVfLVoBcPrFujzqAPWR994aQ==",
+                      "holder": "Demo holder B",
+                      "notBefore": "2026-05-30T10:00:00.000Z",
+                      "notAfter": "2026-06-01T14:00:00.000Z"
+                    },
+                    "signedAt": "2026-05-31T10:00:00.000Z",
+                    "algorithm": "Ed25519",
+                    "keyId": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                    "value": "RVI5hRVPQ0ZtttCjpeUlmYszEpHgNWgUfh/aFOJ6rIqsFWelatLsA+ZFFWt1SSQDly9t6pTmfhVxTXKGqPuwCQ=="
+                  }
+                ],
+                "created": "2026-01-01T00:00:00.000Z",
+                "lastChange": "2026-01-01T00:00:00.000Z"
+              },
+              "chargingStationOperators": [
+                {
+                  "@id": "DE*POI",
+                  "name": {
+                    "en": "Chargy demo CPO"
+                  },
+                  "chargingTariffs": [
+                    {
+                      "@id": "DE*POI*T1",
+                      "name": {
+                        "en": "Demo AC tariff",
+                        "de": "Demo-AC-Tarif"
+                      },
+                      "currency": "EUR",
+                      "elements": [
+                        {
+                          "priceComponents": [
+                            {
+                              "type": "ENERGY",
+                              "price": 0.35,
+                              "stepSize": 1
+                            }
+                          ]
+                        }
+                      ],
+                      "created": "2026-01-01T00:00:00.000Z",
+                      "lastChange": "2026-01-01T00:00:00.000Z"
+                    }
+                  ],
+                  "chargingPools": [
+                    {
+                      "@id": "DE*POI*P1",
+                      "name": {
+                        "en": "Demo pool"
+                      },
+                      "chargingStations": {
+                        "@size": 2,
+                        "@leaves": [
+                          {
+                            "@index": 0,
+                            "@auditPath": [
+                              "e71d407a89b26f623ca8015ec5f0039e26eab8bad0b045fc08add895738938db"
+                            ],
+                            "@entity": {
+                              "@id": "DE*POI*S1",
+                              "name": {
+                                "en": "Chargy POI demo station",
+                                "de": "Chargy-POI-Demoladestation"
+                              },
+                              "geoLocation": {
+                                "lat": 50.9271,
+                                "lng": 11.5892
+                              },
+                              "EVSEs": [
+                                {
+                                  "@id": "DE*POI*E1*1",
+                                  "currentTypes": [
+                                    "AC_ThreePhases"
+                                  ],
+                                  "maxPower": 22000,
+                                  "chargingConnectors": [
+                                    {
+                                      "@id": "1",
+                                      "type": "IEC_62196_T2",
+                                      "format": "SOCKET"
+                                    }
+                                  ],
+                                  "energyMeter": {
+                                    "@id": "DE*POI*M1",
+                                    "role": "evse",
+                                    "serialNumber": "CHARGY-POI-METER-001",
+                                    "signatureMethods": [
+                                      "OCMF"
+                                    ],
+                                    "publicKeys": [
+                                      {
+                                        "@id": "2d60f410360ea768395edc0d6960d9b946a2e83d1186a0d412c2d17a57558846",
+                                        "key": "MIIFUTAKBggrBgEFBQcGJwOCBUEAOyfEkHMH9VhHtgU9NQAAAw259lZkv1QAXhaZTWTmV2MWhlOUYLpDzVKeNPd9ju9txrnvXjCJCeGE4+FXwU6RTzOWR40ZLHuRJ19KPHxegQi0qa6cQRuoF3GfV9ZhrB1hxEDIhHJX3NWnZGnGVfxZkSmvE7C23J5Djr4JN2osk/0KrF19gRWheNfoj5tcJ8vwzBYu9Kn21vv/4N4mubURCQT6y16NuNKWwgQPS3M6B+/kjO17LlQ3+mFBP0Yy7LCI+Ux2Pu/qj1StNW1eu3bv3QvsaZGagOls1ymyK5YAkqNm+yGlnBRt5wMUWJ37C9/eA71alGW+IJXYuiroYX/He/AFMqEIZoysUw5wdtmSReBsBqMqknVDezSJbyQ12JoGJq+Aym77eYkHWX/uiaf4Td+2746x+qQHfpubJOCVOOvD4BSopp4CYKmihVzQvhvM5gdi/dwjVwRnQF+Jjy0QVSUptEKOCa0U9pfjVGcAVWu4r5ipcCVPKCw66tl7C6Bfqub51zds9Src5cF77yiQmd7jRm7lsUGjj4PrCS1sNtBBUirvBjJwBS/Silvql3xZV3Ypq5b8w2d4ly24BPrdTxjUlsfFP5qBOl+lc8hIyTEP4zWpU1+laWvY7IF/r+c3b2sl6bmIXn/p0SCQvIcEjcXo0/ilhYDUBZL4bD9J+4oyYNjNXcSybYjenxj+zjI5voGR+zQtFB9+bmLVWF6Gewt9gn0I6RDp5X35Ni6I1XUvUz/gFceZ/DHG9zU0PYcbsUDiz4QekjomjGGE5nZ1egarsnh1PIhBfc7mb+EiT7FOYWxe073xIRJlrNj9HjzlUkP0lNmGg1XKH3adasv/C2zcgx+10OkczDCxk0+iqmoGeaCUgIYBtfzRGCDdl0gObCtqo/S+BFs5icMp7cFSVzLFl9YMOCY+Dqs5U0XF914BTqtOvo0q7uUlyWYYoWaVcroM/D+QxBlfUWh+T5/drmVxUXeTcBahEYk+RrzEjeIoREDZ1e3z9Z29zt/Sw6tQ55cTXU0fKbGUgKaUe7GrMNljrFsKWU66EjKyndxlxJh83Vgzxz8I+u5MiwnGyaMqJsgSZ8GbTLC3+Zj1VDY4lP9YVpTU+aIJ2ORzxiFEw+kx/7mxES9WOGJdSkenbsGe52/rTTXTw5m3vhJtXhjVk4S8VGi82OxFlrX+QJli/6CZb7xyu4NEjmCvH11d7cBu4DsS1pRF12bP5hfddjAg6TG6x8WUJ82BoMmcncXt+QXm5tzjk16gbObz01PyERTHCrNddJ20mseOZ66eo3OHdPVKAt3lJK9kuYOz5C6XDdqTH2T4Mym/GOrd+RAi28oM3RH02JZBqVodckgkoh0rc4DK1JbnNngUMJKIIBXGZuH63+FBC1eeRuxh1NPtbCfC2X5m0H4EaC5tR4e9xBsME3qhmHpWi3UDy0Y79hGtJpax7sbiXYbOoBhBMUIOBrJuSIncJo9AodAzGitjODte6IaMQJS3YcXXjk6ttYCAsqp9yhIAp1xy8wmXyv04hYNCIvkWiHFy4y/l1u0+NeroT0kvm4pch9c9y+Gs1PeOeB0TvaxdrO5f2vDW5f4LKN3cQgMGRohrsjjLYhzgTO+Rhi8jp4/eigGdwDDZsJ7UK2TpPsdhZzf8dkyqaq8to4uW4nEHQ5/PmVXGje/rIlQBQZmzu4fQR/RUGgnJiAAnxLOr5vCWCJ9apjH+sdLYM4oNiRGzdj3tGpDgcLHO57m+HRKkFZLIt8F9QFnnspth6P+Wx0FfL4AzSPLwF+BbnqHa"
+                                      }
+                                    ],
+                                    "created": "2026-01-01T00:00:00.000Z",
+                                    "lastChange": "2026-01-01T00:00:00.000Z"
+                                  },
+                                  "chargingTariffIds": [
+                                    "DE*POI*T1"
+                                  ],
+                                  "created": "2026-01-01T00:00:00.000Z",
+                                  "lastChange": "2026-01-01T00:00:00.000Z"
+                                }
+                              ],
+                              "created": "2026-01-01T00:00:00.000Z",
+                              "lastChange": "2026-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ]
+                      },
+                      "created": "2026-01-01T00:00:00.000Z",
+                      "lastChange": "2026-01-01T00:00:00.000Z"
+                    }
+                  ],
+                  "created": "2026-01-01T00:00:00.000Z",
+                  "lastChange": "2026-01-01T00:00:00.000Z"
+                }
+              ],
+              "created": "2026-01-01T00:00:00.000Z",
+              "lastChange": "2026-01-01T00:00:00.000Z"
+            },
+            "attestations": [
+              {
+                "roamingNetworkId": "CHARGY-POI-DEMO",
+                "commitId": "f74a2caf13e2568477ce7b63202534f3b1145f9954eb347446b00864834fecf6",
+                "revision": 0,
+                "eTag": [
+                  "effectiveTree",
+                  "sha256",
+                  "hex",
+                  "c1a95dcdd90e128c1fc4a9c0b1b9e47b598b46f6009692db6e44bcf21fec1303"
+                ],
+                "role": "roamingNetworkOperator",
+                "signer": "CHARGY-DEMO-RNO",
+                "signedAt": "2026-06-01T09:59:00.000Z",
+                "validUntil": "2026-06-01T11:00:00.000Z",
+                "algorithm": "Ed25519",
+                "keyId": "246936bafabf3d38bce4ef993b69c4e3f8e802807ce5ecbe1db30f61a8e43826",
+                "value": "NZZ9q1I+yiy9pGf4zR4u4+djogrXTzUUHc6tkx2MaVTvuISUEvA8rvKlVNz23q5WeKFlDAuX2ExhSatzEBSMAw=="
+              },
+              {
+                "roamingNetworkId": "CHARGY-POI-DEMO",
+                "commitId": "f74a2caf13e2568477ce7b63202534f3b1145f9954eb347446b00864834fecf6",
+                "revision": 0,
+                "eTag": [
+                  "effectiveTree",
+                  "sha256",
+                  "hex",
+                  "c1a95dcdd90e128c1fc4a9c0b1b9e47b598b46f6009692db6e44bcf21fec1303"
+                ],
+                "role": "roamingNetworkOperator",
+                "signer": "CHARGY-DEMO-RNO",
+                "signedAt": "2026-06-01T09:59:00.000Z",
+                "validUntil": "2026-06-01T11:00:00.000Z",
+                "algorithm": "Ed25519",
+                "keyId": "57d8d1d7d2fe013457970ef0a433526df62e5d629ae10a56479b44c66091fadd",
+                "value": "Nr2qESAa2qbyDDNwN+ZncJmw3UC5Mh+Otc6Sn1yfin5P/XnkcXWkfaYESHwzfjEJEqMDwa3n1lar3EzGTWs4Dg=="
+              }
+            ]
+          },
+          "commitProof": {
+            "@context": "https://open.charging.cloud/contexts/wwcp/roamingNetwork/checkpointProof/v1",
+            "checkpointId": "bbba826a80ee38194341be2cdd0455d143010e6a3d5f39d8d51531a1b28ed9de",
+            "leaf": {
+              "commitId": "f74a2caf13e2568477ce7b63202534f3b1145f9954eb347446b00864834fecf6",
+              "eTags": [
+                [
+                  "json",
+                  "sha256",
+                  "hex",
+                  "f1b766a08e98e3c70979746392697e149a9520b3c870424ec692f931eb635e7e"
+                ],
+                [
+                  "cbor",
+                  "sha256",
+                  "hex",
+                  "bd3ef36b2ab9c7a61333b1f9c2996935eccbf8c7e41ff978606f4cc870f7637b"
+                ],
+                [
+                  "effectiveTree",
+                  "sha256",
+                  "hex",
+                  "c1a95dcdd90e128c1fc4a9c0b1b9e47b598b46f6009692db6e44bcf21fec1303"
+                ]
+              ],
+              "revision": 0
+            },
+            "@index": 0,
+            "@size": 1,
+            "@auditPath": []
+          },
+          "checkpoints": [
+            {
+              "checkpoint": {
+                "@id": "bbba826a80ee38194341be2cdd0455d143010e6a3d5f39d8d51531a1b28ed9de",
+                "@context": "https://open.charging.cloud/contexts/wwcp/roamingNetwork/checkpoint/v1",
+                "roamingNetworkId": "CHARGY-POI-DEMO",
+                "epoch": 1,
+                "sequence": 0,
+                "commitId": "f74a2caf13e2568477ce7b63202534f3b1145f9954eb347446b00864834fecf6",
+                "revision": 0,
+                "eTags": [
+                  [
+                    "json",
+                    "sha256",
+                    "hex",
+                    "f1b766a08e98e3c70979746392697e149a9520b3c870424ec692f931eb635e7e"
+                  ],
+                  [
+                    "cbor",
+                    "sha256",
+                    "hex",
+                    "bd3ef36b2ab9c7a61333b1f9c2996935eccbf8c7e41ff978606f4cc870f7637b"
+                  ],
+                  [
+                    "effectiveTree",
+                    "sha256",
+                    "hex",
+                    "c1a95dcdd90e128c1fc4a9c0b1b9e47b598b46f6009692db6e44bcf21fec1303"
+                  ]
+                ],
+                "commits": {
+                  "@merkleRoot": "04c1df6f81caa383605cb15390ad6a696e2d4193e281662653c101d2ca3142b7",
+                  "@size": 1
+                },
+                "createdAt": "2026-06-02T10:00:00.000Z",
+                "signatures": [
+                  {
+                    "role": "roamingNetworkOperator",
+                    "signer": "CHARGY-DEMO-RNO",
+                    "signedAt": "2026-06-02T10:00:00.000Z",
+                    "algorithm": "Ed25519",
+                    "keyId": "b6b112c5e7c8b3e9f630ceba38a7b2b46828d0cf3d932b7b0d992fb2299026c6",
+                    "value": "8cePFiad6hOW0fZvE4T5l9p0Yinw7GgUy2x/ewCa5j+4OaJ+ivJx7OsYdcjrYfSFHR8bHF/EMM7NGaPmTN6qDw=="
+                  },
+                  {
+                    "role": "roamingNetworkOperator",
+                    "signer": "CHARGY-DEMO-RNO",
+                    "signedAt": "2026-06-02T10:00:00.000Z",
+                    "algorithm": "Ed25519",
+                    "keyId": "e390e8d9949a5bd60b036132621265eeb93474b5b8da1ae3660740eaad5e8ae7",
+                    "value": "tQdBq9eGOE78BwFxGH/VLQZTiPzr69ICt4rKcnkbDDsA1bv2hdJB+mB72wtVUloNgk4j1n6EPw1n/7zQ3qlNDA=="
+                  },
+                  {
+                    "role": "witness",
+                    "signer": "CHARGY-DEMO-WITNESS",
+                    "signedAt": "2026-06-02T10:00:00.000Z",
+                    "algorithm": "Ed25519",
+                    "keyId": "87ad9904d245ed08f0fb7c75d575ce8a0487e13d2f83b9ee37a39ace0b93b615",
+                    "value": "d8q9Vr3uuY/BhwfdShH74zZlMVfRrTut6ZVaj0jPfwdLlUfvtpQjZTFxNNFoF+JHaCa+NjniLPMaf2u0/xcAAg=="
+                  }
+                ]
+              },
+              "operator": {
+                "@id": "CHARGY-DEMO-RNO",
+                "name": {
+                  "en": "Chargy demo roaming operator"
+                },
+                "minConsensus": 2,
+                "identityKeys": [
+                  {
+                    "@id": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                    "key": "owEBIAYhWCBFCKB6qUFwfz6y25TIiXqAssEZdHa23iE6wnPffYbE/w==",
+                    "holder": "Demo holder B",
+                    "notBefore": "2026-01-01T00:00:00.000Z",
+                    "notAfter": "2030-01-01T00:00:00.000Z"
+                  },
+                  {
+                    "@id": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                    "key": "owEBIAYhWCD6SDQUf25pDDaT7/YTNgRkA82K4qFPMbPEBzWFaSOVZQ==",
+                    "holder": "Demo holder A",
+                    "notBefore": "2026-01-01T00:00:00.000Z",
+                    "notAfter": "2030-01-01T00:00:00.000Z"
+                  }
+                ],
+                "keyStatement": {
+                  "roamingNetworkId": "CHARGY-POI-DEMO",
+                  "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+                  "minConsensus": 2,
+                  "identityKeys": [
+                    {
+                      "@id": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                      "key": "owEBIAYhWCBFCKB6qUFwfz6y25TIiXqAssEZdHa23iE6wnPffYbE/w==",
+                      "holder": "Demo holder B",
+                      "notBefore": "2026-01-01T00:00:00.000Z",
+                      "notAfter": "2030-01-01T00:00:00.000Z"
+                    },
+                    {
+                      "@id": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                      "key": "owEBIAYhWCD6SDQUf25pDDaT7/YTNgRkA82K4qFPMbPEBzWFaSOVZQ==",
+                      "holder": "Demo holder A",
+                      "notBefore": "2026-01-01T00:00:00.000Z",
+                      "notAfter": "2030-01-01T00:00:00.000Z"
+                    }
+                  ],
+                  "signedAt": "2026-01-01T00:00:00.000Z",
+                  "validUntil": "2030-01-01T00:00:00.000Z",
+                  "signatures": [
+                    {
+                      "algorithm": "Ed25519",
+                      "keyId": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                      "value": "HNOCxPLO8KC8WfaLrSNO5pXkRiXrq0+7BN02196gNuGHbhSNz0LfvvLC/P7Rpr1fgcufggOIrmNaV4NPvFOoBw=="
+                    },
+                    {
+                      "algorithm": "Ed25519",
+                      "keyId": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                      "value": "SDK1KmiTT7oP9EkbvbJ9xu4ZLDtRCpntEYTD05JiA+lbhqr8notyra9SRdqJws3F5LqnNtVrHZplFTI0ZfA9Cw=="
+                    }
+                  ]
+                },
+                "signingKeyCertificates": [
+                  {
+                    "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+                    "signingKey": {
+                      "@id": "b6b112c5e7c8b3e9f630ceba38a7b2b46828d0cf3d932b7b0d992fb2299026c6",
+                      "key": "owEBIAYhWCAZf2sj4WyFMsaryDj6zV6nib4MdrKSAzQDm/qLPTaNYQ==",
+                      "holder": "Demo holder A",
+                      "notBefore": "2026-01-01T00:00:00.000Z",
+                      "notAfter": "2030-01-01T00:00:00.000Z"
+                    },
+                    "signedAt": "2026-01-01T00:00:00.000Z",
+                    "algorithm": "Ed25519",
+                    "keyId": "d9a2b2d62337103778907c3c1fb8e28a8e604ad5aac269cc50782a2545978e90",
+                    "value": "zCS97I3AmgWiACZFboccjkA0RhSKoE4b8+rrIdQuoRHVqVJYNVpyILCMQ/H4otibvK31VF0NqHx3Bo0Ko6agCA=="
+                  },
+                  {
+                    "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+                    "signingKey": {
+                      "@id": "e390e8d9949a5bd60b036132621265eeb93474b5b8da1ae3660740eaad5e8ae7",
+                      "key": "owEBIAYhWCCUdcbPDto0BXUo2GlHgezJKtY51+K9J3Ye0+90kkvrBw==",
+                      "holder": "Demo holder B",
+                      "notBefore": "2026-01-01T00:00:00.000Z",
+                      "notAfter": "2030-01-01T00:00:00.000Z"
+                    },
+                    "signedAt": "2026-01-01T00:00:00.000Z",
+                    "algorithm": "Ed25519",
+                    "keyId": "5b8a772deb28e786977c8b56f7531a65408cc1fc03ab6d2b2baf5c733e15f8d7",
+                    "value": "3wx39roj9GLYm/aIDh9dbpN+TSG+nnkn5RN0xbGgOLC3hHOndZTC5nF1sT5unafPWzV08cfaUEIfteivqg3AAA=="
+                  }
+                ],
+                "created": "2026-01-01T00:00:00.000Z",
+                "lastChange": "2026-01-01T00:00:00.000Z"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

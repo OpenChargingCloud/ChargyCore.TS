@@ -1,0 +1,44 @@
+{
+  "evaluatedAt": "2026-11-01T00:16:21.000Z",
+  "measurementTimes": [
+    "2026-06-01T10:00:00.000Z",
+    "2026-06-01T10:30:00.000Z"
+  ],
+  "vectors": [
+    {
+      "file": "MLDSA44-Ed25519-SHA512.chargy",
+      "algorithm": "MLDSA44-Ed25519-SHA512",
+      "oid": "1.3.6.1.5.5.7.6.39",
+      "canonicalId": "2d60f410360ea768395edc0d6960d9b946a2e83d1186a0d412c2d17a57558846",
+      "sha256": "ca8fee1a0df85064cd91ee1ceaa6f833751ed5c7e51d16d23330b75b1d1f4dbe"
+    },
+    {
+      "file": "MLDSA65-ECDSA-P384-SHA512.chargy",
+      "algorithm": "MLDSA65-ECDSA-P384-SHA512",
+      "oid": "1.3.6.1.5.5.7.6.46",
+      "canonicalId": "113665785b73a6bc12368738470a62e05aa063a862e515a95baeadc9cc4f786c",
+      "sha256": "d5353d3389c08c46d7393623988b8a98f64e57c924eb6d2a8c74e443a19d6163"
+    },
+    {
+      "file": "MLDSA65-Ed25519-SHA512.chargy",
+      "algorithm": "MLDSA65-Ed25519-SHA512",
+      "oid": "1.3.6.1.5.5.7.6.48",
+      "canonicalId": "33e55930c520f9de301dfed979226030e305f69977b7863d379072044fc0dd15",
+      "sha256": "b3bb90301c96b4189113141aec9beff7e24152b27f76d75fa2c70c2c51445903"
+    },
+    {
+      "file": "MLDSA87-ECDSA-P384-SHA512.chargy",
+      "algorithm": "MLDSA87-ECDSA-P384-SHA512",
+      "oid": "1.3.6.1.5.5.7.6.49",
+      "canonicalId": "4698d4003745307e7fc0d67a4dfaa98a421f6419fcaf2d40d08748c7393862bf",
+      "sha256": "6eeac4ab52ec158099e99df0b1ff8ca0909113eaebe00ce7da95f2744b2fd4b5"
+    },
+    {
+      "file": "MLDSA87-Ed448-SHAKE256.chargy",
+      "algorithm": "MLDSA87-Ed448-SHAKE256",
+      "oid": "1.3.6.1.5.5.7.6.51",
+      "canonicalId": "ad127de2c91a4161529e181545a554d23230de1fbe5550455bd855cf579cde66",
+      "sha256": "c2466b1bc8f1222f3a54a6c082557b4da596bda8f79bb01f199cb36d25585fd8"
+    }
+  ]
+}

@@ -266,7 +266,17 @@ Prüflauf mit `npm run test:node -- tests/ImportIsolation.tests.ts tests/EnergyN
 
 Bei expliziter Übergabe von `meterKeyTrust` prüft [MeterKeyTrust](../src/MeterKeyTrust.ts) jeden OCMF-Originalbeleg mit dem für EVSE, Zähler und Messzeitpunkt zugeordneten Schlüssel. Die Anwendung autorisiert die Betreiber und übergibt geprüfte Zuordnungen (v2) oder konfiguriert lokale Nachweisprüfer (v3). ChargyCore zählt je Messzeitpunkt die unterschiedlichen autorisierten Betreiber. Die Unabhängigkeit dieser Betreiber muss die Anwendung gewährleisten. Eingebettete POI-Daten, gespeicherte Befunde und Berichtssignaturen erteilen keine Berechtigung.
 
-Für [v3](VerificationReport.md#embedded-proofs-in-v3) `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts` ausführen. Die Angaben unter `proofChecks` im [Referenzbericht](../tests/fixtures/VerificationReport/historical.embedded.report.json) mit dem Originalnachweis und der lokalen Testkonfiguration vergleichen. Ein Austausch des Vertrauensankers oder des Commits muss die Autorisierung verhindern. Bei jedem [hybriden OCMF-Profil](../README.md#hybrid-ocmf-signatures) muss die Manipulation einer beliebigen Teilsignatur die Gesamtsignatur ungültig machen. Die Beispielschlüssel dienen ausschließlich dem Test.
+Für [v3](VerificationReport.md#embedded-proofs-in-v3) `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts` ausführen. Die Angaben unter `proofChecks` im [Referenzbericht](../tests/fixtures/VerificationReport/historical.embedded.report.json) mit dem Originalnachweis und der lokalen Testkonfiguration vergleichen. Ein Austausch des Vertrauensankers oder des Commits muss die Autorisierung verhindern. Bei jedem [hybriden OCMF-Profil](OCMF/README.md#hybrid-ocmf-signatures) muss die Manipulation einer beliebigen Teilsignatur die Gesamtsignatur ungültig machen. Die Beispielschlüssel dienen ausschließlich dem Test.
+
+Für [hybride Zählerschlüssel](VerificationReport.md#hybrid-meter-key-evidence) mit WWCP/POI 0.8.0
+`npm run test:node -- tests/WWCPComposite.tests.ts` ausführen. Für jedes der fünf
+Profile den SHA-256-Wert des vollständigen DER-SPKI bei beiden Ablesungen
+mit der `canonicalId` im [Testmanifest](../tests/fixtures/POISession/composite/manifest.json)
+vergleichen. Der veröffentlichte Checkpoint muss den extern autorisierten Zeugen ausweisen.
+Ein falsches `keyAlgorithm`, ein unzureichendes Zeugenquorum oder ein ab der
+Endablesung wirksamer Widerruf muss die Zuordnung verhindern. Die Signaturen
+der unveränderten Messwerte bleiben gültig. WWCP/POI 0.7.x kann diese
+Schlüsselzuordnung nicht nachweisen.
 
 Mit `npm run test:node -- tests/MeterKeyTrust.tests.ts` die [Referenzprüfung](../tests/MeterKeyTrust.tests.ts) wiederholen. Die [Testbindungen](../tests/fixtures/VerificationReport/historical.key-policy.json) decken beide Messzeitpunkte ab. Im [Prüfbericht v2](../tests/fixtures/VerificationReport/historical.report.json) müssen die Dokument-Hashes, Schlüssel-Fingerabdrücke, historischen Belege und Gültigkeitszeiten mit den autorisierten Quellen übereinstimmen. Bei der Wiederholung die Prüfzeit und die Widerrufsliste aus der eigenen Prüfkonfiguration beziehen.
 
@@ -281,6 +291,28 @@ Mit `npm run test:node -- tests/MeterKeyTrust.tests.ts` die [Referenzprüfung](.
 #### Maschinenlesbarer Prüfbericht v1
 
 Die [Berichtserstellung](../src/VerificationReport.ts) bildet die Hashes über dieselben Bytes, die eine neue Prüfinstanz verarbeitet. [Schema und Konsistenzprüfungen](../src/VerificationReportSchema.ts) sowie [Metrological CBOR und COSE](../src/VerificationReportCose.ts) lassen sich mit der [Formatbeschreibung](VerificationReport.md) abgleichen.
+
+### Audit-Paket und Entscheidungsprotokoll prüfen
+
+1. Mit installiertem WWCP/POI nach `npm run build` das Beispiel über
+   `node scripts/create-evidence-example.mjs` erzeugen. Das
+   [Audit-Paket](VerificationEvidencePackage.md) unter `artifacts/evidence-example/`
+   verwendet öffentlich bekannte Testschlüssel. Bei echten Prüfungen die
+   Schlüssel für Manifest und Bericht unabhängig auswählen.
+2. Mit `decodeVerificationEvidencePackage` beide Signaturen, das vollständige
+   Inventar und das neu abgeleitete Protokoll prüfen. Originale nach Position
+   zuordnen. Das Paket enthält auch verworfene Dateien und kann personenbezogene
+   Daten enthalten. Es ist unverschlüsselt.
+3. Mit `reproduceEvidencePackage` und eigener Konfiguration erneut prüfen.
+   Für die archivierte Konfiguration nur einen separat freigegebenen SHA-256
+   verwenden. Den Hash aus dem Paket selbst niemals als Freigabe übernehmen.
+   Ohne lokale Vertrauensanker die Abweichung bei `keyTrust` prüfen.
+   Auch ein negatives Ergebnis kann reproduzierbar sein.
+4. Die JSON-Pointer aus `reports/decisions.json` im Bericht auflösen.
+   Das [Protokoll](VerificationEvidencePackage.md#decision-log-v1) erklärt
+   die im Bericht sichtbaren Entscheidungen. Bei chargeIT löst die Ausschlussregel
+   `>= 648,4 Wh` bei exakt 2.334.240 J aus. Die Signatur bleibt gültig.
+   Die Regressionstests laufen mit `npm run test:node -- tests/VerificationEvidencePackage.tests.ts tests/VerificationDecisionLog.tests.ts`.
 
 Mit `npm run test:node -- tests/VerificationReport.tests.ts` reproduzieren die [Tests](../tests/VerificationReport.tests.ts) das Beispiel, prüfen die ES384-Signatur unabhängig mit Node/OpenSSL und weisen veränderte Bytes, falsche Schlüssel und fehlende Tags für Messgrößen zurück. Für ein Audit zuerst den Bericht mit einem separat autorisierten Prüfschlüssel verifizieren, dann die Prüfung mit Originaldaten und eigenen Regeln wiederholen und die einzelnen Dimensionen bewerten. Ein korrekt signierter Bericht kann ungültige Zählersignaturen dokumentieren. Die Berechtigung des Zählerschlüssels ist separat zu prüfen.
 

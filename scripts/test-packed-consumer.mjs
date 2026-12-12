@@ -53,6 +53,8 @@ try {
         "tests/fixtures/CTR-EV/signed-reading.json",
         "tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy",
         "tests/fixtures/POISession/historical-session.chargy",
+        "tests/fixtures/POISession/composite/MLDSA65-ECDSA-P384-SHA512.chargy",
+        "tests/fixtures/POISession/composite/policy.json",
         "tests/fixtures/VerificationReport/historical.key-policy.json",
         "tests/fixtures/VerificationReport/poi-trust.json",
         "tests/fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml",

@@ -3,6 +3,11 @@ import i18n from "@open-charging-cloud/chargy-core/i18n.json";
 import { CoseAlgorithms, CoseCurves, CoseKey, compositePublicKeyFor, compositeSign } from "@vanaheimr/cose";
 import {
   createVerificationReport,
+  createVerificationEvidencePackage,
+  decodeVerificationEvidencePackage,
+  reproduceEvidencePackage,
+  verifyVerificationDecisionLog,
+  serializeVerificationDecisionLog,
   getSessionSourceFile,
   createWWCPPOIEvidenceVerifier,
   signVerificationReportCose,
@@ -27,6 +32,9 @@ import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json?raw";
 import legacyChargeIT from "../fixtures/chargeIT/chargeIT-Testdata-02.chargy?raw";
 import historical from "../fixtures/POISession/historical-session.chargy?raw";
+import compositeSession from "../fixtures/POISession/composite/MLDSA65-ECDSA-P384-SHA512.chargy?raw";
+import compositeTrust from "../fixtures/POISession/composite/policy.json";
+import poiPackage from "@open-charging-cloud/wwcp-poi/package.json";
 import meterKeyTrust from "../fixtures/VerificationReport/historical.key-policy.json";
 import localTrust from "../fixtures/VerificationReport/poi-trust.json";
 
@@ -59,6 +67,35 @@ describe("browser package entry", () => {
       verifiers: [createWWCPPOIEvidenceVerifier(localTrust)]
     } });
     expect(report.sessions[0].dimensions).toMatchObject({ keyTrust: "verified", proofChecks: [{ status: "verified" }] });
+  });
+
+  test("opens and replays a signed VEP and its decision log offline", async () => {
+    const key = CoseKey.fromPrivateScalar(CoseCurves.P384, new Uint8Array(48).fill(8), { algorithm: CoseAlgorithms.ES384 });
+    const verification = { meterKeyTrust: {
+      association: "historical-attestation", evaluatedAt: 1793492181000,
+      verifiers: [createWWCPPOIEvidenceVerifier(localTrust)]
+    } };
+    const bytes = await createVerificationEvidencePackage([
+      { name: "session.chargy", data: new TextEncoder().encode(historical) }
+    ], { verification, signing: { manifestKey: key } });
+    const trust = { trustedManifestSigner: key.publicKey() };
+    const { report, decisionLog } = decodeVerificationEvidencePackage(bytes, trust);
+    expect(verifyVerificationDecisionLog(serializeVerificationDecisionLog(decisionLog), report)).toBe(true);
+    expect((await reproduceEvidencePackage(bytes, { trust, verification })).reproduced).toBe(true);
+  });
+
+  test("checks witnessed composite OCMF evidence with the installed WWCP provider", async () => {
+    const report = await createVerificationReport([
+      { name: "composite.chargy", data: new TextEncoder().encode(compositeSession) }
+    ], { meterKeyTrust: {
+      association: "historical-attestation", evaluatedAt: 1793492181000,
+      verifiers: [createWWCPPOIEvidenceVerifier({ ...compositeTrust, keyAlgorithm: "MLDSA65-ECDSA-P384-SHA512" })]
+    } });
+    const legacy = poiPackage.version.startsWith("0.7.");
+    expect(report.sessions[0].dimensions).toMatchObject({
+      signature: "valid", keyTrust: legacy ? "invalid-evidence" : "verified",
+      proofChecks: [{ status: legacy ? "invalid" : "verified" }]
+    });
   });
 
   test("verifies composite OCMF in Chromium", async () => {

@@ -175,13 +175,21 @@ export async function createVerificationReport(
     return snapshot;
 }
 
+/** Preserve even an absent timestamp when JS callers pass the original options object. */
+export async function rerunVerification(
+    report: IVerificationReport, files: readonly IFileInfo[], options: Omit<IVerificationReportOptions, "createdAt">
+): Promise<IVerificationReport> {
+    const local: Omit<IVerificationReportOptions, "createdAt"> & { createdAt?: Date } = { ...options };
+    delete local.createdAt;
+    if (report.createdAt !== null) local.createdAt = new Date(report.createdAt);
+    return createVerificationReport(files, local);
+}
+
 /** Re-run with caller-selected policy and keys. Never obtain trust inputs from the report. */
 export async function reproduceVerificationReport(
     report: IVerificationReport, files: readonly IFileInfo[], options: Omit<IVerificationReportOptions, "createdAt"> = {}
 ): Promise<boolean> {
     const expected = serializeVerificationReport(report);
-    const actual = await createVerificationReport(files, {
-        ...options, ...(report.createdAt === null ? {} : { createdAt: new Date(report.createdAt) })
-    });
+    const actual = await rerunVerification(report, files, options);
     return serializeVerificationReport(actual) === expected;
 }

@@ -5,6 +5,11 @@ list of files. Its default context is `https://open.charging.cloud/contexts/Char
 Supplying `meterKeyTrust.bindings` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v2`.
 Supplying `meterKeyTrust.verifiers` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v3`.
 Choose one mode per run.
+
+For offline replay with original files, see the
+[Verification Evidence Package](VerificationEvidencePackage.md). Its
+[decision log](VerificationEvidencePackage.md#decision-log-v1) indexes rules
+and evidence by report digest and JSON Pointer across all three versions.
 This is a Chargy exchange profile for use with EVQI. The context is an identifier.
 The reader needs no schema server, URL resolution or signing service.
 
@@ -177,7 +182,7 @@ use a key the reviewer never authorized.
 - The current profile covers single-meter OCMF sessions with signed meter
   serial number and EVSE identity. Supported keys include ECDSA P-256/SHA-256,
   P-384/SHA-384 and P-521/SHA-512 (uncompressed points in SPKI), Ed25519, Ed448, ML-DSA-44,
-  ML-DSA-65, ML-DSA-87 and the [five composite profiles](../README.md#hybrid-ocmf-signatures).
+  ML-DSA-65, ML-DSA-87 and the [five composite profiles](OCMF/README.md#hybrid-ocmf-signatures).
   EdDSA, ML-DSA and composite keys accept raw bytes or matching DER SPKI.
   Each document is reparsed under the selected key. The check
   compares the original readings, including transaction markers and status,
@@ -246,9 +251,59 @@ statement. Never adopt an anchor supplied with the measurements.
 
 The historical policy can require publication, trusted witnesses and a
 witness count, and supply revocations by key ID. These checks are independent
-of the meter SPKI revocation list and the operator quorum. WWCP/POI 0.7.0
-supports individual keys. Composite keys require an independently authorized
-composite binding or a verifier that authenticates that entire key.
+of the meter SPKI revocation list and the operator quorum.
+
+### Hybrid meter-key evidence
+
+WWCP/POI 0.8.0 verifies both current and historical proofs for the
+[five OCMF composite profiles](OCMF/README.md#hybrid-ocmf-signatures).
+Use `spki-der` (the default). With WWCP/POI 0.7.x the same signed readings
+can have `signature: "valid"` and `keyTrust: "invalid-evidence"` because that
+provider cannot verify composite assignments.
+
+```ts
+const verifier = createWWCPPOIEvidenceVerifier({
+    trustAnchor, trustedIdentityKeyIds,
+    keyAlgorithm: "MLDSA65-ECDSA-P384-SHA512",
+    historical: { requirePublication: true, requiredWitnesses: 1, trustedWitnessesJSON }
+});
+```
+
+The optional local `keyAlgorithm` must match every selected binding exactly.
+It does not select among multiple published keys. Supply `keyId` for that
+case. Omit the algorithm restriction when a permitted rotation changes
+profiles. For a current snapshot omit `historical`.
+
+The v3 schema is unchanged. Check the policy digest in
+`dimensions.proofChecks[].verifierPolicySha256`, the checkpoint and witnesses
+in `publications`, and the complete DER SPKI digest in
+`dimensions.keyEvidence.documents[].sources[].spkiSha256`. Compare that
+digest with the authenticated `keyId` for **each** reading. A compromised
+component may occur in multiple composite keys. Revoke each affected
+composite ID separately.
+
+The [fixture manifest](../tests/fixtures/POISession/composite/manifest.json),
+external test policy and five PTB containers are byte copies from
+[WWCP_POI.TS commit 9a34ab3](https://github.com/OpenChargingCloud/WWCP_POI.TS/tree/9a34ab33e8a0ef15217d4a175f8189a243b9451b/tests/vectors/composite).
+Each file represents an independent test history with public test keys.
+Use only the external policy for trust. The input's bootstrap anchor is
+never an authority.
+
+The lockfile currently installs 0.7.0. To reproduce the additional CI
+checks, build the pinned WWCP checkout in a separate directory and install
+its packed artifact in a clean ChargyCore checkout after `npm ci`.
+
+```sh
+# In WWCP_POI.TS at 9a34ab33e8a0ef15217d4a175f8189a243b9451b
+npm ci --ignore-scripts
+npm run build
+npm pack --ignore-scripts
+
+# In the adjacent ChargyCore.TS checkout
+npm install --no-save --ignore-scripts ../WWCP_POI.TS/open-charging-cloud-wwcp-poi-0.8.0.tgz
+npm run test:node -- tests/WWCPComposite.tests.ts tests/PublicKeyEvidence.tests.ts
+npm run test:browser -- -t 'witnessed composite'
+```
 
 ### Reviewer checks
 

@@ -85,11 +85,15 @@ export * as SimpleURL from "./interfaces/IURL";
 
 export * from "./MeterKeyVerification";
 export * from "./PublicKeyEvidence";
-export * from "./WWCPPOIEvidence";
+export { wwcpStationProofContext, wwcpHistoricalProofContext, createWWCPPOIEvidenceVerifier,
+         type IWWCPPOIEvidencePolicy } from "./WWCPPOIEvidence";
 export type { IEmbeddedEvidencePolicy, IProofCheck, MeterKeyPolicy } from "./EmbeddedEvidence";
 export type { IMeterKeyTrustPolicy, IMeterKeyEvidence, IMeterKeySource, IMeterKeyDocumentCheck, MeterKeyTrustStatus } from "./MeterKeyTrust";
 export * from "./VerificationReportSchema";
-export * from "./VerificationReportCose";
+export { verificationReportContentType, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
+         signVerificationReportCose, verifyVerificationReportCose, type VerificationReportCoseResult } from "./VerificationReportCose";
+export * from "./VerificationEvidencePackage";
+export * from "./VerificationDecisionLog";
 export { createVerificationReport, reproduceVerificationReport, type IVerificationReportOptions } from "./VerificationReport";
 export * from "./SessionPriceContext";
 export * from "./LiveSessionContinuity";

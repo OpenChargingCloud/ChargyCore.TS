@@ -110,6 +110,10 @@ describe("Embedded CTR and PTB evidence", () => {
     test("separates historical and current assignments and never imports the bundle's own anchor", async () => {
         const snapshot = { ...policy(), association: "current-snapshot" as const };
         expect((await report(current, snapshot)).sessions[0]?.dimensions.keyTrust).toBe("current-only");
+        const pinned = policy({ ...local, keyAlgorithm: "MLDSA44-Ed25519-SHA512" });
+        expect((await report(current, { ...pinned, association: "current-snapshot" })).sessions[0]?.dimensions.keyTrust)
+            .toBe("invalid-evidence");
+        expect((await report(data, pinned)).sessions[0]?.dimensions.keyTrust).toBe("invalid-evidence");
         expect((await report(current)).sessions[0]?.dimensions.keyTrust).toBe("missing");
         expect((await report(data, { ...policy(), verifiers: [] })).sessions[0]?.dimensions.keyTrust).toBe("unsupported");
         const changedAnchor = Buffer.from(data.toString().replace(poiEvidence.bootstrap.trustAnchor, "untrusted"));

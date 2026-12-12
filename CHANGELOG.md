@@ -26,6 +26,16 @@ versions and are always listed first below.
 
 ### Added
 
+- Verification Evidence Package v1 captures original inputs, policy, reports
+  and optional build evidence for offline replay. The manifest and report
+  support independent COSE signatures.
+- Decision log v1 links versioned rules, findings, proof checks and decimal
+  comparisons to report JSON Pointers. Both profiles include JSON Schemas.
+  Existing report wire formats are unchanged.
+- WWCP/POI 0.8.0 can authenticate composite OCMF meter keys in current
+  and historical proofs. The optional local `keyAlgorithm` policy pins the
+  exact profile for all bindings. Report v3 retains the full SPKI digest,
+  checkpoint and witness information without a schema change.
 - `getSessionSourceFile` returns original expanded input bytes for replay.
   Authorized OCMF meter keys now support P-521/SHA-512 through PTB import,
   historical binding checks and verification reports.

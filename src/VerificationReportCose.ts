@@ -47,10 +47,10 @@ export function decodeVerificationReportMcbor(bytes: Uint8Array): IVerificationR
     return report;
 }
 
-function reportHeaders(key: CoseKey): CoseHeaders {
+function reportHeaders(key: CoseKey, contentType: string): CoseHeaders {
     if (key.algorithm === null) throw new Error("Report signing keys require an explicit COSE algorithm");
     return CoseHeaders.create(key.algorithm)
-        .set(label(HeaderLabel.contentType), cbor.text(verificationReportContentType))
+        .set(label(HeaderLabel.contentType), cbor.text(contentType))
         .set(label(HeaderLabel.keyIdentifier), cbor.bytes(key.publicKey().thumbprint()));
 }
 
@@ -58,7 +58,11 @@ function reportHeaders(key: CoseKey): CoseHeaders {
 export function signVerificationReportCose(report: IVerificationReport, key: CoseKey): Uint8Array {
     if (!isFreshReport(report)) throw new Error("Create a fresh verification report from the original files before signing");
     const payload = encodeVerificationReportToMcbor(report);
-    return CoseSign1.signWithHeaders(payload, key, reportHeaders(key), null, { canonicalizePayload: false }).toBytes();
+    return signEvidencePayload(payload, key, verificationReportContentType);
+}
+
+export function signEvidencePayload(payload: Uint8Array, key: CoseKey, contentType: string): Uint8Array {
+    return CoseSign1.signWithHeaders(payload, key, reportHeaders(key, contentType), null, { canonicalizePayload: false }).toBytes();
 }
 
 export type VerificationReportCoseResult =
@@ -67,6 +71,18 @@ export type VerificationReportCoseResult =
 
 /** A valid signature authenticates the report under the supplied key, including any negative findings. */
 export function verifyVerificationReportCose(bytes: Uint8Array, publicKey: CoseKey): VerificationReportCoseResult {
+    const result = verifyEvidencePayload(bytes, publicKey, verificationReportContentType);
+    if (!result.verified) return result;
+    try {
+        return { verified: true, report: decodeVerificationReportMcbor(result.payload), algorithm: result.algorithm };
+    } catch {
+        return { verified: false, reason: "invalid-report" };
+    }
+}
+
+export function verifyEvidencePayload(bytes: Uint8Array, publicKey: CoseKey, contentType: string):
+    Exclude<VerificationReportCoseResult, { verified: true }> |
+    { verified: true; payload: Uint8Array; algorithm: string } {
     let envelope: CoseSign1;
     try {
         envelope = CoseSign1.parse(bytes);
@@ -76,16 +92,12 @@ export function verifyVerificationReportCose(bytes: Uint8Array, publicKey: CoseK
     if (!envelope.isTagged || envelope.payload === null || !envelope.unprotectedHeader.isEmpty)
         return { verified: false, reason: "invalid-envelope" };
     try {
-        if (publicKey.algorithm === null || !bytesEqual(envelope.protectedHeaderBytes, reportHeaders(publicKey).toProtectedBytes()))
+        if (publicKey.algorithm === null || !bytesEqual(envelope.protectedHeaderBytes, reportHeaders(publicKey, contentType).toProtectedBytes()))
             return { verified: false, reason: "unexpected-headers" };
         if (!envelope.verify(publicKey, { expectedAlgorithm: publicKey.algorithm }).verified)
             return { verified: false, reason: "invalid-signature" };
     } catch {
         return { verified: false, reason: "invalid-signature" };
     }
-    try {
-        return { verified: true, report: decodeVerificationReportMcbor(envelope.payload), algorithm: publicKey.algorithm.name };
-    } catch {
-        return { verified: false, reason: "invalid-report" };
-    }
+    return { verified: true, payload: envelope.payload, algorithm: publicKey.algorithm.name };
 }

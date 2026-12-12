@@ -15,9 +15,8 @@
  * limitations under the License.
  */
 
-import { stationDeltaEnergy, stationEnergyDirection, stationEnergyJoules, type EnergyIssue } from './EnergyQuantities';
+import { assessImportLimit, stationDeltaEnergy, stationEnergyDirection, type EnergyIssue } from './EnergyQuantities';
 import { bindSource, rememberSourceFile } from './CTRSource';
-import type { Decimal }                          from 'decimal.js';
 import { Buffer }                           from 'buffer';
 import { fileTypeFromBuffer }               from 'file-type';
 import { Alfen, AlfenCrypt01 }              from './Alfen'
@@ -1119,6 +1118,13 @@ export class Chargy {
 
                                 if (compressedFiles.length == 0)
                                     continue;
+
+                                // An evidence package has a separate, authenticated entry point.
+                                // Do not feed its archived policies and original records to the ZIP importer.
+                                if (FileInfo.name.toLowerCase().endsWith(".vep") ||
+                                    (compressedFiles.some(f => f.path === "manifest.mcbor") &&
+                                     compressedFiles.some(f => f.path === "reports/verification.mcbor")))
+                                    throw new Error("Open VEP inputs with decodeVerificationEvidencePackage");
 
                                 for (const compressedFile of compressedFiles)
                                     totalExtractedSize += compressedFile.data.byteLength;
@@ -3008,9 +3014,9 @@ export class Chargy {
             }
 
             // A decreasing import counter is implausible even without an upper limit.
-            const exceedsRule = result.joules.lt(0) || this.matchesTotalEnergyRule(result.joules);
-            if (exceedsRule === true) return "implausible";
-            if (exceedsRule === undefined) {
+            const assessment = assessImportLimit(result.joules, this.validationRules.chargingSession?.totalEnergy?.rule);
+            if (assessment.result === "implausible") return "implausible";
+            if (assessment.result === "not-evaluated") {
                 issues.add("ENERGY_RULE_UNAVAILABLE");
                 incomplete = true;
             }
@@ -3018,44 +3024,6 @@ export class Chargy {
         }
 
         return evaluated && !incomplete ? "plausible" : "not-evaluated";
-
-    }
-
-    private matchesTotalEnergyRule(totalEnergyJoules: Decimal): boolean | undefined
-    {
-
-        const totalEnergyRule = this.validationRules.chargingSession?.totalEnergy?.rule;
-        if (totalEnergyRule == null)
-            return undefined;
-
-        const [ operator, thresholdValue, thresholdUnit ] = totalEnergyRule;
-        const thresholdJoules = stationEnergyJoules(thresholdValue, thresholdUnit, 0);
-        if (thresholdJoules === null)
-            return undefined;
-
-        switch (operator)
-        {
-
-            case ">":
-                return totalEnergyJoules.gt(thresholdJoules);
-
-            case ">=":
-                return totalEnergyJoules.gte(thresholdJoules);
-
-            case "<":
-                return totalEnergyJoules.lt(thresholdJoules);
-
-            case "<=":
-                return totalEnergyJoules.lte(thresholdJoules);
-
-            case "=":
-            case "==":
-                return totalEnergyJoules.eq(thresholdJoules);
-
-            default:
-                return undefined;
-
-        }
 
     }
 

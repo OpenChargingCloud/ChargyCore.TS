@@ -16,6 +16,7 @@
  */
 
 import { Decimal } from 'decimal.js';
+import type { EnergyValidationRule, TotalEnergyPlausibility } from './interfaces/chargyInterfaces';
 import type { IEMHMeasurementValue } from './EMHCrypt01';
 import { MAX_DECIMAL_EXPONENT, MAX_MANTISSA_DIGITS } from '@vanaheimr/metrological-cbor';
 import type { IChargingSession, IMeasurement, IMeasurementValue } from './interfaces/IChargeTransparencyRecord';
@@ -189,4 +190,27 @@ export function stationDeltaEnergy(session: IChargingSession, measurement: IMeas
 
 export function stationDeltaJoules(session: IChargingSession, measurement: IMeasurement): Decimal | null {
     return stationDeltaEnergy(session, measurement).joules;
+}
+
+/** Shared by the actual station assessment and its deterministic decision log. */
+export function assessImportLimit(delta: Decimal, rule?: EnergyValidationRule): {
+    result: TotalEnergyPlausibility;
+    reason: "ENERGY_NEGATIVE_IMPORT" | "ENERGY_RULE_UNAVAILABLE" | "ENERGY_RULE_MATCHED" | "ENERGY_RULE_NOT_MATCHED";
+    threshold: Decimal | null;
+} {
+    if (delta.lt(0)) return { result: "implausible", reason: "ENERGY_NEGATIVE_IMPORT", threshold: null };
+    const threshold = rule ? stationEnergyJoules(rule[1], rule[2], 0) : null;
+    if (threshold === null) return { result: "not-evaluated", reason: "ENERGY_RULE_UNAVAILABLE", threshold };
+    let matched: boolean;
+    switch (rule?.[0]) {
+        case ">":  matched = delta.gt(threshold); break;
+        case ">=": matched = delta.gte(threshold); break;
+        case "<":  matched = delta.lt(threshold); break;
+        case "<=": matched = delta.lte(threshold); break;
+        case "=":
+        case "==": matched = delta.eq(threshold); break;
+        default: return { result: "not-evaluated", reason: "ENERGY_RULE_UNAVAILABLE", threshold };
+    }
+    return matched ? { result: "implausible", reason: "ENERGY_RULE_MATCHED", threshold }
+                   : { result: "plausible", reason: "ENERGY_RULE_NOT_MATCHED", threshold };
 }

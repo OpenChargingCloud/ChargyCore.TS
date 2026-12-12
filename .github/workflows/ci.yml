@@ -114,6 +114,31 @@ jobs:
       - name: Test (browser)
         run: npm run test:browser -- --reporter=default --reporter=junit --outputFile.junit=artifacts/browser-${{ matrix.leg }}.xml
 
+      # Until the npm lockfile can select 0.8.0, exercise the new provider
+      # after the regular locked tests. Keep the release and SBOM jobs isolated.
+      - name: Check out WWCP/POI composite provider
+        if: matrix.leg == 'ubuntu-node-26'
+        uses: actions/checkout@v7
+        with:
+          repository: OpenChargingCloud/WWCP_POI.TS
+          ref: 9a34ab33e8a0ef15217d4a175f8189a243b9451b
+          path: artifacts/wwcp-poi
+          persist-credentials: false
+
+      - name: Verify witnessed hybrid meter keys in Node and Chromium
+        if: matrix.leg == 'ubuntu-node-26'
+        run: |
+          (
+            cd artifacts/wwcp-poi
+            npm ci --ignore-scripts
+            npm run build
+            npm pack --ignore-scripts
+          )
+          npm install --no-save --ignore-scripts --no-audit --no-fund ./artifacts/wwcp-poi/open-charging-cloud-wwcp-poi-0.8.0.tgz
+          node -e "require('node:assert/strict').equal(require('@open-charging-cloud/wwcp-poi/package.json').version, '0.8.0')"
+          npm run test:node -- tests/WWCPComposite.tests.ts tests/PublicKeyEvidence.tests.ts
+          npm run test:browser -- -t 'witnessed composite'
+
       # !cancelled() rather than success(): a red run is when these files matter
       # most, so uploading only on green would discard the evidence in exactly
       # that case. A run that fails before any test step leaves no XML, which

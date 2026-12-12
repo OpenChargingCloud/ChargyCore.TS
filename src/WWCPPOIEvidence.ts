@@ -34,6 +34,8 @@ export interface IWWCPPOIEvidencePolicy {
     readonly keyFormat?: "spki-der" | "cose-key";
     readonly meterId?: string;
     readonly keyId?: string;
+    /** Exact WWCP key.algorithm required for every binding. Never used to choose between keys. */
+    readonly keyAlgorithm?: string;
     readonly trustedCertificates?: readonly string[];
     readonly requireCertificateChain?: boolean;
     readonly historical?: {
@@ -79,11 +81,17 @@ async function verifyWWCP(policy: IWWCPPOIEvidencePolicy, evidence: IPublicKeyEv
             keyFormat: policy.keyFormat ?? "spki-der", signatureMethod: request.signatureMethod,
             ...(policy.meterId === undefined ? {} : { meterId: policy.meterId }),
             ...(policy.keyId === undefined ? {} : { keyId: policy.keyId }),
+            ...(policy.keyAlgorithm === undefined ? {} : { keyAlgorithm: policy.keyAlgorithm }),
             ...(policy.requireCertificateChain === undefined ? {} : { requireCertificateChain: policy.requireCertificateChain }),
             ...(policy.trustedCertificates === undefined ? {} : { trustedCertificates: policy.trustedCertificates })
         };
+        // Also enforce the pin locally. Older providers ignore unknown selection fields.
+        const checked = (result: Extract<EvidenceVerifierResult, { status: "verified" }>): EvidenceVerifierResult =>
+            policy.keyAlgorithm !== undefined && result.bindings.some(b => b.key.algorithm !== policy.keyAlgorithm)
+                ? { status: "invalid", reason: "binding-mismatch" }
+                : result;
         if (!historical)
-            return { status: "verified", bindings: [poi.verifyMeterKey(context, proof, selection)] };
+            return checked({ status: "verified", bindings: [poi.verifyMeterKey(context, proof, selection)] });
 
         const { trustedWitnessesJSON, ...requirements } = policy.historical ?? {};
         const result = poi.verifyHistoricalMeterEvidence(context, proof, {
@@ -92,10 +100,19 @@ async function verifyWWCP(policy: IWWCPPOIEvidencePolicy, evidence: IPublicKeyEv
             ...requirements,
             ...(trustedWitnessesJSON === undefined ? {} : { witnesses: poi.parseTrustedWitnesses(poi.parseJSON(trustedWitnessesJSON)) })
         });
-        return { status: "verified", bindings: result.bindings, publications: result.versions };
+        return checked({ status: "verified", bindings: result.bindings, publications: result.versions });
     } catch {
         return { status: "invalid", reason: "proof-rejected" };
     }
+}
+
+const verifierPolicies = new WeakMap<IPublicKeyEvidenceVerifier, IWWCPPOIEvidencePolicy>();
+
+/** Internal archive snapshot. A digest alone cannot reconstruct a custom verifier. */
+export function archiveWWCPPolicy(verifier: IPublicKeyEvidenceVerifier): IWWCPPOIEvidencePolicy {
+    const policy = verifierPolicies.get(verifier);
+    if (!policy) throw new Error("VEP requires a serializable WWCP/POI verifier");
+    return structuredClone(policy);
 }
 
 /** Lazy, offline WWCP/POI adapter. The published Chargy types have no WWCP/POI import. */
@@ -106,11 +123,13 @@ export function createWWCPPOIEvidenceVerifier(options: IWWCPPOIEvidencePolicy): 
     const policySha256 = bytesToHex(sha256(canonicalJSONBytes({
         verifier: "wwcp-poi/v1", policy: JSON.parse(JSON.stringify(policy)) as unknown
     })));
-    return Object.freeze({
+    const verifier = Object.freeze({
         supportedContexts: Object.freeze([wwcpStationProofContext, wwcpHistoricalProofContext]),
         policySha256,
         async verify(evidence: IPublicKeyEvidence, request: IPublicKeyEvidenceRequest): Promise<EvidenceVerifierResult> {
             return verifyWWCP(policy, evidence, request);
         }
     });
+    verifierPolicies.set(verifier, policy);
+    return verifier;
 }
