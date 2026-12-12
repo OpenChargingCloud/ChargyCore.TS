@@ -67,8 +67,9 @@ function ocmfEvidence(value: IOCMFMeasurementValue, hashes: Map<string, string>)
         hashes.set(text, hash);
         return hash;
     }
-    const key = document.publicKey;
-    const point = typeof key === "object" ? "04" + key.x + key.y : null;
+    const key: unknown = document.publicKey;
+    const ecKey = key !== null && typeof key === "object" ? key as { x?: unknown; y?: unknown } : null;
+    const point = typeof ecKey?.x === "string" && typeof ecKey.y === "string" ? "04" + ecKey.x + ecKey.y : null;
     return {
         documentSha256: textDigest(document.raw),
         payloadSha256: document.rawPayload === undefined ? null : textDigest(document.rawPayload),
@@ -134,7 +135,9 @@ export async function createVerificationReport(
     const inputs = copies.map(file => ({
         name: file.name, mediaType: file.type ?? null, bytes: file.data.byteLength, sha256: digest(file.data)
     }));
-    const keys = structuredClone(options.evPublicKeys);
+    const keys = options.evPublicKeys === undefined
+        ? undefined
+        : JSON.parse(JSON.stringify(options.evPublicKeys)) as IDocumentPublicKey[];
     const verifier = new Chargy({}, ["en"], structuredClone(options.validationRules), false, undefined, keys);
     const limit = verifier.validationRules.chargingSession?.totalEnergy;
     const policy = {

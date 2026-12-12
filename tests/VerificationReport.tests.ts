@@ -236,4 +236,26 @@ describe("Verification report v1 interoperability", () => {
             expect(result).not.toHaveProperty("report");
         }
     });
+
+    test("omits explicit undefined properties in evPublicKeys when computing policySha256", async () => {
+        const baseKey = {
+            algorithm: "ECDSA-secp256r1",
+            encodings: ["raw", "hex"],
+            value:     "04" + "11".repeat(64),
+            keyUsage:  ["signEVMeasurements"]
+        };
+        const withUndefined = {
+            ...baseKey,
+            id:              undefined,
+            subject:         undefined,
+            source:          undefined,
+            certificateRole: undefined
+        } as unknown as Parameters<typeof createVerificationReport>[1] extends { evPublicKeys?: readonly (infer K)[] } ? K : never;
+
+        const cleanReport = await createVerificationReport([input()], { evPublicKeys: [baseKey] });
+        const undefReport = await createVerificationReport([input()], { evPublicKeys: [withUndefined] });
+
+        expect(undefReport.policy.evPublicKeysSha256).toBe(cleanReport.policy.evPublicKeysSha256);
+        expect(undefReport.policySha256).toBe(cleanReport.policySha256);
+    });
 });
