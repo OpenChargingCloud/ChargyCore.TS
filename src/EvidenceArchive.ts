@@ -46,7 +46,7 @@ export function encodeEvidenceArchive(entries: ReadonlyMap<string, Uint8Array>):
     const paths = [...entries.keys()].sort();
     let size = trailerSize;
     for (const [path, data] of entries) {
-        if (path.length > maxPath || !/^[a-z0-9]+(?:\/[a-z0-9]+)*\.[a-z0-9.]+$/.test(path))
+        if (path.length > maxPath || !/^[a-z0-9]+(?:\/[a-z0-9]+)*(?:\.[a-z0-9]+)+$/.test(path))
             throw new Error("Invalid VEP entry path");
         size += 30 + 46 + 2 * path.length + data.length;
     }

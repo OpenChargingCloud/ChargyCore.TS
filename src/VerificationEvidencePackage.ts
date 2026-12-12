@@ -107,6 +107,17 @@ function required(entries: ReadonlyMap<string, Uint8Array>, path: string): Uint8
     return bytes;
 }
 
+function stripUndefined(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(stripUndefined);
+    if (value !== null && typeof value === "object") {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value))
+            if (v !== undefined) out[k] = stripUndefined(v);
+        return out;
+    }
+    return value;
+}
+
 function archivePolicy(options: IVerificationReportOptions): Uint8Array {
     const trust = options.meterKeyTrust;
     const meterKeyTrust = trust && "verifiers" in trust ? {
@@ -114,11 +125,11 @@ function archivePolicy(options: IVerificationReportOptions): Uint8Array {
             verifier: "wwcp-poi/v1", policy: archiveWWCPPolicy(v)
         }))
     } : trust ?? null;
-    return canonicalJSONBytes({
+    return canonicalJSONBytes(stripUndefined({
         validationRules: options.validationRules ?? defaultRules,
         evPublicKeys: options.evPublicKeys ?? null,
         meterKeyTrust
-    });
+    }));
 }
 
 /** Pin a policy from an independently trusted local configuration before reviewing an archive. */

@@ -169,5 +169,23 @@ describe("Verification Evidence Package v1", () => {
         corrupted[offset] = 0;
         for (const invalid of [corrupted, bytes.subarray(0, -1), Buffer.concat([bytes, Buffer.of(0)])])
             expect(() => decodeVerificationEvidencePackage(invalid, unsigned)).toThrow();
+        for (const badPath of ["inputs/0001..bin", "inputs/0001.", "inputs/.bin"])
+            expect(() => encodeEvidenceArchive(new Map([[badPath, new Uint8Array(1)]]))).toThrow(/Invalid VEP entry path/);
+    });
+
+    test("ignores explicit undefined properties in verification policy options", async () => {
+        const baseKey = {
+            algorithm: "ECDSA-secp256r1",
+            encodings: ["raw", "hex"],
+            value:     "04" + "11".repeat(64),
+            keyUsage:  ["signEVMeasurements"]
+        };
+        const withUndefined = { ...baseKey, id: undefined, subject: undefined } as unknown as NonNullable<IVerificationReportOptions["evPublicKeys"]>[number];
+        const cleanPin = evidencePolicySha256({ evPublicKeys: [baseKey] });
+        const undefPin = evidencePolicySha256({ evPublicKeys: [withUndefined] });
+        expect(undefPin).toBe(cleanPin);
+        const bytes = await createVerificationEvidencePackage([file], { verification: { evPublicKeys: [withUndefined] } });
+        const replayed = await reproduceEvidencePackage(bytes, { trust: unsigned, approvedPolicySha256: cleanPin });
+        expect(replayed.reproduced).toBe(true);
     });
 });
