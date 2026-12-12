@@ -30,6 +30,7 @@ import { Mennekes, MennekesCrypt01 }        from './Mennekes'
 import { OCMF, OCMFv1_x }                   from './OCMF'
 import { PCDF, PCDFCrypt01, isPCDFText }    from './PCDF'
 import { PTB }                              from './PTBContainer'
+import { compositeForOID } from './OCMFKeyProfiles'
 import { SAFEXML }                          from './SAFE_XML'
 import { XMLContainer }                     from './XMLContainer'
 import { OCPI }                             from './OCPI'
@@ -49,6 +50,8 @@ import * as documentSignatures              from './DocumentSignatures'
 import * as liveLinkPublicKeys              from './LiveLinkPublicKeys'
 import { verifySessionEVData }              from './EVMeasurementVerification'
 import { chargePointSessionContext, ocmfSessionContext, sessionVerificationDimensions } from './SessionVerification'
+import { evaluateMeterKeyTrust, summarizeMeterKeyTrust } from './MeterKeyTrust'
+import { evidenceFailure, indexEmbeddedProofs, resolveEmbeddedProofs, snapshotKeyPolicy, type MeterKeyPolicy, type ProofIndex } from './EmbeddedEvidence'
 
 // PDF.js only fills 'content' when the bytes happen to be loaded already;
 // otherwise they have to be fetched via PDFDocumentProxy.getAttachmentContent().
@@ -353,6 +356,11 @@ export class Chargy {
 
         }
 
+        const composite = compositeForOID(KeyType_OID);
+        if (composite) {
+            KeyType = "Composite-ML-DSA";
+            Algorithm = composite;
+        }
         const publicKeyData  = publicKeyDER.publicKey;
         const expectedLength = Algorithm === "Ed25519"
                                    ? 32
@@ -1588,7 +1596,7 @@ export class Chargy {
 
     //#region DetectAndConvertContentFormat(FileInfos)
 
-    public async DetectAndConvertContentFormat(FileInfos: Array<chargyInterfaces.IFileInfo>)
+    public async DetectAndConvertContentFormat(FileInfos: Array<chargyInterfaces.IFileInfo>, meterKeyTrust?: MeterKeyPolicy)
 
         : Promise<chargeTransparencyRecord.  IChargeTransparencyRecord   |
                   chargeTransparencyLiveLink.IChargeTransparencyLiveLink |
@@ -1599,6 +1607,9 @@ export class Chargy {
 
         //#region Initial checks
 
+        const keyPolicy = meterKeyTrust === undefined ? undefined : snapshotKeyPolicy(meterKeyTrust);
+        const proofIndex: ProofIndex = new WeakMap();
+        const embedded = keyPolicy && "verifiers" in keyPolicy ? keyPolicy : undefined;
         if (FileInfos.length == 0)
             return {
                 status:    chargyInterfaces.SessionVerificationResult.NoChargeTransparencyRecordsFound,
@@ -1952,7 +1963,10 @@ export class Chargy {
                 try
                 {
 
-                    const JSONContent: unknown = JSON.parse(textContent);
+                    const originals = new WeakMap<object, string>();
+                    const JSONContent: unknown = embedded
+                        ? chargyLib.parseJSONWithoutDuplicateKeys(new TextDecoder("utf-8", { fatal: true }).decode(expandedFile.data).trim(), originals)
+                        : JSON.parse(textContent);
 
                     if (JSONContent === null || typeof JSONContent !== "object" || !chargyLib.isMandatoryJSONObject(JSONContent))
                         throw new Error("Parsed JSON content is not a JSON object!");
@@ -1974,8 +1988,11 @@ export class Chargy {
 
                     }
 
-                    else if (JSONContent["format"] === "ptb")
+                    else if (JSONContent["format"] === "ptb") {
                         processedFile.result = await new PTB(this).TryToParsePTBContainer(JSONContent);
+                        if (embedded && chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFile.result))
+                            indexEmbeddedProofs(JSONContent, processedFile.result, originals, proofIndex, embedded);
+                    }
 
                     else if ((Array.isArray(JSONContext) && JSONContext.includes(ctrContext)) ||
                              (typeof JSONContext === "string" && JSONContext.startsWith(ctrContext)))
@@ -1984,6 +2001,7 @@ export class Chargy {
                             throw new Error("Expected chargingSessions to be an array of objects with string @id. Optional begin and end must be strings.");
 
                         processedFile.result = withoutStoredReadingResults(JSONContent);
+                        if (embedded) indexEmbeddedProofs(JSONContent, JSONContent, originals, proofIndex, embedded);
                     }
 
                     else if (chargyLib.isMandatoryString(JSONContext))
@@ -2102,7 +2120,7 @@ export class Chargy {
             const processedFile = chargyLib.getFirstArrayElement(processedFiles, "Missing processed file");
 
             if (chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFile.result))
-                return this.processChargeTransparencyRecord(processedFile.result);
+                return this.processChargeTransparencyRecord(processedFile.result, keyPolicy, proofIndex);
 
             if (chargeTransparencyLiveLink.IsAChargeTransparencyLiveLink(processedFile.result))
                 return processedFile.result;
@@ -2171,7 +2189,7 @@ export class Chargy {
             }
 
             if (chargeTransparencyRecord.IsAChargeTransparencyRecord(mergedCTR))
-                return this.processChargeTransparencyRecord(mergedCTR);
+                return this.processChargeTransparencyRecord(mergedCTR, keyPolicy, proofIndex);
 
         }
 
@@ -2552,7 +2570,8 @@ export class Chargy {
 
     //#region (private) processChargeTransparencyRecord(CTR)
 
-    private async processChargeTransparencyRecord(CTR: chargeTransparencyRecord.IChargeTransparencyRecord): Promise<chargeTransparencyRecord.IChargeTransparencyRecord|chargyInterfaces.ISessionCryptoResult>
+    private async processChargeTransparencyRecord(CTR: chargeTransparencyRecord.IChargeTransparencyRecord,
+                                                  keyPolicy?: MeterKeyPolicy, proofIndex?: ProofIndex): Promise<chargeTransparencyRecord.IChargeTransparencyRecord|chargyInterfaces.ISessionCryptoResult>
     {
 
         //#region Initial checks
@@ -2814,7 +2833,7 @@ export class Chargy {
             const getMeter = this.GetMeter === this.getIndexedMeter ? index.getMeter : this.GetMeter;
             if (record.chargingSessions)
             {
-                for (const chargingSession of record.chargingSessions)
+                for (const [sessionIndex, chargingSession] of record.chargingSessions.entries())
                 {
                     chargyLib.setInternalReference(chargingSession, "ctr", record);
                     const station = await this.processChargingSession(chargingSession, getMeter);
@@ -2836,9 +2855,23 @@ export class Chargy {
                     };
 
                     const evResult = verifySessionEVData(chargingSession, record, { publicKeys: this.evPublicKeys });
-                    chargingSession.verificationResult.dimensions = sessionVerificationDimensions(
+                    const dimensions = sessionVerificationDimensions(
                         chargingSession, station.status, energy, index.conflictingMeterIds, evResult
                     );
+                    if (keyPolicy) {
+                        const original = CTR.chargingSessions?.[sessionIndex];
+                        const proofs = original ? proofIndex?.get(original) ?? [] : [];
+                        const resolved = "verifiers" in keyPolicy
+                            ? await resolveEmbeddedProofs(chargingSession, proofs, keyPolicy)
+                            : { policy: keyPolicy, checks: undefined };
+                        const keyEvidence = await evaluateMeterKeyTrust(this, chargingSession, resolved.policy, dimensions.publicKey === "conflict");
+                        chargingSession.verificationResult.dimensions = {
+                            ...dimensions, keyTrust: evidenceFailure(resolved.checks ?? []) ?? summarizeMeterKeyTrust(keyEvidence), keyEvidence,
+                            ...(resolved.checks === undefined ? {} : { proofChecks: resolved.checks })
+                        };
+                    }
+                    else
+                        chargingSession.verificationResult.dimensions = dimensions;
                     if (evResult !== undefined)
                         chargingSession.evVerificationResult = evResult;
                     else

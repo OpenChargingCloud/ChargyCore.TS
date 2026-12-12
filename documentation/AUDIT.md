@@ -137,7 +137,7 @@ flowchart LR
 | **Unintended network fetches (SSRF / tracking)** | Embedded URLs trigger silent outbound HTTP requests | `resolveURLs = false` by default; outbound fetches only when explicitly enabled by the caller | [`tests/SimpleURLs.tests.ts`](../tests/SimpleURLs.tests.ts) |
 
 ### 3.3 Explicit Non-Goals (Out of Core Scope)
-- **Meter trust anchors / PKI:** `ChargyCore.TS` proves mathematical consistency against a given public key, **not** whether that key physically belongs to a specific charger or trusted operator (responsibility of `ChargyGUI.TS`, `@open-charging-cloud/wwcp-poi`, or end-user comparison with the meter label).
+- **Meter trust anchors / PKI** — The application provisions trusted identities. Core can verify signed assignments under that policy. Physical correspondence with a meter label requires independent inspection.
 - **Host runtime integrity:** Compromised operating systems, browser extensions, Node.js binaries, or dependencies altered outside `package-lock.json` are outside the library's control boundary.
 - **Pre-meter physical tampering:** Hardware tampering upstream of the legally calibrated meter's signing unit falls under measuring-instrument type approval.
 
@@ -219,7 +219,7 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 
 #### Session verification dimensions
 
-[`Chargy`](../src/chargy.ts) recomputes [`verificationResult.dimensions`](../src/SessionVerification.ts) for each imported session. `verifierStatus` retains the outcome before the plausibility rule. Existing applications can keep using `status`. Import does not establish key authorization for the meter at the time of measurement. That requires the separate authorized bindings in section 5.1.
+[`Chargy`](../src/chargy.ts) recomputes [`verificationResult.dimensions`](../src/SessionVerification.ts) for each imported session. `verifierStatus` retains the outcome before the plausibility rule. Existing applications can keep using `status`. Without the separately authorized bindings in section 5.1, `keyTrust` remains `not-evaluated`.
 
 | Test case | Expected independent observations |
 |---|---|
@@ -228,6 +228,22 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 | [ChargePoint and OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signs the session. OCMF checks the displayed B and E/L/R/A/P transaction boundaries per series. Increasing timestamps provide no evidence of clock accuracy. |
 | [Reimport](../tests/CTRJSONReverification.tests.ts) | One valid and one unchecked reading yield `signature=partial`. Individual reasons appear in `values[].result.status` where available. |
 | [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` can coexist with `evReconciliation.charge=withinTolerance`. The energy balance cannot authorize a key. |
+
+#### Meter-key evidence and verification reports v2 and v3
+
+With an explicit `meterKeyTrust` policy, [MeterKeyTrust](../src/MeterKeyTrust.ts) checks each original OCMF document with the key assigned to the EVSE, meter and measurement instant. The application authorizes operators and supplies verified bindings (v2) or configures local proof verifiers (v3). Chargy Core counts distinct authorized operators per instant. The application must establish their independence. Embedded POI data, stored findings and report signatures grant no authority.
+
+For [v3](VerificationReport.md#embedded-proofs-in-v3), run `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts`. Compare `proofChecks` in the [reference report](../tests/fixtures/VerificationReport/historical.embedded.report.json) against the original proof and local test policy. Check that changing the anchor or commit prevents authorization. For each [hybrid OCMF profile](../README.md#hybrid-ocmf-signatures), altering either component must invalidate the signature. The fixture keys are for tests only.
+
+Run `npm run test:node -- tests/MeterKeyTrust.tests.ts` to repeat the [reference check](../tests/MeterKeyTrust.tests.ts). The [test bindings](../tests/fixtures/VerificationReport/historical.key-policy.json) cover both readings. Compare document hashes, key fingerprints, historical statements and validity times in the [v2 report](../tests/fixtures/VerificationReport/historical.report.json) with the authorized sources. Replay with an independently supplied evaluation time and revocation list.
+
+| Counterexample | Expected finding |
+|---|---|
+| Current assignment without historical coverage | `current-only` |
+| Only the start has historical coverage | `missing` for the end |
+| Same operator twice at one instant | `ambiguous` |
+| Revocation effective exactly at the end | Start `verified`, end `revoked` |
+| Rotation between documents | Check both signatures independently. A conflicting container key remains visible as `key-conflict`. |
 
 #### Machine-readable verification report v1
 

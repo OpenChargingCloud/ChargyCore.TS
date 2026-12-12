@@ -22,8 +22,16 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
 import { ocmfSessionContext, readingOutcome } from "./SessionVerification";
+import { evidenceFailure, type IProofCheck } from "./EmbeddedEvidence";
+import type { IEvidencePublication } from "./PublicKeyEvidence";
+import {
+    associationFailure, meterKeyTrustStatuses, summarizeMeterKeyTrust,
+    type IMeterKeyDocumentCheck, type IMeterKeyEvidence, type IMeterKeySource
+} from "./MeterKeyTrust";
 
 export const verificationReportContext = "https://open.charging.cloud/contexts/ChargyVerificationReport/v1";
+export const verificationReportContextV2 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v2";
+export const verificationReportContextV3 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v3";
 
 export interface IVerificationReportInput {
     readonly name: string;
@@ -74,10 +82,11 @@ export interface IVerificationReportPolicy {
         readonly level: WarningLevel;
     } | null;
     readonly evPublicKeysSha256: string | null;
+    readonly meterKeyTrustSha256?: string;
 }
 
 export interface IVerificationReport {
-    readonly "@context": typeof verificationReportContext;
+    readonly "@context": typeof verificationReportContext | typeof verificationReportContextV2 | typeof verificationReportContextV3;
     readonly software: { readonly name: string; readonly version: string };
     /** Optional caller-supplied UTC instant. No wall clock is read by the report writer. */
     readonly createdAt: string | null;
@@ -92,12 +101,13 @@ export interface IVerificationReport {
     readonly sessions: readonly IVerificationReportSession[];
 }
 
-// The closed v1 schema is shared by the wire-format readers and external JSON
+// The closed schemas are shared by the wire-format readers and external JSON
 // Schema consumers. Only the fixed nodes below are interpreted, never a caller's schema.
 type Field =
     | { type: "object"; properties: Record<string, Field>; required: string[]; additionalProperties: false }
     | { type: "array"; items: Field }
     | { type: "integer"; minimum: number; maximum: number }
+    | { type: "boolean" }
     | { type: "string"; pattern?: string; enum?: readonly string[] }
     | { anyOf: [Field, { type: "null" }] };
 
@@ -114,7 +124,22 @@ const hash: Field = { type: "string", pattern: "^[0-9a-f]{64}$" };
 const energy = nullable({ type: "string", pattern: "^-?(?:0|[1-9][0-9]*)(?:[.][0-9]+)? J$" });
 const sessionStatus = choice(...Object.values(SessionVerificationResult));
 const verdict = choice("withinTolerance", "deviation", "unknown", "not-evaluated");
-const dimensions = object<ISessionVerificationDimensions>({
+const source = object<IMeterKeySource>({
+    roamingNetworkId: text, roamingNetworkOperatorId: text, commitId: text, revision: count,
+    treeRoot: text, keyStatementDigest: text, historicalStatementDigest: nullable(text),
+    attestationValidUntil: nullable(count), verifiedAt: count, validUntil: count, meterId: text,
+    chargingStationId: text, keyId: text, spkiSha256: nullable(hash), revokedFrom: nullable(count),
+    measurementTimes: list(count)
+});
+const trustStatus = choice(...meterKeyTrustStatuses);
+const keyEvidence = object<IMeterKeyEvidence>({
+    association: choice("historical-attestation", "current-snapshot"), evaluatedAt: count,
+    minimumOperators: { ...count, minimum: 1 }, evseId: nullable(text), meterSerialNumber: nullable(text),
+    documents: list(object<IMeterKeyDocumentCheck>({
+        documentSha256: hash, measurementTimes: list(count), status: trustStatus, signaturesValid: nullable({ type: "boolean" }), sources: list(source)
+    }))
+});
+const commonDimensions: Record<Exclude<keyof ISessionVerificationDimensions, "keyEvidence" | "proofChecks">, Field> = {
     verifierStatus: sessionStatus,
     format: choice("recognized", "unknown", "invalid"),
     signatureScope: choice("session", "readings", "unknown"),
@@ -127,6 +152,20 @@ const dimensions = object<ISessionVerificationDimensions>({
     totalEnergyPlausibility: choice("plausible", "implausible", "not-evaluated"),
     ev: choice("valid", "invalid", "warning", "unsigned", "not-evaluated"),
     evReconciliation: object<ISessionVerificationDimensions["evReconciliation"]>({ charge: verdict, discharge: verdict })
+};
+const dimensionsV1 = object<Omit<ISessionVerificationDimensions, "keyEvidence" | "proofChecks">>(commonDimensions);
+const dimensionsV2 = object<Omit<ISessionVerificationDimensions, "proofChecks">>({ ...commonDimensions, keyTrust: trustStatus, keyEvidence });
+const dimensionsV3 = object<ISessionVerificationDimensions>({
+    ...commonDimensions, keyTrust: choice(...meterKeyTrustStatuses, "invalid-evidence"), keyEvidence,
+    proofChecks: list(object<IProofCheck>({
+        location: choice("record", "session"), context: nullable(text), evidenceSha256: nullable(hash),
+        verifierPolicySha256: nullable(hash), status: choice("verified", "invalid", "unsupported"),
+        reason: nullable(text), commitIds: list(text),
+        publications: list(object<IEvidencePublication>({
+            commitId: text, publication: choice("missing", "rno-checkpoint", "witnessed-checkpoint"),
+            checkpointId: nullable(text), witnessedBy: list(text)
+        }))
+    }))
 });
 const measurement = object<IVerificationReportMeasurement>({
     meterId: nullable(text), obis: nullable(text), direction: nullable(choice("charge", "discharge")),
@@ -139,25 +178,32 @@ const measurement = object<IVerificationReportMeasurement>({
         }))
     }))
 });
-const schema = object<IVerificationReport>({
-    "@context": choice(verificationReportContext),
-    software: object<IVerificationReport["software"]>({ name: choice("@open-charging-cloud/chargy-core"), version: text }),
-    createdAt: nullable({ type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" }),
-    inputs: list(object<IVerificationReportInput>({ name: text, mediaType: nullable(text), bytes: count, sha256: hash })),
-    policy: object<IVerificationReportPolicy>({
-        totalEnergy: nullable(object<NonNullable<IVerificationReportPolicy["totalEnergy"]>>({
-            operator: choice(">", ">=", "<", "<=", "=", "=="), threshold: text, unit: text, level: choice(...Object.values(WarningLevel))
-        })),
-        evPublicKeysSha256: nullable(hash)
-    }),
-    policySha256: hash, recordId: nullable(text),
-    importStatus: choice("record", "unsupported", ...Object.values(SessionVerificationResult).filter(s => s !== SessionVerificationResult.ValidSignature)),
-    invalidDataSetCount: count, recordWarningCount: count, recordErrorCount: count,
-    sessions: list(object<IVerificationReportSession>({
-        id: text, context: nullable(text), evseId: nullable(text), status: sessionStatus, dimensions,
-        errorCodes: list(text), evFindingCodes: list(text), measurements: list(measurement)
-    }))
-});
+function reportSchema(context: IVerificationReport["@context"], dimensions: Field): Field {
+    const withTrust = context !== verificationReportContext;
+    return object<IVerificationReport>({
+        "@context": choice(context),
+        software: object<IVerificationReport["software"]>({ name: choice("@open-charging-cloud/chargy-core"), version: text }),
+        createdAt: nullable({ type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" }),
+        inputs: list(object<IVerificationReportInput>({ name: text, mediaType: nullable(text), bytes: count, sha256: hash })),
+        policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256">>({
+            totalEnergy: nullable(object<NonNullable<IVerificationReportPolicy["totalEnergy"]>>({
+                operator: choice(">", ">=", "<", "<=", "=", "=="), threshold: text, unit: text, level: choice(...Object.values(WarningLevel))
+            })),
+            evPublicKeysSha256: nullable(hash),
+            ...(withTrust ? { meterKeyTrustSha256: hash } : {})
+        }),
+        policySha256: hash, recordId: nullable(text),
+        importStatus: choice("record", "unsupported", ...Object.values(SessionVerificationResult).filter(s => s !== SessionVerificationResult.ValidSignature)),
+        invalidDataSetCount: count, recordWarningCount: count, recordErrorCount: count,
+        sessions: list(object<IVerificationReportSession>({
+            id: text, context: nullable(text), evseId: nullable(text), status: sessionStatus, dimensions,
+            errorCodes: list(text), evFindingCodes: list(text), measurements: list(measurement)
+        }))
+    });
+}
+const schema = reportSchema(verificationReportContext, dimensionsV1);
+const schemaV2 = reportSchema(verificationReportContextV2, dimensionsV2);
+const schemaV3 = reportSchema(verificationReportContextV3, dimensionsV3);
 
 function freeze<T>(value: T): T {
     if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -173,9 +219,22 @@ export const verificationReportSchema: Readonly<Record<string, unknown>> = freez
     ...schema
 });
 
+export const verificationReportSchemaV2: Readonly<Record<string, unknown>> = freeze({
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "Chargy verification report v2 with meter-key evidence",
+    ...schemaV2
+});
+
+export const verificationReportSchemaV3: Readonly<Record<string, unknown>> = freeze({
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "Chargy verification report v3 with public key evidence checks",
+    ...schemaV3
+});
+
 function conforms(field: Field, value: unknown): boolean {
     if ("anyOf" in field) return value === null || conforms(field.anyOf[0], value);
     switch (field.type) {
+        case "boolean": return typeof value === "boolean";
         case "integer": return typeof value === "number" && Number.isSafeInteger(value) && value >= field.minimum && value <= field.maximum;
         case "string": return typeof value === "string" && !/[\uD800-\uDFFF]/u.test(value) &&
             (field.enum === undefined || field.enum.includes(value)) &&
@@ -190,10 +249,66 @@ function conforms(field: Field, value: unknown): boolean {
     }
 }
 
+function checkKeyEvidence(session: IVerificationReportSession, evidence: IMeterKeyEvidence): void {
+    const proofs = session.dimensions.proofChecks;
+    const failure = evidenceFailure(proofs ?? []);
+    const summary = failure ?? summarizeMeterKeyTrust(evidence);
+    if (proofs) {
+        const commits = new Set<string>();
+        for (const proof of proofs) {
+            if (proof.status !== "verified") {
+                if (proof.reason === null || proof.reason === "" || proof.commitIds.length || proof.publications.length)
+                    throw new Error("Unexpected proof result");
+                continue;
+            }
+            if (proof.context === null || proof.context === "" || proof.evidenceSha256 === null || proof.verifierPolicySha256 === null || proof.reason !== null || !proof.commitIds.length)
+                throw new Error("Incomplete proof result");
+            for (const id of proof.commitIds) commits.add(id);
+            for (const p of proof.publications) {
+                if (!proof.commitIds.includes(p.commitId) || (p.publication === "missing") !== (p.checkpointId === null) ||
+                    (p.publication === "witnessed-checkpoint") !== (p.witnessedBy.length > 0))
+                    throw new Error("Unexpected proof publication");
+            }
+        }
+        for (const doc of evidence.documents)
+            if (doc.sources.some(s => failure !== undefined || !commits.has(s.commitId)))
+                throw new Error("Meter-key source without verified proof");
+    }
+    if (session.dimensions.keyTrust !== summary || session.evseId !== evidence.evseId)
+        throw new Error("Inconsistent meter-key evidence");
+    const success = evidence.association === "current-snapshot" ? "current-only" : "verified";
+    const byHash = new Map<string, IMeterKeyDocumentCheck>();
+    for (const doc of evidence.documents) {
+        if (byHash.has(doc.documentSha256) || session.context !== ocmfSessionContext)
+            throw new Error("Unexpected meter-key document");
+        byHash.set(doc.documentSha256, doc);
+        if (doc.status === "verified" || doc.status === "current-only") {
+            if (doc.status !== success || doc.signaturesValid !== true || session.dimensions.publicKey === "conflict" ||
+                associationFailure(evidence, doc.measurementTimes, doc.sources) !== undefined)
+                throw new Error("Incomplete meter-key authorization");
+        }
+    }
+    if (summary !== success) return;
+    const covered = new Set<number>();
+    for (const doc of evidence.documents)
+        for (const time of doc.measurementTimes) covered.add(time);
+    if ((session.evseId ?? "").trim() === "" || (evidence.meterSerialNumber ?? "").trim() === "" || session.dimensions.readings.invalid > 0 ||
+        session.measurements.length === 0 || !session.measurements.some(s => s.readings.length > 0))
+        throw new Error("Missing authorized measurement");
+    for (const series of session.measurements) {
+        if (series.meterId !== evidence.meterSerialNumber) throw new Error("Meter identity mismatch");
+        for (const reading of series.readings) {
+            const time = Date.parse(reading.timestamp ?? "");
+            if (!covered.has(time) || (reading.ocmf && byHash.get(reading.ocmf.documentSha256)?.measurementTimes.includes(time) !== true))
+                throw new Error("Missing meter-key coverage");
+        }
+    }
+}
+
 /** Structural validation never authenticates the report or its measurements. */
 export function parseVerificationReport(json: string): IVerificationReport {
     const value = parseJSONWithoutDuplicateKeys(json);
-    if (!conforms(schema, value)) throw new Error("Invalid Chargy verification report v1");
+    if (!conforms(schema, value) && !conforms(schemaV2, value) && !conforms(schemaV3, value)) throw new Error("Invalid Chargy verification report");
     const report = value as IVerificationReport;
     if (report.createdAt !== null && new Date(report.createdAt).toISOString() !== report.createdAt)
         throw new Error("Invalid report timestamp");
@@ -202,6 +317,7 @@ export function parseVerificationReport(json: string): IVerificationReport {
     if (report.policySha256 !== bytesToHex(sha256(canonicalJSONBytes(report.policy))))
         throw new Error("Verification policy digest mismatch");
     for (const session of report.sessions) {
+        if (session.dimensions.keyEvidence) checkKeyEvidence(session, session.dimensions.keyEvidence);
         const counts = session.dimensions.readings;
         const actual = { valid: 0, invalid: 0, notEvaluated: 0 };
         for (const series of session.measurements) {

@@ -64,8 +64,11 @@ Currently supported formats include:
 - **Mennekes** XML
 - **OCMF**, versions v1.1 to v1.4
   - Bonner Eichrechtstage (BET) **Tariff Text** Extensions including tariff changes
-  - EdDSA support: Ed25519 and Ed448
-  - Post-Quantum Cryptography support: ML-DSA-44, ML-DSA-65, ML-DSA-87
+  - **ECDSA** with P-256/SHA-256 and P-384/SHA-384 for authorized meter keys
+  - **EdDSA** with Ed25519 and Ed448
+  - **Post-Quantum Cryptography** with ML-DSA-44, ML-DSA-65 and ML-DSA-87
+  - **Hybrid Post-Quantum Cryptography** with ML-DSA and Ed25519, Ed448 or ECDSA P-384
+    ([five composite signature profiles](#hybrid-ocmf-signatures))
 - **Porsche Charging Data Format (PCDF)**
 
 Detailed per-format documentation (data structures, signed payloads and signature verification) is available in [`documentation/`](documentation/README.md).
@@ -81,6 +84,32 @@ and [time synchronization sources](documentation/CTR_Time_Synchronization_Source
 including event pagination, hash chaining, NTS source information, clock
 quality, and significant time-source changes.
 
+
+### Hybrid OCMF signatures
+
+Chargy verifies the following **OCMF extensions**. The `SA` identifiers
+select [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) composite
+signatures. These identifiers are specific to Chargy’s OCMF profile.
+
+| OCMF `SA` | Post-quantum component | Classical component | Payload prehash |
+|---|---|---|---|
+| `MLDSA44-Ed25519-SHA512` | ML-DSA-44 | Ed25519 | SHA-512 |
+| `MLDSA65-Ed25519-SHA512` | ML-DSA-65 | Ed25519 | SHA-512 |
+| `MLDSA65-ECDSA-P384-SHA512` | ML-DSA-65 | ECDSA P-384/SHA-384 | SHA-512 |
+| `MLDSA87-ECDSA-P384-SHA512` | ML-DSA-87 | ECDSA P-384/SHA-384 | SHA-512 |
+| `MLDSA87-Ed448-SHAKE256` | ML-DSA-87 | Ed448 | SHAKE256, 64 bytes |
+
+Both components must verify over the same domain-separated representative
+of the **original UTF-8 OCMF payload**, with an empty application context.
+The composite key and signature each place the ML-DSA bytes first. The
+classical component uses raw EdDSA or an uncompressed P-384 point and a DER
+ECDSA signature. Encode `SD` as hex or Base64 according to `SE`.
+The verifier rejects a missing, invalid or substituted component.
+
+Direct OCMF verification and explicitly authorized meter-key bindings
+support all five profiles. The optional WWCP/POI 0.7.0 adapter supports the
+individual ECDSA, EdDSA and ML-DSA meter keys available in that package.
+It cannot establish a composite key assignment from two separate keys.
 
 ## Supported Data Representations
 
@@ -264,9 +293,8 @@ npm publish ./open-charging-cloud-chargy-core-0.22.2.tgz --access public
 
 Applications can update to `@open-charging-cloud/chargy-core@^0.22.2` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
-refresh their lockfile and verify a clean install. WWCP POI 0.2.0 is also published.
-Applications using POI must update that separate package as well; Core intentionally
-does not depend on it.
+refresh their lockfile and verify a clean install. The new proof verifier
+loads `@open-charging-cloud/wwcp-poi` on demand as an optional dependency.
 
 
 ## Funding
@@ -292,7 +320,7 @@ Direct format verifiers and errors without a session can omit `dimensions`.
 | `format`, `verifierStatus` | Format recognition and the original verifier outcome before applying the energy rule. |
 | `signatureScope`, `signature` | ChargePoint signs the session. For reading-based formats, any rejected signature yields `invalid`. Mixed valid and unchecked readings yield `partial`. Without usable evidence the result is `not-evaluated`. |
 | `readings` | Counts of `valid`, `invalid` and `notEvaluated` reading signatures. One document can cover multiple readings. Inspect each reading's `result.status` for the cause, including `InvalidMeasurement`. |
-| `publicKey`, `keyTrust` | Key conflicts, invalid, unsupported or missing keys take precedence over successful key use. Import leaves key authorization `not-evaluated`. See the separate meter-key APIs below. |
+| `publicKey`, `keyTrust` | Key conflicts, invalid, unsupported or missing keys take precedence over successful key use. Authorization defaults to `not-evaluated`. With an explicit policy see [meter-key evidence](#meter-key-evidence). |
 | `completeness` | OCMF transaction boundaries in each displayed series. A single B must precede a final E, L, R, A or P. A verifier reporting too few readings also yields `incomplete`. Other formats without boundary evidence yield `not-evaluated`. |
 | `timestampOrder` | Strict increase within each series, comparing instants with explicit UTC offsets and up to millisecond precision. Equal or reversed times yield `non-increasing`. Clock accuracy and synchronization are separate questions. |
 | `totalEnergyPlausibility` | The existing station import check described below. |
@@ -309,8 +337,10 @@ that a key was authorized for the meter or that an invoice is correct.
 ## Machine-readable verification reports
 
 `createVerificationReport` runs the offline checks on copies of the input
-bytes and returns a frozen v1 report with SHA-256 input and policy digests,
-session dimensions, individual readings and EV findings.
+bytes and returns a frozen report with SHA-256 input and policy digests,
+session dimensions, individual readings and EV findings. The default is v1.
+Supplying authorized meter-key bindings selects v2. Configuring verifiers
+for embedded proofs selects v3.
 
 ```ts
 import {
@@ -341,15 +371,72 @@ was not valid, no import register could be assessed, or the check was incomplete
 The default rule flags more than 1500 kWh per import register. Export registers
 are separate. See the [11 kWh reference case](documentation/PTBContainer/README.md#reproducing-the-reference-checks).
 
+## Meter-key evidence
+
+To check inclusion proofs embedded in a CTR or PTB container, supply an
+independently provisioned trust anchor and authorized identity key IDs.
+Chargy loads the optional `@open-charging-cloud/wwcp-poi` package on demand.
+
+```ts
+import { createVerificationReport, createWWCPPOIEvidenceVerifier } from "@open-charging-cloud/chargy-core";
+
+const verifier = createWWCPPOIEvidenceVerifier({
+    trustAnchor, trustedIdentityKeyIds, historical: { requirePublication: true }
+});
+const report = await createVerificationReport(files, {
+    meterKeyTrust: {
+        association: "historical-attestation",
+        evaluatedAt: Date.now(),
+        verifiers: [verifier]
+    }
+});
+console.log(report.sessions[0]?.dimensions.proofChecks);
+```
+
+The [v3 report profile](documentation/VerificationReport.md#embedded-proofs-in-v3)
+describes the proof formats, local policy and replay. A proof can establish
+a key assignment. Chargy still checks each original signed meter document.
+
+### Externally verified bindings
+
+Pass separately authorized bindings for one verification run. For example,
+`checked` can be the result of WWCP/POI's `verifyHistoricalMeterEvidence`
+under a locally authorized trust anchor and witness policy.
+
+```ts
+import { Chargy, createVerificationReport, type IMeterKeyTrustPolicy } from "@open-charging-cloud/chargy-core";
+
+const meterKeyTrust: IMeterKeyTrustPolicy = {
+    association: "historical-attestation",
+    evaluatedAt: checked.checkedAt,
+    bindings: checked.bindings,
+    minimumOperators: 1
+};
+const ctr = await new Chargy({}, ["en"]).DetectAndConvertContentFormat(files, meterKeyTrust);
+const report = await createVerificationReport(files, { meterKeyTrust });
+const dimensions = report.sessions[0]?.dimensions;
+console.log(dimensions?.keyTrust, dimensions?.keyEvidence?.documents);
+```
+
+Core rechecks each original OCMF document with the agreed key and
+compares signed EVSE, meter and reading data with the displayed session.
+`verified` requires historical coverage of every signed measurement instant.
+The best possible result for a current snapshot is `current-only`.
+The original signature verdict and legacy session status remain independent.
+Never use an imported binding or report as its own trust anchor.
+
+See the [v2 report profile](documentation/VerificationReport.md#meter-key-evidence-in-v2)
+for revocation, conflict and quorum semantics, limitations and a reproducible example.
+
 ## Explicit meter-key handoff in 0.18.0
 
 `verifyOCMFSessionWithMeterKey(chargy, session, binding, options?)` is an additive
-API for a caller-authorized measurement key. Core has no dependency on WWCP/POI:
-the caller supplies an `IMeterKeyBinding` after verifying its own trust evidence.
+API for a caller-authorized measurement key. The caller supplies an
+`IMeterKeyBinding` after verifying its own trust evidence.
 Importing JSON containing such fields never grants trust. `ocmfSessionMaterial`
 extracts original OCMF documents and their original container-key description.
 
-The P-256 pilot re-parses original signed documents with exactly that key,
+The verifier re-parses original signed documents with exactly that key,
 checks every signed MS/EVSEID/CI association and compares the displayed readings
 with newly parsed timestamp/value/unit/scale/OBIS data. It ignores cached green
 validation fields and never modifies signed input. Container-key conflicts stay
@@ -388,7 +475,7 @@ signature verification. `verifyOCMFPriceStart` checks that document with an expl
 authorized key. `compareOCMFPriceRates` compares declared gross currency and simple
 unconditional rates against exact raw Bonner tariff-text decimals. It never uses
 floating-point amounts for equality and does not validate taxes, steps, rounding,
-conditional parking fees or a final invoice. No dependency on POI is introduced.
+conditional parking fees or a final invoice. This calculation runs without POI.
 
 ### Cumulative live-session pilot
 

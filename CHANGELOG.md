@@ -18,6 +18,16 @@ versions and are always listed first below.
 
 ### Added
 
+- Five hybrid OCMF signature profiles combine ML-DSA with Ed25519, Ed448
+  or ECDSA P-384. Both components must verify. Meter-key authorization also
+  supports P-384, Ed25519, Ed448 and all three ML-DSA parameter sets.
+- Offline proof verification for CTR and PTB containers with an optional
+  WWCP/POI adapter and caller-selected trust anchors. Verification report
+  v3 records proof and policy digests, commit IDs, checkpoints and witnesses.
+- Optional OCMF meter-key authorization per import and verification report.
+  Version 2 records document-level evidence, historical assignments, operator
+  quorum, key rotation, revocation and conflicts. The default v1 wire format
+  and original measurement verdicts remain unchanged.
 - Offline verification reports v1 with input and policy digests, session
   dimensions, OCMF evidence, EV findings and replay against original files.
   Canonical JSON, JSON Schema, Metrological CBOR with energy quantities and

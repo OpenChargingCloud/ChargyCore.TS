@@ -9,6 +9,7 @@ export * from "./EMHCrypt01";
 export * from "./GDFCrypt01";
 export * from "./Mennekes";
 export * from "./OCMF";
+export { ocmfCompositeAlgorithms, type OCMFCompositeAlgorithm } from "./OCMFKeyProfiles";
 export * from "./OCMF_BET_TariffTextExtension";
 export * from "./OCPI";
 export * from "./PCDF";
@@ -81,6 +82,10 @@ export * as PublicKeyInfo from "./interfaces/IPublicKeyInfo";
 export * as SimpleURL from "./interfaces/IURL";
 
 export * from "./MeterKeyVerification";
+export * from "./PublicKeyEvidence";
+export * from "./WWCPPOIEvidence";
+export type { IEmbeddedEvidencePolicy, IProofCheck, MeterKeyPolicy } from "./EmbeddedEvidence";
+export type { IMeterKeyTrustPolicy, IMeterKeyEvidence, IMeterKeySource, IMeterKeyDocumentCheck, MeterKeyTrustStatus } from "./MeterKeyTrust";
 export * from "./VerificationReportSchema";
 export * from "./VerificationReportCose";
 export { createVerificationReport, reproduceVerificationReport, type IVerificationReportOptions } from "./VerificationReport";

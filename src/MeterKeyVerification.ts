@@ -14,18 +14,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { OCMF, OCMFv1_x } from './OCMF';
-import type { IOCMFMeasurementValue } from './OCMF';
+import { OCMF, OCMFv1_x, sameSignedOCMFReading } from './OCMF';
+import type { IOCMFMeasurement, IOCMFMeasurementValue } from './OCMF';
 import type { Chargy } from './chargy';
 import type { IChargingSession, IChargeTransparencyRecord } from './interfaces/IChargeTransparencyRecord';
 import { IsAChargeTransparencyRecord } from './interfaces/IChargeTransparencyRecord';
-import { readPublicKey } from './LiveLinkPublicKeys';
-import Decimal from 'decimal.js';
+import { profileKey } from './OCMFKeyProfiles';
 import { VerificationResult } from './interfaces/chargyInterfaces';
 import { setInternalReference } from './interfaces/chargyLib';
 
 /** An authorized caller supplies this binding; importing JSON with these fields never grants trust. */
 export interface IMeterKeyBinding {
+    readonly signatureMethod?: string;
     readonly evseId: string;
     readonly chargingStationId: string;
     readonly meterId: string;
@@ -37,6 +37,8 @@ export interface IMeterKeyBinding {
     readonly evidence: {
         readonly verifiedAt: number; readonly validUntil: number; readonly association: 'current-snapshot' | 'historical-attestation';
         readonly measurementTimes?: readonly number[];
+        readonly historicalStatementDigest?: string;
+        readonly attestationValidUntil?: number;
         readonly roamingNetworkId: string; readonly roamingNetworkOperatorId: string;
         readonly commitId: string; readonly revision: number; readonly treeRoot: string; readonly keyStatementDigest: string;
     };
@@ -76,9 +78,10 @@ export function ocmfSessionMaterial(session: IChargingSession): IOCMFSessionMate
             if (document.publicKey !== undefined) {
                 const value = typeof document.publicKey === 'string' ? document.publicKey : document.publicKey.value;
                 const encoding = typeof document.publicKey === 'string' ? document.publicKeyEncoding : document.publicKey.encoding;
-                if (typeof value !== 'string') throw new Error('The P-256 pilot needs an explicitly encoded container key');
-                if (encoding !== 'hex' && encoding !== 'base64') throw new Error('An explicit hex/base64 SPKI container key is required');
-                containerKeys.push({ value, encodings: ['SubjectPublicKeyInfo', 'DER', encoding] });
+                if (typeof value !== 'string') throw new Error('An explicitly encoded container key is required');
+                if (encoding !== 'hex' && encoding !== 'base64') throw new Error('An explicit hex/base64 SPKI or raw container key is required');
+                const ec = typeof document.publicKey !== "string" || document.signature.SA?.startsWith("ECDSA") === true;
+                containerKeys.push({ value, encodings: ec ? ["SubjectPublicKeyInfo", "DER", encoding] : [encoding] });
             }
         }
     }
@@ -86,11 +89,25 @@ export function ocmfSessionMaterial(session: IChargingSession): IOCMFSessionMate
     return { documents: [...documents], meterSerialNumber: [...meterIds][0] ?? '', containerKeys };
 }
 
-function valuesOf(session: IChargingSession): string {
-    return JSON.stringify((session.measurements ?? []).flatMap(measurement => measurement.values.map(value => ({
-        meter: measurement.energyMeterId, timestamp: new Date(value.timestamp).toISOString(),
-        value: new Decimal(value.value).toString(), unit: measurement.unit, scale: measurement.scale, obis: measurement.obis
-    }))));
+interface BoundReading {
+    readonly series: string;
+    readonly document: string | undefined;
+    readonly reading: IOCMFMeasurementValue;
+}
+
+function valuesOf(session: IChargingSession): BoundReading[] {
+    return (session.measurements ?? []).flatMap(m => {
+        const series = JSON.stringify([m.energyMeterId, m.unit, m.scale, m.obis, (m as IOCMFMeasurement).currentType]);
+        return (m as IOCMFMeasurement).values.map(value => ({
+            series, document: value.ocmfDocument?.raw, reading: { ...value }
+        }));
+    });
+}
+
+/** Comparable canonical key material independent of caller-supplied key IDs. */
+export function meterKeySpki(binding: IMeterKeyBinding): string | undefined {
+    if (binding.signatureMethod !== undefined && binding.signatureMethod !== "OCMF") return undefined;
+    return profileKey(binding.key.value, binding.key.encodings, binding.key.algorithm)?.spki;
 }
 
 /** Reparse and verify every original OCMF document using only the caller-authorized key. Never patches signed input. */
@@ -109,27 +126,23 @@ export async function verifyOCMFSessionWithMeterKey(chargy: Chargy, session: ICh
         return finish('evidence-expired', 'The supplied observation is not current; reconstruct authorization and verify its proof again');
     if (session.EVSEId !== binding.evseId || binding.meterSerialNumber === '')
         return finish('identity-conflict', 'The requested session EVSE differs from the authorized key binding');
-    if (binding.key.algorithm !== 'ECDSA-secp256r1') return finish('unsupported', 'The bound-key OCMF pilot supports P-256 only');
+    if (binding.signatureMethod !== undefined && binding.signatureMethod !== 'OCMF')
+        return finish('unsupported', 'The binding does not authorize OCMF');
     let material: IOCMFSessionMaterial;
-    let expected: string;
+    let expected: BoundReading[];
     try { material = ocmfSessionMaterial(session); expected = valuesOf(session); }
     catch (error) { return finish('unsupported', error instanceof Error ? error.message : 'Unsupported original measurement input'); }
     if (material.meterSerialNumber !== binding.meterSerialNumber)
         return finish('identity-conflict', 'The session meter differs from the explicitly associated EVSE meter');
-    const key = readPublicKey(binding.key.value, [...binding.key.encodings], binding.key.algorithm);
-    if (key.keyHex === undefined) return finish('unsupported', key.details ?? 'The authorized public key cannot be decoded');
-    // The pilot compares canonical uncompressed P-256 SPKI, including COSE normalized by readPublicKey.
-    // Other encodings are a capability limitation, never evidence of a different mathematical key.
-    const pilotSPKI = /^3059301306072a8648ce3d020106082a8648ce3d03010703420004[0-9a-f]{128}$/i;
-    if (!pilotSPKI.test(key.keyHex)) return finish('unsupported', 'The P-256 pilot requires canonical uncompressed SPKI');
+    const key = profileKey(binding.key.value, binding.key.encodings, binding.key.algorithm);
+    if (!key) return finish('unsupported', 'Unsupported OCMF algorithm or invalid authorized key encoding');
     let conflict = false;
     for (const supplied of material.containerKeys) {
-        const decoded = readPublicKey(supplied.value, [...supplied.encodings], binding.key.algorithm);
-        if (decoded.keyHex === undefined) return finish('unsupported', decoded.details ?? 'The supplied container key cannot be decoded');
-        if (!pilotSPKI.test(decoded.keyHex)) return finish('unsupported', 'The supplied key needs a supported uncompressed P-256 encoding before identity comparison');
-        if (decoded.keyHex.toLowerCase() !== key.keyHex.toLowerCase()) conflict = true;
+        const decoded = profileKey(supplied.value, supplied.encodings, binding.key.algorithm);
+        if (!decoded) return finish('unsupported', 'The supplied key cannot be decoded for the authorized algorithm');
+        if (decoded.spki !== key.spki) conflict = true;
     }
-    const record = await new OCMF(chargy).TryToParseOCMFDocuments([...material.documents], key.keyHex, 'hex');
+    const record = await new OCMF(chargy).TryToParseOCMFDocuments([...material.documents], key.verificationHex, 'hex');
     options.signal?.throwIfAborted();
     if (!IsAChargeTransparencyRecord(record)) return finish('unsupported', 'The original OCMF documents could not be parsed with the authorized key');
     const parsedSession = record.chargingSessions?.[0];
@@ -146,8 +159,8 @@ export async function verifyOCMFSessionWithMeterKey(chargy: Chargy, session: ICh
             if (document.payload.MS !== binding.meterSerialNumber || document.payload.CT?.toUpperCase() !== 'EVSEID' ||
                 document.payload.CI?.trim() !== binding.evseId)
                 return finish('identity-conflict', 'The signed OCMF meter/EVSE identification does not match the proven association');
-            if (document.signature.SA !== undefined && document.signature.SA !== 'ECDSA-secp256r1-SHA256')
-                return finish('unsupported', 'The signature algorithm does not match the authorized P-256 key');
+            if ((document.signature.SA ?? 'ECDSA-secp256r1-SHA256') !== key.sa)
+                return finish('unsupported', 'The signature algorithm does not match the authorized key');
             if (binding.evidence.association === 'historical-attestation' &&
                 binding.evidence.measurementTimes?.includes(Date.parse(value.timestamp)) !== true)
                 return finish('identity-conflict', 'The original reading timestamp is outside the explicitly proven historical coverage');
@@ -161,7 +174,12 @@ export async function verifyOCMFSessionWithMeterKey(chargy: Chargy, session: ICh
     readingPhase = transactions.has('B') && transactions.has('E') ? 'complete'
         : count === 1 && transactions.has('B') ? 'start-only' : 'partial';
     if (count === 0 || parsedDocuments.size !== material.documents.length) return finish('unsupported', 'Not every original document yielded readings');
-    if (valuesOf(parsedSession) !== expected) return finish('record-conflict', 'Displayed measurement fields differ from the original signed documents');
+    const actual = valuesOf(parsedSession);
+    if (actual.length !== expected.length || expected.some((shown, index) => {
+        const signed = actual[index];
+        return shown.series !== signed?.series || shown.document !== signed.document ||
+               !sameSignedOCMFReading(shown.reading, signed.reading);
+    })) return finish('record-conflict', 'Displayed measurement fields differ from the original signed documents');
     const crypt = new OCMFv1_x(chargy);
     setInternalReference(parsedSession, 'method', crypt);
     for (const measurement of parsedSession.measurements ?? []) {
@@ -204,6 +222,7 @@ export async function verifyHistoricalOCMFSession(chargy: Chargy, session: IChar
         });
         const binding = selected[0];
         if (binding === undefined || selected.some(other => other.key.canonicalId !== binding.key.canonicalId ||
+            meterKeySpki(other) !== meterKeySpki(binding) ||
             other.evseId !== binding.evseId || other.meterSerialNumber !== binding.meterSerialNumber))
             throw new Error('One original signed document cannot silently switch meter keys between readings');
         const combined: IMeterKeyBinding = { ...binding, evidence: { ...binding.evidence, measurementTimes: times,

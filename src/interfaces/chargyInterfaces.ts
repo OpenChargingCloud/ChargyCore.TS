@@ -16,6 +16,8 @@
  */
 
 import type { IEVSignatureContext } from '../EVSignaturePolicy';
+import type { IMeterKeyEvidence, MeterKeyTrustStatus } from '../MeterKeyTrust';
+import type { IProofCheck } from '../EmbeddedEvidence';
 import type { Decimal }               from 'decimal.js';
 import * as chargyLib             from './chargyLib'
 import type { IPublicKey }        from './IPublicKeyInfo';
@@ -742,7 +744,9 @@ export interface ISessionVerificationDimensions {
     };
     readonly publicKey:               "used" | "missing" | "invalid" | "unsupported" | "conflict" | "not-evaluated";
     /** Import alone never authorizes a key for a meter or a measurement time. */
-    readonly keyTrust:                "not-evaluated";
+    readonly keyTrust:                "not-evaluated" | "invalid-evidence" | MeterKeyTrustStatus;
+    readonly keyEvidence?:            IMeterKeyEvidence;
+    readonly proofChecks?:            readonly IProofCheck[];
     /** Structural transaction boundaries per series. */
     readonly completeness:            "complete" | "incomplete" | "not-evaluated";
     readonly timestampOrder:          "increasing" | "non-increasing" | "not-evaluated";

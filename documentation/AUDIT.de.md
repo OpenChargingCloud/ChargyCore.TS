@@ -137,7 +137,7 @@ flowchart LR
 | **Ungewollte Netzwerkzugriffe (SSRF / Tracking)** | Eingebettete URLs lösen stille HTTP-Anfragen aus | `resolveURLs = false` per Default; Netzabruf nur bei expliziter Aktivierung durch den Aufrufer | [`tests/SimpleURLs.tests.ts`](../tests/SimpleURLs.tests.ts) |
 
 ### 3.3 Bewusste Scope-Grenzen (Was `ChargyCore.TS` ausdrücklich NICHT löst)
-- **Zähler-Vertrauensanker / PKI:** `ChargyCore.TS` prüft die mathematische Korrektheit gegen einen gegebenen öffentlichen Schlüssel, **nicht**, ob dieser Schlüssel physisch auf einer bestimmten Ladesäule aufgedruckt oder durch ein Zertifikat autorisiert ist (Aufgabe von `ChargyGUI.TS`, `@open-charging-cloud/wwcp-poi` bzw. Endnutzer-Abgleich).
+- **Zähler-Vertrauensanker / PKI** — Die Anwendung legt vertrauenswürdige Identitäten fest. ChargyCore kann damit signierte Schlüsselzuordnungen prüfen. Der Abgleich mit dem Aufdruck am Zähler erfordert eine unabhängige Kontrolle vor Ort.
 - **Integrität der Laufzeitumgebung:** Kompromittierte Betriebssysteme, Browser-Erweiterungen, Node.js-Binaries oder manipulierte Abhängigkeiten außerhalb von `package-lock.json` liegen außerhalb des Kontrollbereichs der Bibliothek.
 - **Manipulation vor dem Messgerät:** Physische Eingriffe am Messwandler oder vor der Signaturbildung im geeichten Zähler liegen im Bereich der Messgeräte-Zulassung.
 
@@ -219,7 +219,7 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 
 #### Mehrdimensionales Verifikationsergebnis
 
-[`Chargy`](../src/chargy.ts) berechnet für jede importierte Sitzung [`verificationResult.dimensions`](../src/SessionVerification.ts) neu. `verifierStatus` bewahrt den Befund vor der Plausibilitätsregel. `status` bleibt für bestehende Anwendungen erhalten. Der Import prüft keine Berechtigung des Schlüssels für den Zähler zum Messzeitpunkt. Dafür sind die separat autorisierten Schlüsselbindungen aus Abschnitt 5.1 erforderlich.
+[`Chargy`](../src/chargy.ts) berechnet für jede importierte Sitzung [`verificationResult.dimensions`](../src/SessionVerification.ts) neu. `verifierStatus` bewahrt den Befund vor der Plausibilitätsregel. `status` bleibt für bestehende Anwendungen erhalten. Ohne separat autorisierte Schlüsselbindungen aus Abschnitt 5.1 bleibt `keyTrust` auf `not-evaluated`.
 
 | Prüffall | Erwartete unabhängige Befunde |
 |---|---|
@@ -228,6 +228,22 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 | [ChargePoint und OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signiert die Sitzung. Bei OCMF prüft der Kern je Reihe die angezeigten Transaktionsgrenzen B und E/L/R/A/P. Eine streng steigende Zeitfolge belegt keine Uhrengenauigkeit. |
 | [Erneuter Import](../tests/CTRJSONReverification.tests.ts) | Ein gültiger und ein ungeprüfter Messwert ergeben `signature=partial`. Die Einzelursache steht in `values[].result.status`, sofern ein Prüfergebnis vorliegt. |
 | [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` und `evReconciliation.charge=withinTolerance` können gleichzeitig vorliegen. Die Energiebilanz autorisiert keinen Schlüssel. |
+
+#### Vertrauensnachweise für Zählerschlüssel und Prüfberichte v2 und v3
+
+Bei expliziter Übergabe von `meterKeyTrust` prüft [MeterKeyTrust](../src/MeterKeyTrust.ts) jeden OCMF-Originalbeleg mit dem für EVSE, Zähler und Messzeitpunkt zugeordneten Schlüssel. Die Anwendung autorisiert die Betreiber und übergibt geprüfte Zuordnungen (v2) oder konfiguriert lokale Nachweisprüfer (v3). ChargyCore zählt je Messzeitpunkt die unterschiedlichen autorisierten Betreiber. Die Unabhängigkeit dieser Betreiber muss die Anwendung gewährleisten. Eingebettete POI-Daten, gespeicherte Befunde und Berichtssignaturen erteilen keine Berechtigung.
+
+Für [v3](VerificationReport.md#embedded-proofs-in-v3) `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts` ausführen. Die Angaben unter `proofChecks` im [Referenzbericht](../tests/fixtures/VerificationReport/historical.embedded.report.json) mit dem Originalnachweis und der lokalen Testkonfiguration vergleichen. Ein Austausch des Vertrauensankers oder des Commits muss die Autorisierung verhindern. Bei jedem [hybriden OCMF-Profil](../README.md#hybrid-ocmf-signatures) muss die Manipulation einer beliebigen Teilsignatur die Gesamtsignatur ungültig machen. Die Beispielschlüssel dienen ausschließlich dem Test.
+
+Mit `npm run test:node -- tests/MeterKeyTrust.tests.ts` die [Referenzprüfung](../tests/MeterKeyTrust.tests.ts) wiederholen. Die [Testbindungen](../tests/fixtures/VerificationReport/historical.key-policy.json) decken beide Messzeitpunkte ab. Im [Prüfbericht v2](../tests/fixtures/VerificationReport/historical.report.json) müssen die Dokument-Hashes, Schlüssel-Fingerabdrücke, historischen Belege und Gültigkeitszeiten mit den autorisierten Quellen übereinstimmen. Bei der Wiederholung die Prüfzeit und die Widerrufsliste aus der eigenen Prüfkonfiguration beziehen.
+
+| Gegenprobe | Erwarteter Befund |
+|---|---|
+| Aktuelle Zuordnung ohne historischen Nachweis | `current-only` |
+| Nur der Start ist historisch abgedeckt | `missing` beim Ende |
+| Zweimal derselbe Betreiber für einen Zeitpunkt | `ambiguous` |
+| Widerruf exakt zum Ende | Start `verified`, Ende `revoked` |
+| Schlüsselwechsel zwischen zwei Belegen | Beide Signaturen separat nachprüfen. Ein abweichender Containerschlüssel bleibt als `key-conflict` sichtbar. |
 
 #### Maschinenlesbarer Prüfbericht v1
 

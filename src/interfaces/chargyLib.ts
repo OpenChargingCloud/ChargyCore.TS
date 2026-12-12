@@ -1671,15 +1671,15 @@ export async function sha512____(message: string|DataView|Uint8Array): Promise<U
 }
 
 type JSONScanFrame =
-    | { readonly kind: "object"; readonly keys: Set<string>; expectKey: boolean }
-    | { readonly kind: "array" };
+    | { readonly kind: "object"; readonly keys: Set<string>; expectKey: boolean; member: string; start: number }
+    | { readonly kind: "array"; member: number };
 
 /**
  * Parses a JSON document and rejects any object containing duplicate member names
  * (including Unicode-escaped aliases such as `"\\u0052V"` vs. `"RV"`).
  * Prevents parser-differential attacks on signed JSON payloads such as OCMF.
  */
-export function parseJSONWithoutDuplicateKeys(rawJSON: string): unknown {
+export function parseJSONWithoutDuplicateKeys(rawJSON: string, originalObjects?: WeakMap<object, string>): unknown {
 
     const parsed: unknown = JSON.parse(rawJSON);
 
@@ -1699,21 +1699,29 @@ export function parseJSONWithoutDuplicateKeys(rawJSON: string): unknown {
 
         if (ch === 0x7b) // '{'
         {
-            stack.push({ kind: "object", keys: new Set<string>(), expectKey: true });
+            stack.push({ kind: "object", keys: new Set<string>(), expectKey: true, member: "", start: index });
             index++;
             continue;
         }
 
         if (ch === 0x7d) // '}'
         {
-            stack.pop();
+            const frame = stack.pop();
+            // Embedded proofs and bootstrap statements can be nested under chargingSessions[i].
+            // Retain original number spellings for signature verification, with bounded traversal depth.
+            if (originalObjects && frame?.kind === "object" && stack.length <= 6) {
+                let item = parsed;
+                for (const parent of stack) item = (item as Record<string, unknown>)[parent.member];
+                if (typeof item === "object" && item !== null)
+                    originalObjects.set(item, rawJSON.slice(frame.start, index + 1));
+            }
             index++;
             continue;
         }
 
         if (ch === 0x5b) // '['
         {
-            stack.push({ kind: "array" });
+            stack.push({ kind: "array", member: 0 });
             index++;
             continue;
         }
@@ -1730,6 +1738,8 @@ export function parseJSONWithoutDuplicateKeys(rawJSON: string): unknown {
             const top = stack[stack.length - 1];
             if (top?.kind === "object")
                 top.expectKey = true;
+            else if (top?.kind === "array")
+                top.member++;
             index++;
             continue;
         }
@@ -1769,6 +1779,7 @@ export function parseJSONWithoutDuplicateKeys(rawJSON: string): unknown {
                 if (top.keys.has(decodedKey))
                     throw new SyntaxError(`Duplicate JSON property key: ${decodedKey}`);
                 top.keys.add(decodedKey);
+                top.member = decodedKey;
                 top.expectKey = false;
             }
             continue;

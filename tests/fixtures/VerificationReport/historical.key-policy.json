@@ -1,0 +1,90 @@
+{
+  "association": "historical-attestation",
+  "evaluatedAt": 1793492181000,
+  "bindings": [
+    {
+      "evseId": "DE*POI*E1*1",
+      "chargingStationId": "DE*POI*S1",
+      "meterSource": "evse-meter",
+      "meterId": "DE*POI*M1",
+      "meterSerialNumber": "CHARGY-POI-METER-001",
+      "signatureMethods": [
+        "OCMF"
+      ],
+      "certificateTrust": "none",
+      "key": {
+        "id": "0cfefc81f7537db1d2b85ae423bfa45835e664d6f4e77021f6adbc5b83c7e89c",
+        "idScheme": "sha256-spki",
+        "canonicalId": "6a6bd5873a23a0eeb02d986504b6705df8584533e0135da9df52f790276efee7",
+        "sourceFormat": "spki-der",
+        "value": "pAECIAEhWCDeP/XCjxLXmwJz5gARNJkoWgvLHbsxwy/xYYdgtY+LAiJYIH9FfvNaN7xI4M2W7YBnYNDOQoGOBNbaM/RMymcFXoEd",
+        "encodings": [
+          "COSE_Key",
+          "CBOR",
+          "base64"
+        ],
+        "algorithm": "ECDSA-secp256r1",
+        "certificateChain": [],
+        "certificateThumbprints": []
+      },
+      "evidence": {
+        "roamingNetworkId": "CHARGY-POI-DEMO",
+        "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+        "commitId": "68760b654959ebc5f7828b056fcb3d50abab86f2a1e63def4de1d8d4868c8a18",
+        "revision": 0,
+        "treeRoot": "effectiveTree:sha256:hex:b169f5595b6797e21497b0aee261b00eadac6d182bcbade28d39071b01da619c",
+        "keyStatementDigest": "f6ca6f926bf309ccb0a97982f28b788237f1cd669dc702805c3776365ff775d8",
+        "verifiedAt": 1793492181000,
+        "validUntil": 1893456000000,
+        "association": "historical-attestation",
+        "historicalStatementDigest": "fb5d392b09a76f5354c114f7d3376268f041d46682f32ff645a3e041ce4a350d",
+        "attestationValidUntil": 1780311600000,
+        "measurementTimes": [
+          1780308000000
+        ]
+      }
+    },
+    {
+      "evseId": "DE*POI*E1*1",
+      "chargingStationId": "DE*POI*S1",
+      "meterSource": "evse-meter",
+      "meterId": "DE*POI*M1",
+      "meterSerialNumber": "CHARGY-POI-METER-001",
+      "signatureMethods": [
+        "OCMF"
+      ],
+      "certificateTrust": "none",
+      "key": {
+        "id": "0cfefc81f7537db1d2b85ae423bfa45835e664d6f4e77021f6adbc5b83c7e89c",
+        "idScheme": "sha256-spki",
+        "canonicalId": "6a6bd5873a23a0eeb02d986504b6705df8584533e0135da9df52f790276efee7",
+        "sourceFormat": "spki-der",
+        "value": "pAECIAEhWCDeP/XCjxLXmwJz5gARNJkoWgvLHbsxwy/xYYdgtY+LAiJYIH9FfvNaN7xI4M2W7YBnYNDOQoGOBNbaM/RMymcFXoEd",
+        "encodings": [
+          "COSE_Key",
+          "CBOR",
+          "base64"
+        ],
+        "algorithm": "ECDSA-secp256r1",
+        "certificateChain": [],
+        "certificateThumbprints": []
+      },
+      "evidence": {
+        "roamingNetworkId": "CHARGY-POI-DEMO",
+        "roamingNetworkOperatorId": "CHARGY-DEMO-RNO",
+        "commitId": "68760b654959ebc5f7828b056fcb3d50abab86f2a1e63def4de1d8d4868c8a18",
+        "revision": 0,
+        "treeRoot": "effectiveTree:sha256:hex:b169f5595b6797e21497b0aee261b00eadac6d182bcbade28d39071b01da619c",
+        "keyStatementDigest": "f6ca6f926bf309ccb0a97982f28b788237f1cd669dc702805c3776365ff775d8",
+        "verifiedAt": 1793492181000,
+        "validUntil": 1893456000000,
+        "association": "historical-attestation",
+        "historicalStatementDigest": "fb5d392b09a76f5354c114f7d3376268f041d46682f32ff645a3e041ce4a350d",
+        "attestationValidUntil": 1780311600000,
+        "measurementTimes": [
+          1780309800000
+        ]
+      }
+    }
+  ]
+}

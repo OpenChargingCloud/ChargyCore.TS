@@ -23,6 +23,7 @@ type TsupConfig = {
 type TsupConfigExport = () => TsupConfig[];
 
 const external = [
+  "@open-charging-cloud/wwcp-poi",
   "base32-decode",
   "decimal.js",
   "file-type",

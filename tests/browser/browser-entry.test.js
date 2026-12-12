@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import i18n from "@open-charging-cloud/chargy-core/i18n.json";
-import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
+import { CoseAlgorithms, CoseCurves, CoseKey, compositePublicKeyFor, compositeSign } from "@vanaheimr/cose";
 import {
   createVerificationReport,
+  createWWCPPOIEvidenceVerifier,
   signVerificationReportCose,
   verifyVerificationReportCose,
   Chargy,
@@ -23,8 +24,41 @@ import qrPngUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRC
 import qrSvgUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.svg?url";
 import pdfA3Url from "../fixtures/SAFE/SAFE-Testdata-02_withXMLNamespace.pdf?url";
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json?raw";
+import historical from "../fixtures/POISession/historical-session.chargy?raw";
+import meterKeyTrust from "../fixtures/VerificationReport/historical.key-policy.json";
+import localTrust from "../fixtures/VerificationReport/poi-trust.json";
 
 describe("browser package entry", () => {
+
+  test("verifies the embedded POI proof against local trust in Chromium", async () => {
+    const report = await createVerificationReport([
+      { name: "historical-session.chargy", data: new TextEncoder().encode(historical) }
+    ], { meterKeyTrust: {
+      association: "historical-attestation", evaluatedAt: 1793492181000,
+      verifiers: [createWWCPPOIEvidenceVerifier(localTrust)]
+    } });
+    expect(report.sessions[0].dimensions).toMatchObject({ keyTrust: "verified", proofChecks: [{ status: "verified" }] });
+  });
+
+  test("verifies composite OCMF in Chromium", async () => {
+    const SA = "MLDSA44-Ed25519-SHA512";
+    const seed = new Uint8Array(64).fill(17);
+    const payload = JSON.parse(historical).ocmfBegin.split("|")[1];
+    const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    const SD = hex(compositeSign(SA, new TextEncoder().encode(payload), seed));
+    const doc = "OCMF|" + payload + "|" + JSON.stringify({ SA, SE: "hex", SD });
+    const ctr = await new OCMF(new Chargy(i18n, ["en"])).TryToParseOCMFDocument(doc, hex(compositePublicKeyFor(SA, seed)), "hex");
+    expect(ctr.chargingSessions[0].measurements[0].values[0].result.status).toBe(VerificationResult.ValidSignature);
+  });
+
+  test("rechecks historical meter-key assignments through the packaged verification API", async () => {
+    const report = await createVerificationReport([
+      { name: "historical-session.chargy", data: new TextEncoder().encode(historical) }
+    ], { meterKeyTrust });
+    const dimensions = report.sessions[0].dimensions;
+    expect(dimensions.keyTrust).toBe("verified");
+    expect(dimensions.keyEvidence.documents.map(doc => doc.signaturesValid)).toEqual([true, true]);
+  });
 
   test("signs a report in Chromium and verifies it with an explicitly supplied public key", async () => {
     const report = await createVerificationReport([

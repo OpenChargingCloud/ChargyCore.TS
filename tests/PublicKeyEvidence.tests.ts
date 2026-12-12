@@ -1,0 +1,169 @@
+/*
+ * Copyright (c) 2018-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of ChargyCore <https://github.com/OpenChargingCloud/ChargyCore.TS>
+ *
+ * Licensed under the Affero GPL license, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.gnu.org/licenses/agpl.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import Ajv from "ajv";
+import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
+import { describe, test, expect } from "vitest";
+import {
+    Chargy, IsAChargeTransparencyRecord, createVerificationReport, verifyPublicKeyEvidence,
+    createWWCPPOIEvidenceVerifier, verifyVerificationReportCose, signVerificationReportCose,
+    reproduceVerificationReport, parseVerificationReport, serializeVerificationReport,
+    verificationReportContextV3, verificationReportSchemaV3, wwcpHistoricalProofContext,
+    type IEmbeddedEvidencePolicy, type IPublicKeyEvidenceRequest, type IPublicKeyEvidenceVerifier,
+    type IWWCPPOIEvidencePolicy, type IVerificationReport
+} from "@open-charging-cloud/chargy-core";
+import local from "./fixtures/VerificationReport/poi-trust.json";
+import reference from "./fixtures/VerificationReport/historical.embedded.report.json";
+import schema from "../schemas/verification-report-v3.schema.json";
+
+const name = "historical-session.chargy";
+function fixture(file: string): Buffer {
+    return readFileSync(new URL("./fixtures/POISession/" + file, import.meta.url));
+}
+const data = fixture(name);
+const current = fixture("completed-session-with-evse-proof.chargy");
+const { poiEvidence } = JSON.parse(data.toString()) as {
+    poiEvidence: { historicalEvidence: object; bootstrap: { trustAnchor: string; keyStatement: { keyStatement: object } } }
+};
+const raw = JSON.stringify(poiEvidence.historicalEvidence);
+const keyStatementJSON = JSON.stringify(poiEvidence.bootstrap.keyStatement.keyStatement);
+const evaluatedAt = Date.parse("2026-11-01T00:16:21Z");
+const request: IPublicKeyEvidenceRequest = {
+    evseId: "DE*POI*E1*1", meterSerialNumber: "CHARGY-POI-METER-001", signatureMethod: "OCMF",
+    association: "historical-attestation", evaluatedAt,
+    measurementTimes: [Date.parse("2026-06-01T10:00:00Z"), Date.parse("2026-06-01T10:30:00Z")]
+};
+
+function policy(options: IWWCPPOIEvidencePolicy = local): IEmbeddedEvidencePolicy {
+    return { association: "historical-attestation", evaluatedAt, verifiers: [createWWCPPOIEvidenceVerifier(options)] };
+}
+async function report(bytes: Buffer = data, meterKeyTrust = policy()): Promise<IVerificationReport> {
+    return createVerificationReport([{ name, data: bytes }], { meterKeyTrust });
+}
+
+describe("Public key evidence dispatch", () => {
+    test("requires one exact provider, a local quorum and complete measurement coverage", async () => {
+        const { verifiers } = policy({ ...local, keyStatementJSON });
+        const ok = await verifyPublicKeyEvidence(raw, request, verifiers);
+        expect(ok.status).toBe("verified");
+        if (ok.status !== "verified") throw new Error(ok.reason);
+        expect(ok.meterKeyTrust.bindings).toHaveLength(2);
+        expect(ok.publications?.[0]?.publication).toBe("rno-checkpoint");
+        expect(ok.evidenceSha256).toBe(createHash("sha256").update(raw).digest("hex"));
+        expect(await verifyPublicKeyEvidence(raw, request, [])).toEqual({ status: "unsupported", reason: "unknown-context" });
+        expect(await verifyPublicKeyEvidence(raw, request, [...verifiers, ...verifiers])).toMatchObject({ reason: "ambiguous-verifier" });
+        for (const json of ["{}", "null", "[]", "{", '{"@context":1}', '{"@context":"x",' + raw.slice(1)])
+            expect(await verifyPublicKeyEvidence(json, request, verifiers)).toMatchObject({ reason: "invalid-json" });
+        for (const change of [{ measurementTimes: [] }, { measurementTimes: [evaluatedAt + 1] }, { evseId: "" }])
+            expect(await verifyPublicKeyEvidence(raw, { ...request, ...change }, verifiers)).toMatchObject({ reason: "invalid-request" });
+        for (const change of [{ evseId: "wrong" }, { signatureMethod: "GDF" }, { meterSerialNumber: "wrong" },
+            { association: "current-snapshot" as const }, { roamingNetworkId: "wrong" }]) {
+            const result = await verifyPublicKeyEvidence(raw, { ...request, ...change }, verifiers);
+            expect(result.status).toBe("invalid");
+            expect(result).not.toHaveProperty("meterKeyTrust");
+        }
+        const custom: IPublicKeyEvidenceVerifier = {
+            policySha256: "1".repeat(64), supportedContexts: [wwcpHistoricalProofContext],
+            async verify() { return Promise.resolve({ status: "verified" as const, bindings: ok.meterKeyTrust.bindings.slice(0, 1) }); }
+        };
+        expect(await verifyPublicKeyEvidence(raw, request, [custom])).toMatchObject({ reason: "binding-mismatch" });
+        expect(await verifyPublicKeyEvidence(raw, request, [{ ...custom, async verify(): Promise<never> { return Promise.reject(new Error()); } }]))
+            .toMatchObject({ reason: "verifier-error" });
+    });
+
+    test("enforces external witness, revocation, key-statement and publication policies", async () => {
+        for (const options of [
+            { ...local, trustedIdentityKeyIds: local.trustedIdentityKeyIds.slice(0, 1) },
+            { ...local, trustAnchor: "malformed" },
+            { ...local, keyStatementJSON: "{}" },
+            { ...local, historical: { requiredWitnesses: 1 } },
+            { ...local, historical: { revocations: [{ keyId: "0cfefc81f7537db1d2b85ae423bfa45835e664d6f4e77021f6adbc5b83c7e89c", invalidFrom: 0 }] } },
+            { ...local, requireCertificateChain: true }
+        ]) {
+            const d = (await report(data, policy(options))).sessions[0]?.dimensions;
+            expect(d).toMatchObject({ signature: "valid", keyTrust: "invalid-evidence" });
+            expect(d?.proofChecks?.[0]?.status).toBe("invalid");
+            expect(d?.keyEvidence?.documents.every(item => !item.sources.length)).toBe(true);
+        }
+        expect(() => policy({ ...local, trustedIdentityKeyIds: [] })).toThrow();
+    });
+});
+
+describe("Embedded CTR and PTB evidence", () => {
+    test("separates historical and current assignments and never imports the bundle's own anchor", async () => {
+        const snapshot = { ...policy(), association: "current-snapshot" as const };
+        expect((await report(current, snapshot)).sessions[0]?.dimensions.keyTrust).toBe("current-only");
+        expect((await report(current)).sessions[0]?.dimensions.keyTrust).toBe("missing");
+        expect((await report(data, { ...policy(), verifiers: [] })).sessions[0]?.dimensions.keyTrust).toBe("unsupported");
+        const changedAnchor = Buffer.from(data.toString().replace(poiEvidence.bootstrap.trustAnchor, "untrusted"));
+        expect((await report(changedAnchor)).sessions[0]?.dimensions.keyTrust).toBe("verified");
+        const broken = Buffer.from(data.toString().replace("68760b654959ebc5", "18760b654959ebc5"));
+        expect((await report(broken)).sessions[0]?.dimensions).toMatchObject({ signature: "valid", keyTrust: "invalid-evidence" });
+        const dup = Buffer.from('{"poiEvidence":{},' + data.toString().trim().slice(1));
+        expect((await report(dup)).sessions).toHaveLength(0);
+    });
+
+    test("isolates merged files and verifies session-scoped CTR objects and strings with the original JSON", async () => {
+        const ctr = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([{ name, data }]);
+        if (!IsAChargeTransparencyRecord(ctr)) throw new Error("Missing session");
+        const session = ctr.chargingSessions?.[0];
+        if (!session) throw new Error("Missing session");
+        const input = (extra: object): Buffer => Buffer.from(JSON.stringify({ ...ctr, chargingSessions: [{ ...session, ...extra }] }));
+        const a = input({ poiEvidence: { ...poiEvidence, sessionId: session["@id"], historicalEvidence: raw } });
+        const b = input({});
+        const merged = await createVerificationReport([{ name: "a.json", data: a }, { name: "b.json", data: b }], { meterKeyTrust: policy() });
+        expect(merged.sessions.map(s => s.dimensions.keyTrust)).toEqual(["verified", "missing"]);
+        expect(merged.sessions[0]?.dimensions.proofChecks?.[0]?.location).toBe("session");
+        const wrong = input({ poiEvidence: { ...poiEvidence, sessionId: "wrong" } });
+        expect((await report(wrong)).sessions[0]?.dimensions.keyTrust).toBe("invalid-evidence");
+        const direct = input({ publicKeyEvidence: [poiEvidence.historicalEvidence] });
+        expect((await report(direct, policy({ ...local, keyStatementJSON }))).sessions[0]?.dimensions.keyTrust).toBe("verified");
+        const text = '{"@context":"example","amount":1.50}';
+        const bytes = Buffer.from(input({ publicKeyEvidence: ["placeholder"] }).toString().replace('"placeholder"', text));
+        let seen = "";
+        const custom: IPublicKeyEvidenceVerifier = {
+            policySha256: "1".repeat(64), supportedContexts: ["example"],
+            async verify(e) { seen = e.json; return Promise.resolve({ status: "invalid", reason: "proof-rejected" } as const); }
+        };
+        expect((await report(bytes, { ...policy(), verifiers: [custom] })).sessions[0]?.dimensions.keyTrust).toBe("invalid-evidence");
+        expect(seen).toBe(text);
+    });
+
+    test("v3 binds both proof and local policy, rejects inconsistent claims and replays under independent trust", async () => {
+        const trust = policy({ ...local, historical: { requirePublication: true } });
+        const r = await report(data, trust);
+        expect(r["@context"]).toBe(verificationReportContextV3);
+        expect(r).toEqual({ ...reference, software: r.software });
+        expect(verificationReportSchemaV3).toEqual(schema);
+        expect(new Ajv().validate(schema, r)).toBe(true);
+        expect(r.sessions[0]?.dimensions).toMatchObject({ keyTrust: "verified", proofChecks: [{
+            status: "verified", location: "record", publications: [{ publication: "rno-checkpoint" }]
+        }] });
+        const key = CoseKey.fromPrivateScalar(CoseCurves.P384, new Uint8Array(48).fill(9), { algorithm: CoseAlgorithms.ES384 });
+        expect(verifyVerificationReportCose(signVerificationReportCose(r, key), key.publicKey())).toMatchObject({ verified: true, report: r });
+        const json = serializeVerificationReport(r);
+        expect(json).not.toContain(local.trustAnchor);
+        for (const changed of [json.replace('"rno-checkpoint"', '"missing"'), json.replace('"status":"verified"', '"status":"missing"'),
+            json.replace(/"evidenceSha256":"[0-9a-f]+"/, '"evidenceSha256":null'), json.replace(/"commitIds":\[[^\]]+\]/, '"commitIds":[]')])
+            expect(() => parseVerificationReport(changed)).toThrow();
+        expect(await reproduceVerificationReport(r, [{ name, data }], { meterKeyTrust: trust })).toBe(true);
+        expect(await reproduceVerificationReport(r, [{ name, data }], { meterKeyTrust: policy() })).toBe(false);
+    });
+});

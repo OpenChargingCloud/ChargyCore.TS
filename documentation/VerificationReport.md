@@ -1,7 +1,10 @@
-# Chargy verification report v1
+# Chargy verification reports
 
 A report records the findings of one offline Chargy Core run over an ordered
-list of files. Its context is `https://open.charging.cloud/contexts/ChargyVerificationReport/v1`.
+list of files. Its default context is `https://open.charging.cloud/contexts/ChargyVerificationReport/v1`.
+Supplying `meterKeyTrust.bindings` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v2`.
+Supplying `meterKeyTrust.verifiers` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v3`.
+Choose one mode per run.
 This is a Chargy exchange profile for use with EVQI. The context is an identifier.
 The reader needs no schema server, URL resolution or signing service.
 
@@ -84,6 +87,151 @@ the findings as claims until reproduced. The [JSON Schema](../schemas/verificati
 and as `verificationReportSchema`. The reader additionally rejects duplicate
 JSON members, invalid Unicode, inconsistent reading counts, invalid dates and
 mismatched policy digests. Malformed input can throw during parsing or replay.
+
+## Meter-key evidence in v2
+
+The [v2 schema](../schemas/verification-report-v2.schema.json) is exported as
+`verificationReportSchemaV2` and `@open-charging-cloud/chargy-core/verification-report-v2.schema.json`.
+Omitting the policy retains the original v1 bytes and `keyTrust: "not-evaluated"`.
+An explicit policy with zero bindings requests a check and yields `missing`
+for a supported OCMF session. A stored result never enables authorization on reimport.
+
+### Trust boundary
+
+In v2 the application selects the authorized operators and authenticates bindings
+**outside Chargy Core**. For WWCP/POI this includes checking the anchor, key
+statement, signed commit, inclusion proof, historical association and any
+required checkpoints or witnesses. Core accepts the resulting
+`IMeterKeyBinding[]`. It never promotes embedded `poiEvidence`, operator
+names or a report signature into an independent proof. The caller must
+ensure each operator ID represents a distinct authorized principal. The
+operator quorum here counts those principals. WWCP/POI identity-key and
+witness quorums are separate checks.
+
+Pass the [same policy](../README.md#meter-key-evidence) to
+`createVerificationReport(files, { meterKeyTrust })` and
+`reproduceVerificationReport(report, files, { meterKeyTrust })`.
+`policy.meterKeyTrustSha256` hashes the complete ordered policy as canonical
+UTF-8 JSON, including unused bindings, time, quorum and revocations. Use
+plain JSON-compatible values. Keep that policy and upstream proof material
+separately for replay. A claim can be structurally consistent and still
+use a key the reviewer never authorized.
+
+### Decision rules
+
+- All times are Unix milliseconds. Supply a trusted `evaluatedAt` explicitly
+  for the run. The current observation must satisfy
+  `verifiedAt <= evaluatedAt <= validUntil`. Replay uses the reviewer's
+  supplied time. Re-evaluating at a later time can yield a different result.
+  Neither the report creation time nor the meter clock supplies trusted time.
+- Choose one association per run. Historical bindings list exact
+  `measurementTimes`. An optional `attestationValidUntil` bounds those
+  instants, even when the archived statement has since expired. A current
+  snapshot can confirm only the association at evaluation time.
+- Each matching source must agree on the canonical DER SPKI for the
+  entire signed document. Each instant requires `minimumOperators` distinct
+  roaming network operator IDs (default 1). Duplicate votes, conflicting
+  keys and expired matching observations fail closed. Rotation is supported
+  between documents. A conflicting container key remains visible even if
+  the authorized key verifies the signature.
+- Supply `revocations: [{ spkiSha256, effectiveAt }]` for known revocations.
+  Use the lowercase SHA-256 of DER SPKI, distinct from the OCMF EC point
+  digest. The earliest matching effective time is inclusive. Historical
+  checks compare it with each signed instant, snapshots with `evaluatedAt`.
+  Core does no online revocation lookup. An omitted list supplies no revocation data.
+- The current profile covers single-meter OCMF sessions with signed meter
+  serial number and EVSE identity. Supported keys include ECDSA P-256/SHA-256
+  and P-384/SHA-384 (uncompressed points in SPKI), Ed25519, Ed448, ML-DSA-44,
+  ML-DSA-65, ML-DSA-87 and the [five composite profiles](../README.md#hybrid-ocmf-signatures).
+  EdDSA, ML-DSA and composite keys accept raw bytes or matching DER SPKI.
+  Each document is reparsed under the selected key. The check
+  compares the original readings, including transaction markers and status,
+  with the displayed data. This leaves the normal import verdict intact.
+
+Inspect `dimensions.keyEvidence.documents[]` for all document SHA-256 values,
+measurement instants, statuses and sources. Each source records the operator,
+commit, revision, tree root, statement digests, validity dates and key fingerprint.
+`signaturesValid` refers only to the authorized-key recheck. It is `null`
+when no signature verdict is available. The session reports the first failed
+document in measurement order. Review every document for simultaneous failures.
+
+| `keyTrust` | Interpretation |
+|---|---|
+| `verified` | Every original signature and historical assignment passed under the supplied policy. |
+| `current-only` | Every signature and current assignment passed. Historical coverage remains unproven. |
+| `missing`, `ambiguous`, `insufficient-quorum` | Missing coverage, repeated operator or too few distinct operators. |
+| `evidence-expired`, `revoked` | Evidence outside its validity interval or key revoked at the relevant time. |
+| `key-conflict`, `identity-conflict`, `record-conflict` | Disagreement over keys, signed identity or displayed readings. |
+| `invalid-signature`, `unsupported` | Signature failure or input outside the supported profile. |
+
+### Historical reference
+
+The [test policy](../tests/fixtures/VerificationReport/historical.key-policy.json)
+contains the two public bindings returned by WWCP_POI.TS 0.7.0
+(`765cb30edbb6f22b50884b68235f63bda487af2c`) for
+[historical-session.chargy](../tests/fixtures/POISession/historical-session.chargy).
+The test anchor comes from that repository's `tests/vectors/history-session.json`.
+The external check used its test identity keys, an RNO checkpoint and
+`2026-11-01T00:16:21.000Z` as evaluation time. Both signed readings from
+June 1 precede the historical statement's expiry. The current observation
+still covers the November evaluation. The [v2 reference report](../tests/fixtures/VerificationReport/historical.report.json)
+is reproduced by `npm run test:node -- tests/MeterKeyTrust.tests.ts`.
+These fixtures are for tests only.
+
+## Embedded proofs in v3
+
+The [v3 schema](../schemas/verification-report-v3.schema.json) is exported as
+`verificationReportSchemaV3` and `@open-charging-cloud/chargy-core/verification-report-v3.schema.json`.
+The [example policy](../README.md#meter-key-evidence) works for both report
+creation and `Chargy.DetectAndConvertContentFormat(files, meterKeyTrust)`.
+The document checks and quorum rules above apply after proof verification.
+
+### Inputs and local trust
+
+At the record or session level, `publicKeyEvidence` is an array of proof
+objects or JSON strings. A record-level array requires a single session.
+Alternatively, a `poiEvidence` object uses the context
+`https://open.charging.cloud/contexts/chargy/poiEvidence/v1` and a matching
+`EVSEId`. A record with multiple sessions requires a unique `sessionId` on
+the wrapper. Supplied session and roaming network IDs must match.
+
+| Local association | Field in `poiEvidence` | Best key trust result |
+|---|---|---|
+| `current-snapshot` | `chargingStationProof` | `current-only` |
+| `historical-attestation` | `historicalEvidence` | `verified` |
+
+`verifyPublicKeyEvidence` dispatches the original proof text by exact
+`@context` to one registered `IPublicKeyEvidenceVerifier`. Duplicate JSON
+keys, ambiguous handlers and mismatched bindings fail verification.
+`createWWCPPOIEvidenceVerifier` uses the optional WWCP/POI package offline.
+The application selects the anchor and identity keys. Its `keyStatementJSON`
+overrides the wrapper's `bootstrap.keyStatement.keyStatement`. Either
+statement must authenticate under local trust. Direct proofs need a local
+statement. Never adopt an anchor supplied with the measurements.
+
+The historical policy can require publication, trusted witnesses and a
+witness count, and supply revocations by key ID. These checks are independent
+of the meter SPKI revocation list and the operator quorum. WWCP/POI 0.7.0
+supports individual keys. Composite keys require an independently authorized
+composite binding or a verifier that authenticates that entire key.
+
+### Reviewer checks
+
+Each `dimensions.proofChecks[]` entry records the location, context, SHA-256
+of the UTF-8 proof text, verifier policy digest, status and failure reason.
+Successful checks identify commits and, when available, publication type,
+checkpoint ID and witnesses. A missing provider gives `unsupported` with
+`provider-unavailable`. A rejected proof prevents key authorization for
+the session. Inspect `keyTrust` and `keyEvidence.documents` separately
+to assess the signed measurements. The original signature verdict survives.
+
+Replay the [historical PTB container](../tests/fixtures/POISession/historical-session.chargy)
+with the [test trust configuration](../tests/fixtures/VerificationReport/poi-trust.json),
+`historical: { requirePublication: true }` and `evaluatedAt: 1793492181000`.
+Compare the [v3 reference report](../tests/fixtures/VerificationReport/historical.embedded.report.json)
+using `npm run test:node -- tests/PublicKeyEvidence.tests.ts`. The report
+binds the local policy by digest. Replay requires the original files and
+independently authorized policy. The fixture keys are for tests only.
 
 ## Evidence and wire formats
 

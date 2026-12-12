@@ -28,14 +28,16 @@ import { IsAChargeTransparencyRecord, type IChargingSession, type IMeasurement }
 import { isISessionCryptoResult1, SessionVerificationResult, VerificationResult, type IError, type IFileInfo, type IValidationRules } from "./interfaces/chargyInterfaces";
 import type { IOCMFMeasurementValue } from "./OCMF";
 import { ocmfSessionContext } from "./SessionVerification";
+import { snapshotKeyPolicy, type MeterKeyPolicy } from "./EmbeddedEvidence";
 import {
-    parseVerificationReport, serializeVerificationReport, verificationReportContext,
+    parseVerificationReport, serializeVerificationReport, verificationReportContext, verificationReportContextV2, verificationReportContextV3,
     type IVerificationReport, type IVerificationReportMeasurement, type IVerificationReportReading, type IVerificationReportSession
 } from "./VerificationReportSchema";
 
 export interface IVerificationReportOptions {
     readonly validationRules?: IValidationRules;
     readonly evPublicKeys?: readonly IDocumentPublicKey[];
+    readonly meterKeyTrust?: MeterKeyPolicy;
     /** Supply an explicit instant for a dated report. Omit for reproducible exports. */
     readonly createdAt?: Date;
 }
@@ -140,16 +142,19 @@ export async function createVerificationReport(
         : JSON.parse(JSON.stringify(options.evPublicKeys)) as IDocumentPublicKey[];
     const verifier = new Chargy({}, ["en"], structuredClone(options.validationRules), false, undefined, keys);
     const limit = verifier.validationRules.chargingSession?.totalEnergy;
+    const keyPolicy = options.meterKeyTrust === undefined ? undefined : snapshotKeyPolicy(options.meterKeyTrust);
     const policy = {
         totalEnergy: limit === undefined ? null : {
             operator: limit.rule[0], threshold: limit.rule[1], unit: limit.rule[2], level: limit.level
         },
-        evPublicKeysSha256: keys === undefined ? null : digest(canonicalJSONBytes(keys))
+        evPublicKeysSha256: keys === undefined ? null : digest(canonicalJSONBytes(keys)),
+        ...(keyPolicy === undefined ? {} : { meterKeyTrustSha256: digest(canonicalJSONBytes(JSON.parse(JSON.stringify(keyPolicy)))) })
     };
-    const result = await verifier.DetectAndConvertContentFormat(copies);
+    const result = await verifier.DetectAndConvertContentFormat(copies, keyPolicy);
     const record = result === verifier.internalCTR && IsAChargeTransparencyRecord(result) ? result : undefined;
     const report: IVerificationReport = {
-        "@context": verificationReportContext,
+        "@context": keyPolicy === undefined ? verificationReportContext :
+            "verifiers" in keyPolicy ? verificationReportContextV3 : verificationReportContextV2,
         software: { name: packageInfo.name, version: packageInfo.version },
         createdAt, inputs, policy,
         policySha256: digest(canonicalJSONBytes(policy)),

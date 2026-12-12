@@ -23,6 +23,8 @@
     "documentation/AUDIT.de.md",
     "documentation/VerificationReport.md",
     "schemas/verification-report-v1.schema.json",
+    "schemas/verification-report-v2.schema.json",
+    "schemas/verification-report-v3.schema.json",
     "documentation/CTR_EV_JCS.md"
   ],
   "exports": {
@@ -36,6 +38,8 @@
     "./i18n.json": "./i18n.json",
     "./validationRules.json": "./validationRules.json",
     "./verification-report.schema.json": "./schemas/verification-report-v1.schema.json",
+    "./verification-report-v2.schema.json": "./schemas/verification-report-v2.schema.json",
+    "./verification-report-v3.schema.json": "./schemas/verification-report-v3.schema.json",
     "./package.json": "./package.json"
   },
   "types": "./dist/index.d.ts",
@@ -81,6 +85,7 @@
   },
   "optionalDependencies": {
     "@napi-rs/canvas": "^1.2.1",
+    "@open-charging-cloud/wwcp-poi": "^0.7.0",
     "jpeg-js": "^0.4.4",
     "pngjs": "^7.0.0"
   },

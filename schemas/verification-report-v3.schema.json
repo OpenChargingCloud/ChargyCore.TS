@@ -1,0 +1,1025 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Chargy verification report v3 with public key evidence checks",
+  "type": "object",
+  "properties": {
+    "@context": {
+      "type": "string",
+      "enum": [
+        "https://open.charging.cloud/contexts/ChargyVerificationReport/v3"
+      ]
+    },
+    "software": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "@open-charging-cloud/chargy-core"
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "createdAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mediaType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "name",
+          "mediaType",
+          "bytes",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "totalEnergy": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "operator": {
+                  "type": "string",
+                  "enum": [
+                    ">",
+                    ">=",
+                    "<",
+                    "<=",
+                    "=",
+                    "=="
+                  ]
+                },
+                "threshold": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high"
+                  ]
+                }
+              },
+              "required": [
+                "operator",
+                "threshold",
+                "unit",
+                "level"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evPublicKeysSha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "meterKeyTrustSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "totalEnergy",
+        "evPublicKeysSha256",
+        "meterKeyTrustSha256"
+      ],
+      "additionalProperties": false
+    },
+    "policySha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "recordId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "importStatus": {
+      "type": "string",
+      "enum": [
+        "record",
+        "unsupported",
+        "Unvalidated",
+        "UnknownCTRFormat",
+        "NoChargeTransparencyRecordsFound",
+        "UnknownSessionFormat",
+        "InvalidSessionFormat",
+        "AtLeastTwoMeasurementsRequired",
+        "InconsistentTimestamps",
+        "MissingStartValue",
+        "InvalidStartValue",
+        "InvalidIntermediateValue",
+        "MissingStopValue",
+        "InvalidStopValue",
+        "EnergyMeterNotFound",
+        "InvalidMeasurement",
+        "InplausibleMeasurement",
+        "PublicKeyNotFound",
+        "UnknownPublicKeyFormat",
+        "InvalidPublicKey",
+        "UnknownSignatureFormat",
+        "InvalidSignature"
+      ]
+    },
+    "invalidDataSetCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "recordWarningCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "recordErrorCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evseId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Unvalidated",
+              "UnknownCTRFormat",
+              "NoChargeTransparencyRecordsFound",
+              "UnknownSessionFormat",
+              "InvalidSessionFormat",
+              "AtLeastTwoMeasurementsRequired",
+              "InconsistentTimestamps",
+              "MissingStartValue",
+              "InvalidStartValue",
+              "InvalidIntermediateValue",
+              "MissingStopValue",
+              "InvalidStopValue",
+              "EnergyMeterNotFound",
+              "InvalidMeasurement",
+              "InplausibleMeasurement",
+              "PublicKeyNotFound",
+              "UnknownPublicKeyFormat",
+              "InvalidPublicKey",
+              "UnknownSignatureFormat",
+              "InvalidSignature",
+              "ValidSignature"
+            ]
+          },
+          "dimensions": {
+            "type": "object",
+            "properties": {
+              "verifierStatus": {
+                "type": "string",
+                "enum": [
+                  "Unvalidated",
+                  "UnknownCTRFormat",
+                  "NoChargeTransparencyRecordsFound",
+                  "UnknownSessionFormat",
+                  "InvalidSessionFormat",
+                  "AtLeastTwoMeasurementsRequired",
+                  "InconsistentTimestamps",
+                  "MissingStartValue",
+                  "InvalidStartValue",
+                  "InvalidIntermediateValue",
+                  "MissingStopValue",
+                  "InvalidStopValue",
+                  "EnergyMeterNotFound",
+                  "InvalidMeasurement",
+                  "InplausibleMeasurement",
+                  "PublicKeyNotFound",
+                  "UnknownPublicKeyFormat",
+                  "InvalidPublicKey",
+                  "UnknownSignatureFormat",
+                  "InvalidSignature",
+                  "ValidSignature"
+                ]
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "recognized",
+                  "unknown",
+                  "invalid"
+                ]
+              },
+              "signatureScope": {
+                "type": "string",
+                "enum": [
+                  "session",
+                  "readings",
+                  "unknown"
+                ]
+              },
+              "signature": {
+                "type": "string",
+                "enum": [
+                  "valid",
+                  "invalid",
+                  "partial",
+                  "not-evaluated"
+                ]
+              },
+              "readings": {
+                "type": "object",
+                "properties": {
+                  "valid": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "invalid": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "notEvaluated": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "valid",
+                  "invalid",
+                  "notEvaluated"
+                ],
+                "additionalProperties": false
+              },
+              "publicKey": {
+                "type": "string",
+                "enum": [
+                  "used",
+                  "missing",
+                  "invalid",
+                  "unsupported",
+                  "conflict",
+                  "not-evaluated"
+                ]
+              },
+              "keyTrust": {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "current-only",
+                  "missing",
+                  "ambiguous",
+                  "insufficient-quorum",
+                  "revoked",
+                  "evidence-expired",
+                  "key-conflict",
+                  "identity-conflict",
+                  "record-conflict",
+                  "invalid-signature",
+                  "unsupported",
+                  "invalid-evidence"
+                ]
+              },
+              "completeness": {
+                "type": "string",
+                "enum": [
+                  "complete",
+                  "incomplete",
+                  "not-evaluated"
+                ]
+              },
+              "timestampOrder": {
+                "type": "string",
+                "enum": [
+                  "increasing",
+                  "non-increasing",
+                  "not-evaluated"
+                ]
+              },
+              "totalEnergyPlausibility": {
+                "type": "string",
+                "enum": [
+                  "plausible",
+                  "implausible",
+                  "not-evaluated"
+                ]
+              },
+              "ev": {
+                "type": "string",
+                "enum": [
+                  "valid",
+                  "invalid",
+                  "warning",
+                  "unsigned",
+                  "not-evaluated"
+                ]
+              },
+              "evReconciliation": {
+                "type": "object",
+                "properties": {
+                  "charge": {
+                    "type": "string",
+                    "enum": [
+                      "withinTolerance",
+                      "deviation",
+                      "unknown",
+                      "not-evaluated"
+                    ]
+                  },
+                  "discharge": {
+                    "type": "string",
+                    "enum": [
+                      "withinTolerance",
+                      "deviation",
+                      "unknown",
+                      "not-evaluated"
+                    ]
+                  }
+                },
+                "required": [
+                  "charge",
+                  "discharge"
+                ],
+                "additionalProperties": false
+              },
+              "keyEvidence": {
+                "type": "object",
+                "properties": {
+                  "association": {
+                    "type": "string",
+                    "enum": [
+                      "historical-attestation",
+                      "current-snapshot"
+                    ]
+                  },
+                  "evaluatedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "minimumOperators": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "evseId": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "meterSerialNumber": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "documents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "documentSha256": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "measurementTimes": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "verified",
+                            "current-only",
+                            "missing",
+                            "ambiguous",
+                            "insufficient-quorum",
+                            "revoked",
+                            "evidence-expired",
+                            "key-conflict",
+                            "identity-conflict",
+                            "record-conflict",
+                            "invalid-signature",
+                            "unsupported"
+                          ]
+                        },
+                        "signaturesValid": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "roamingNetworkId": {
+                                "type": "string"
+                              },
+                              "roamingNetworkOperatorId": {
+                                "type": "string"
+                              },
+                              "commitId": {
+                                "type": "string"
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "treeRoot": {
+                                "type": "string"
+                              },
+                              "keyStatementDigest": {
+                                "type": "string"
+                              },
+                              "historicalStatementDigest": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "attestationValidUntil": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "verifiedAt": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "validUntil": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "meterId": {
+                                "type": "string"
+                              },
+                              "chargingStationId": {
+                                "type": "string"
+                              },
+                              "keyId": {
+                                "type": "string"
+                              },
+                              "spkiSha256": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "revokedFrom": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "measurementTimes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              }
+                            },
+                            "required": [
+                              "roamingNetworkId",
+                              "roamingNetworkOperatorId",
+                              "commitId",
+                              "revision",
+                              "treeRoot",
+                              "keyStatementDigest",
+                              "historicalStatementDigest",
+                              "attestationValidUntil",
+                              "verifiedAt",
+                              "validUntil",
+                              "meterId",
+                              "chargingStationId",
+                              "keyId",
+                              "spkiSha256",
+                              "revokedFrom",
+                              "measurementTimes"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "documentSha256",
+                        "measurementTimes",
+                        "status",
+                        "signaturesValid",
+                        "sources"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "association",
+                  "evaluatedAt",
+                  "minimumOperators",
+                  "evseId",
+                  "meterSerialNumber",
+                  "documents"
+                ],
+                "additionalProperties": false
+              },
+              "proofChecks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "location": {
+                      "type": "string",
+                      "enum": [
+                        "record",
+                        "session"
+                      ]
+                    },
+                    "context": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "evidenceSha256": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "verifierPolicySha256": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "verified",
+                        "invalid",
+                        "unsupported"
+                      ]
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "commitIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "publications": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "commitId": {
+                            "type": "string"
+                          },
+                          "publication": {
+                            "type": "string",
+                            "enum": [
+                              "missing",
+                              "rno-checkpoint",
+                              "witnessed-checkpoint"
+                            ]
+                          },
+                          "checkpointId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "witnessedBy": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "commitId",
+                          "publication",
+                          "checkpointId",
+                          "witnessedBy"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "location",
+                    "context",
+                    "evidenceSha256",
+                    "verifierPolicySha256",
+                    "status",
+                    "reason",
+                    "commitIds",
+                    "publications"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "verifierStatus",
+              "format",
+              "signatureScope",
+              "signature",
+              "readings",
+              "publicKey",
+              "keyTrust",
+              "completeness",
+              "timestampOrder",
+              "totalEnergyPlausibility",
+              "ev",
+              "evReconciliation",
+              "keyEvidence",
+              "proofChecks"
+            ],
+            "additionalProperties": false
+          },
+          "errorCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evFindingCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "measurements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "meterId": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "obis": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "direction": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "charge",
+                        "discharge"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "energyDelta": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?(?:0|[1-9][0-9]*)(?:[.][0-9]+)? J$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "readings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "timestamp": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "status": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Unvalidated",
+                              "NoOperation",
+                              "UnknownCTRFormat",
+                              "EnergyMeterNotFound",
+                              "InvalidMeasurement",
+                              "InvalidStartValue",
+                              "StartValue",
+                              "ValidStartValue",
+                              "InvalidIntermediateValue",
+                              "IntermediateValue",
+                              "ValidIntermediateValue",
+                              "InvalidStopValue",
+                              "StopValue",
+                              "ValidStopValue",
+                              "PublicKeyNotFound",
+                              "UnknownPublicKeyFormat",
+                              "InvalidPublicKey",
+                              "UnknownSignatureFormat",
+                              "InvalidSignature",
+                              "ValidSignature",
+                              "ValidationError"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "errorCodes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "energy": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?(?:0|[1-9][0-9]*)(?:[.][0-9]+)? J$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "ocmf": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "documentSha256": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{64}$"
+                              },
+                              "payloadSha256": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "signatureAlgorithm": {
+                                "type": "string"
+                              },
+                              "ecPointSha256": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "documentSha256",
+                              "payloadSha256",
+                              "signatureAlgorithm",
+                              "ecPointSha256"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "timestamp",
+                      "status",
+                      "errorCodes",
+                      "energy",
+                      "ocmf"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "meterId",
+                "obis",
+                "direction",
+                "energyDelta",
+                "readings"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "context",
+          "evseId",
+          "status",
+          "dimensions",
+          "errorCodes",
+          "evFindingCodes",
+          "measurements"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "@context",
+    "software",
+    "createdAt",
+    "inputs",
+    "policy",
+    "policySha256",
+    "recordId",
+    "importStatus",
+    "invalidDataSetCount",
+    "recordWarningCount",
+    "recordErrorCount",
+    "sessions"
+  ],
+  "additionalProperties": false
+}

@@ -12,6 +12,27 @@ function readDistFile(path) {
 
 describe("conditional build artifacts", () => {
 
+  test("imports Core without the optional POI provider and reports its absence on demand", () => {
+    execFileSync(process.execPath, ["--input-type=module", "-e", `
+      import { registerHooks } from "node:module";
+      import assert from "node:assert/strict";
+      let requested = false;
+      registerHooks({ resolve(id, context, next) {
+        if (id === "@open-charging-cloud/wwcp-poi") {
+          requested = true;
+          throw new Error("Optional dependency omitted");
+        }
+        return next(id, context);
+      } });
+      const core = await import("./dist/node/index.js");
+      const verifier = core.createWWCPPOIEvidenceVerifier({ trustAnchor: "test", trustedIdentityKeyIds: ["test"] });
+      assert.equal(requested, false);
+      const result = await verifier.verify({ context: core.wwcpStationProofContext, json: "{}" }, { association: "current-snapshot" });
+      assert.equal(requested, true);
+      assert.deepEqual(result, { status: "unsupported", reason: "provider-unavailable" });
+    `], { cwd: projectRoot });
+  });
+
   test("browser build contains only the browser PDF.js import path", () => {
     const browserBundle = readDistFile("dist/browser/index.js");
 
@@ -196,6 +217,9 @@ describe("conditional build artifacts", () => {
       expect(cdxPngjs.scope).toBe("optional");
       const cdxRootDeps = cdx.dependencies.find(d => d.ref === cdx.metadata.component["bom-ref"]);
       expect(cdxRootDeps.dependsOn).toContain(cdxPngjs["bom-ref"]);
+      const poi = cdx.components.find(c => c.name === "@open-charging-cloud/wwcp-poi");
+      expect(poi?.scope).toBe("optional");
+      expect(cdxRootDeps.dependsOn).toContain(poi["bom-ref"]);
 
       // SPDX 2.3 structural & enum validation
       expect(spdx.spdxVersion).toBe("SPDX-2.3");
@@ -220,6 +244,12 @@ describe("conditional build artifacts", () => {
 
       // Optional runtime dependency `pngjs` must be present AND linked to root as OPTIONAL_DEPENDENCY_OF in SPDX
       const spdxRoot  = spdx.packages[0];
+      const spdxPoi = spdx.packages.find(p => p.name === "@open-charging-cloud/wwcp-poi");
+      expect(spdx.relationships).toContainEqual({
+        spdxElementId: spdxPoi.SPDXID,
+        relationshipType: "OPTIONAL_DEPENDENCY_OF",
+        relatedSpdxElement: spdxRoot.SPDXID
+      });
       const spdxPngjs = spdx.packages.find(p => p.name === "pngjs");
       expect(spdxPngjs, "pngjs must be included in SPDX packages").toBeDefined();
       expect(spdx.relationships).toContainEqual({

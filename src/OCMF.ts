@@ -50,7 +50,9 @@ import {
     type IOCMFBonnTariff
 } from './OCMF_BET_TariffTextExtension'
 
-export const OCMF_SIGNATURE_ALGORITHMS = [
+import { compositePrehash, compositeVerifier, isOCMFComposite, ocmfCompositeAlgorithms, rawOCMFKey } from "./OCMFKeyProfiles";
+
+const singleAlgorithms = [
     "ECDSA-secp192k1-SHA256",
     "ECDSA-secp192r1-SHA256",
     "ECDSA-secp256k1-SHA256",
@@ -67,6 +69,9 @@ export const OCMF_SIGNATURE_ALGORITHMS = [
     "ML-DSA-65",
     "ML-DSA-87"
 ] as const;
+
+export const OCMF_SIGNATURE_ALGORITHMS: readonly [...typeof singleAlgorithms, ...typeof ocmfCompositeAlgorithms] =
+    [...singleAlgorithms, ...ocmfCompositeAlgorithms];
 
 export type OCMFSignatureAlgorithm = typeof OCMF_SIGNATURE_ALGORITHMS[number];
 
@@ -135,7 +140,7 @@ export function getOCMFSignatureDisplay(signature:       IOCMFSignature,
         };
     }
 
-    if (signature.SA === "ML-DSA-44" || signature.SA === "ML-DSA-65" || signature.SA === "ML-DSA-87")
+    if (signature.SA === "ML-DSA-44" || signature.SA === "ML-DSA-65" || signature.SA === "ML-DSA-87" || isOCMFComposite(signature.SA))
         return { format: "raw, hex", valueLabel: "raw", value: rawHex };
 
     return {
@@ -186,8 +191,8 @@ export interface IOCMFv1_0Result extends chargyInterfaces.ICryptoResult
 
 // Whether a reading shown is the reading an OCMF document signs: every field
 // taken from the signed payload must be the same.
-function sameSignedReading(shown:   IOCMFMeasurementValue,
-                           signed:  IOCMFMeasurementValue): boolean {
+export function sameSignedOCMFReading(shown:   IOCMFMeasurementValue,
+                                      signed:  IOCMFMeasurementValue): boolean {
 
     const same    = (left: unknown, right: unknown): boolean => (left ?? null) === (right ?? null);
     const decimal = chargyLib.sameDecimalValue;
@@ -405,7 +410,7 @@ export class OCMFv1_x extends ACrypt {
 
             for (const signed of signedMeasurement.values)
             {
-                if (sameSignedReading(measurementValue, signed))
+                if (sameSignedOCMFReading(measurementValue, signed))
                 {
                     // Show the document as it was read and verified now.
                     measurementValue.ocmfDocument = signed.ocmfDocument;
@@ -2257,7 +2262,7 @@ export class OCMF {
             let expectedCurveOID:        string              | null = null;
             let expectedCoordinateBytes: number              | null = null;
             let publicKey:               CompatiblePublicKey | null = null;
-            let signatureSuite:          SignatureSuite      | null = null;
+            let signatureSuite: Pick<SignatureSuite, "verify" | "isValidPublicKey"> | null = null;
 
             try
             {
@@ -2321,6 +2326,10 @@ export class OCMF {
                         break;
 
                     default:
+                        if (isOCMFComposite(OCMFJSONDocument.signature.SA)) {
+                            signatureSuite = compositeVerifier(OCMFJSONDocument.signature.SA);
+                            break;
+                        }
                         throw new Error(`Unsupported signature algorithm '${String(OCMFJSONDocument.signature.SA)}'.`);
 
                 }
@@ -2342,7 +2351,12 @@ export class OCMF {
                     if (typeof PublicKey !== "string")
                         throw new TypeError("EdDSA and ML-DSA public keys must use a raw string encoding.");
 
-                    const publicKeyBytes = decodeRawOCMFBytes(PublicKey, PublicKeyEncoding);
+                    const encodedKey = decodeRawOCMFBytes(PublicKey, PublicKeyEncoding);
+                    if (isOCMFComposite(OCMFJSONDocument.signature.SA) &&
+                        (PublicKeyEncoding?.toLowerCase() === "base64" || (PublicKeyEncoding == null && !/^[0-9a-f]+$/iu.test(PublicKey))) &&
+                        Buffer.from(encodedKey).toString("base64") !== PublicKey)
+                        throw new TypeError("Non-canonical composite public key encoding");
+                    const publicKeyBytes = rawOCMFKey(OCMFJSONDocument.signature.SA ?? "", encodedKey);
                     const signatureBytes = OCMFJSONDocument.signatureBytes;
                     const rawPayload     = OCMFJSONDocument.rawPayload;
 
@@ -2808,7 +2822,11 @@ export class OCMF {
                                                 break;
 
                                             default:
-                                                validationStatus = chargyInterfaces.VerificationResult.UnknownSignatureFormat;
+                                                if (isOCMFComposite(ocmfSignature.SA)) {
+                                                    hashAlgorithm = ocmfSignature.SA.endsWith("SHAKE256") ? "SHAKE256/64" : "SHA-512";
+                                                    hashValue = chargyLib.buf2hex(compositePrehash(ocmfSignature.SA, new TextEncoder().encode(plaintext)));
+                                                }
+                                                else validationStatus = chargyInterfaces.VerificationResult.UnknownSignatureFormat;
                                                 break;
 
                                         }
@@ -2860,12 +2878,19 @@ export class OCMF {
                                                 break;
 
                                             default:
+                                                if (isOCMFComposite(ocmfJSONDocument.signature.SA))
+                                                    throw new TypeError("Unsupported composite signature encoding");
                                                 ocmfJSONDocument.validationStatus = chargyInterfaces.VerificationResult.UnknownSignatureFormat;
 
                                         }
 
                                         const encodedSignature = Buffer.from(ocmfJSONDocument.signature.SD, bufferEncoding);
-                                        if (nobleAlgorithmForOCMF(ocmfJSONDocument.signature.SA) !== null)
+                                        if (isOCMFComposite(ocmfJSONDocument.signature.SA)) {
+                                            const wire = ocmfJSONDocument.signature.SD;
+                                            if (encodedSignature.toString(bufferEncoding) !== (bufferEncoding === "hex" ? wire.toLowerCase() : wire))
+                                                throw new Error("Non-canonical composite signature encoding");
+                                        }
+                                        if (nobleAlgorithmForOCMF(ocmfJSONDocument.signature.SA) !== null || isOCMFComposite(ocmfJSONDocument.signature.SA))
                                         {
                                             ocmfJSONDocument.signatureBytes = new Uint8Array(encodedSignature);
                                         }
