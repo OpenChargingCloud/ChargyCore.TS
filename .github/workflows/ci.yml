@@ -194,8 +194,8 @@ jobs:
       - name: Validate SBOMs against vendored SHA-256-pinned official schemas
         run: npm run sbom:validate
 
-      - name: Enforce core cryptographic branch-coverage gates
-        run: npm run test:coverage
+      - name: Enforce coverage, requirement traceability and threat controls
+        run: npm run audit:verify
 
       - name: Audit production dependency tree
         run: npm audit --omit=dev --audit-level=high
@@ -213,6 +213,10 @@ jobs:
             artifacts/TARBALL-SHA256SUMS.txt
             artifacts/TARBALL-SHA512SUMS.txt
             artifacts/build-manifest.json
+            artifacts/audit-evidence.json
+            documentation/audit-matrix.json
+            documentation/Traceability*.md
+            schemas/audit-matrix-v1.schema.json
 
   reproducible-build-matrix:
     # Builds and packs the release artifacts independently on Linux, Windows,

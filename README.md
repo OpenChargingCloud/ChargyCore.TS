@@ -53,6 +53,11 @@ and [migration guidance](CHANGELOG.md#migration).
 
 ## Supported Charge Transparency Data Formats
 
+The [verification matrix and threat model](documentation/Traceability.md)
+([Deutsch](documentation/Traceability.de.md)) link each selected requirement
+to its implementation, test cases and residual risks. Run `npm run audit:verify`
+from a source checkout to check the links against actual test outcomes.
+
 ChargyCore.TS supports a broad range of charge transparency data formats used by charging stations, energy meters, backend systems, and invoice-related exports.
 
 Currently supported formats include:
@@ -61,6 +66,7 @@ Currently supported formats include:
 - **ChargePoint** transparency data (2 format variants)
 - **EDL40** and **ISA-EDL40 SML** data
 - **EMH** energy meter data
+- **GDFCrypt01** P-256 signatures over the 320-byte representation
 - **Mennekes** XML
 - **OCMF**, versions v1.1 to v1.4
   - Bonner Eichrechtstage (BET) **Tariff Text** Extensions including tariff changes
@@ -95,6 +101,8 @@ Supported representations include:
 - **Chargy Container Format**, a JSON-based container format for multiple charging sessions.
 - **SAFE XML Container Format**, an XML-based container format for a single charging session, optionally enriched with additional Chargy metadata about the charging session.
 - **PTB Container Format**, a JSON-based container format for a single charging session.
+- [**EDL XML**](documentation/XML/README.md) with multiple signed 320-byte readings
+- **OCPI** OCMF signed values and the Chargy `ocpi-2.1` Alfen and BSM wrapper
 - **Archive formats** such as ***tar, ZIP, tar.gz***, and similar formats that combine or compress multiple charge transparency files.
 - **QR-Code images**, such as ***PNG, JPG, JPEG or SVG files***, where the QR-Code represents a charge transparency data set.
 - **PDF/A-3** files transporting a charge transparency file as an embedded additional data stream.
@@ -363,6 +371,12 @@ measurement, proof and evaluation time. It records gaps in protection and
 supports migration to ML-DSA or hybrid signatures. Run
 `node scripts/create-long-term-example.mjs` after building to exercise the
 full path using simulated time authorities.
+
+Pass `history: { bindings }` to `verifyLongTermEvidence` for the
+[v2 assessment](documentation/LongTermVerification.md#historical-signatures-and-publications-in-v2).
+It links CTR-EV receipts, station countersignatures and manufacturer signatures
+to historical role assignments and rechecks WWCP/POI checkpoint and witness
+quorums. The example also generates a signed EV assessment for offline review.
 
 ## Measurement uncertainty and EV energy balances
 

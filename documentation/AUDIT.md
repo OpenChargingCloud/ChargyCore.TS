@@ -2,6 +2,29 @@
 
 > **Language / Sprache:** **English (`AUDIT.md`)** | [Deutsch (`AUDIT.de.md`)](AUDIT.de.md)
 
+### Executable requirements and threat model
+
+Start with the [support matrix and threat model](Traceability.md). The
+[machine-readable matrix](audit-matrix.json) uses stable project IDs.
+These identify engineering requirements, not legal clauses. For example,
+`CHARGY-XML-001` links the EDL reader, EMH verifier, original vector and
+specific Node tests to the container ambiguity scenario. Check cryptographic
+integrity separately from meter authorization, time accuracy and completeness.
+
+Run `npm run audit:verify` in the source checkout. It enforces schema,
+references, documentation freshness and coverage and requires exactly one
+passing result per referenced file and test title. Archive
+`artifacts/audit-evidence.json` with the matrix and build manifests.
+The evidence records HEAD and whether the working tree has changes.
+The local record is unsigned. Use a clean checkout for revision comparisons.
+The packed guides need the matching source checkout for links to code and tests.
+
+For changes run `npm run audit:impact -- src/OCPI.ts`. Check shared helpers,
+new files and indirect dependencies manually. Update the JSON, run
+`npm run audit:generate` and review both translations before verification.
+Keep an ID for the same property. Assign a new ID when the acceptance
+criterion changes. The matrix covers selected controls, not every code path.
+
 This document is the central technical audit guide for the **`@open-charging-cloud/chargy-core`** (`ChargyCore.TS`) library. It is written for legal metrology conformity assessment bodies (**Physikalisch-Technische Bundesanstalt (PTB)**, in particular Working Group 8.51 Metrological Software / Department 2.3), **EU CRA notified bodies**, and **EU NIS2-regulated charging infrastructure operators (CPOs, municipal utilities, eMSPs)** as well as their cybersecurity auditors.
 
 > This guide maps technical evidence to review tasks. Assess the actual product, deployment and operator obligations separately.
@@ -320,6 +343,17 @@ as an upper bound on existence, separate from meter and producer timestamps.
 Inspect replay, OCMF authorization and `unassessedReadings` independently.
 The COSE time authority and external status history require separate review.
 
+For [v2](LongTermVerification.md#historical-signatures-and-publications-in-v2),
+run `npm run test:node -- tests/SignatureHistory.tests.ts` and regenerate
+`ev-history.json` from `ev-history.vepl`. Compare `policySha256` and
+`historySha256` with independently approved values. Check the signed bytes,
+key, role, subject and exclusive end of each authorization window. Revoke
+the primary signer and inspect the station countersignature. Check that a
+ChargePoint session signature leaves individual readings unassessed.
+In `publications`, distinguish candidates from verified holders. Revoke a
+mandatory witness before the first proof and inspect both the quorum and
+the dependent OCMF association. Missing status data must never grant trust.
+
 ### Review the evidence package and decision log
 
 1. With WWCP/POI installed, run `npm run build` and `node scripts/create-evidence-example.mjs`.
@@ -503,6 +537,6 @@ For an objective audit assessment, known boundaries and deliberate exclusions ar
 | Item | Current State | Assessment & Rationale |
 |---|---|---|
 | **PTB container** | [Reference case](../tests/fixtures/POISession/completed-session-with-evse-proof.chargy) with 1000 and 1011 kWh, distinct B/E signatures and an 11 kWh delta | [Tests](../tests/PTBContainer.tests.ts) cross-check both digests and signatures with Node/OpenSSL. The repeated start document tests envelope mapping only. `ValidSignature` alone establishes neither completeness nor key authorization. |
-| **Coverage** | `GDFCrypt01.ts`, `OCPI.ts`, `XMLContainer.ts` | Check current branch coverage and add manufacturer vectors before assessing these formats. |
+| **Coverage** | `GDFCrypt01.ts`, `OCPI.ts`, `XMLContainer.ts` | Node branch gates are 80%, 90% and 92% respectively. The GDF vector is synthetic. The EDL example comes from the XML documentation. Neither constitutes manufacturer certification. |
 | **Imported energy** | `verificationResult.totalEnergyPlausibility` on `Chargy` import, default rule `> 1500 kWh` | Evaluated registers yield `plausible` or `implausible`. Missing valid session signatures, suitable readings or a usable rule yield `not-evaluated`. Negative import deltas are implausible even without a rule. Export is separate. |
 | **Extensions** | `ML-DSA`, `EdDSA`, `LiveLink`, BET | Specify the assessed profile and test coverage per runtime. Review shared functions under Section 8. |

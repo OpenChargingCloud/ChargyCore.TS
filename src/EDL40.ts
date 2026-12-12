@@ -15,6 +15,8 @@
  * limitations under the License.
  */
 
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { rememberSignature, ecdsaProfile } from "./ReplayFacts";
 import { ACrypt }                          from './ACrypt'
 import type { IMeasurementDetailModel,
               IMeasurementExpectedSignatureModel } from './MeasurementDetails'
@@ -975,6 +977,10 @@ export class EDL40Crypt01 extends ACrypt {
             value:            measurementValue.value.toString()
         };
 
+        if (status === chargyInterfaces.VerificationResult.ValidSignature)
+            rememberSignature(result, document.variant, ecdsaProfile(document.curve),
+                              "04" + chargyLib.cleanHex(document.publicKey), hexToBytes(document.signedData),
+                              { subject: document.serverId });
         measurementValue.result = result;
 
         return result;

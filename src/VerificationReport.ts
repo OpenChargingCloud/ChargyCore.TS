@@ -136,6 +136,13 @@ export function isFreshReport(report: IVerificationReport): boolean {
 export async function createVerificationReport(
     files: readonly IFileInfo[], options: IVerificationReportOptions = {}
 ): Promise<IVerificationReport> {
+    return runVerification(files, options);
+}
+
+async function runVerification(
+    files: readonly IFileInfo[], options: IVerificationReportOptions,
+    observe?: (sessions: readonly IChargingSession[]) => void
+): Promise<IVerificationReport> {
     const createdAt = options.createdAt?.toISOString() ?? null;
     const copies = files.map(file => {
         if (file.data === undefined) throw new Error("Report inputs require file bytes");
@@ -178,18 +185,20 @@ export async function createVerificationReport(
         sessions: (record?.chargingSessions ?? []).map(s => describeSession(s, !!balance))
     };
     const snapshot = parseVerificationReport(serializeVerificationReport(report));
+    observe?.(record?.chargingSessions ?? []);
     freshReports.add(snapshot);
     return snapshot;
 }
 
 /** Preserve even an absent timestamp when JS callers pass the original options object. */
 export async function rerunVerification(
-    report: IVerificationReport, files: readonly IFileInfo[], options: Omit<IVerificationReportOptions, "createdAt">
+    report: IVerificationReport, files: readonly IFileInfo[], options: Omit<IVerificationReportOptions, "createdAt">,
+    observe?: (sessions: readonly IChargingSession[]) => void
 ): Promise<IVerificationReport> {
     const local: Omit<IVerificationReportOptions, "createdAt"> & { createdAt?: Date } = { ...options };
     delete local.createdAt;
     if (report.createdAt !== null) local.createdAt = new Date(report.createdAt);
-    return createVerificationReport(files, local);
+    return runVerification(files, local, observe);
 }
 
 /** Re-run with caller-selected policy and keys. Never obtain trust inputs from the report. */

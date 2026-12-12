@@ -2995,7 +2995,8 @@ export class OCMF {
     public async TryToParseOCMFDocuments(OCMFDocuments:       string[],
                                          PublicKey?:          OCMFPublicKeys,
                                          PublicKeyEncoding?:  string,
-                                         ContainerInfos?:     chargyInterfaces.IContainerInfos)
+                                         ContainerInfos?:     chargyInterfaces.IContainerInfos,
+                                         exactEnvelope = false)
 
         : Promise<chargeTransparencyRecord.IChargeTransparencyRecord |
                   chargyInterfaces.        ISessionCryptoResult>
@@ -3031,33 +3032,15 @@ export class OCMF {
                 try
                 {
 
-                    const groupingKey    = (ocmfJSONDocument.payload.FV ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.GI ?? "") + "|" +
-
-                                           (ocmfJSONDocument.payload.GS ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.GV ?? "") + "|" +
-
-                                           (ocmfJSONDocument.payload.MV ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.MM ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.MS ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.MF ?? "") + "|" +
-
-                                           (ocmfJSONDocument.payload.IS === true ? "1|" : "0|") +
-                                           (ocmfJSONDocument.payload.IL ?? "") + "|" +
-                                           //(ocmfJSONDocument.payload.IF ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.IT ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.ID ?? "") + "|" +
-
-                                           // "TT" is deliberately NOT part of this key. A tariff may change
-                                           // during a charging session - OCMF has a reading reason of its own
-                                           // for it, TX "T" - and the documents before and after such a change
-                                           // belong to one session, not to two. Grouping by "TT" split them,
-                                           // and since only the first group is returned below, the readings
-                                           // metered under every later tariff were dropped without a word.
-                                           (ocmfJSONDocument.payload.CF ?? "") + "|" +
-
-                                           (ocmfJSONDocument.payload.CT ?? "") + "|" +
-                                           (ocmfJSONDocument.payload.CI ?? "");
+                    // A delimiter can occur in an identifier. Keep field boundaries
+                    // unambiguous. TT may change within one session (TX = T).
+                    const p = ocmfJSONDocument.payload;
+                    const groupingKey = JSON.stringify([
+                        p.FV ?? "", p.GI ?? "", p.GS ?? "", p.GV ?? "",
+                        p.MV ?? "", p.MM ?? "", p.MS ?? "", p.MF ?? "",
+                        p.IS, p.IL ?? "", p.IT ?? "", p.ID ?? "",
+                        p.CF ?? "", p.CT ?? "", p.CI ?? ""
+                    ]);
 
                     if (!ocmfJSONDocumentGroups.has(groupingKey))
                         ocmfJSONDocumentGroups.set(groupingKey, new Array<IOCMFJSONDocument>());
@@ -3076,6 +3059,17 @@ export class OCMF {
             }
 
             //#endregion
+
+            // In an OCPI envelope every entry must contribute one complete
+            // document to the same group. Never silently return a prefix.
+            if (exactEnvelope && (ocmfJSONDocumentGroups.size !== 1 ||
+                ocmfJSONDocuments.length !== OCMFDocuments.length ||
+                ocmfJSONDocuments.some((document, i) => document.raw !== OCMFDocuments[i]?.trim())))
+                return {
+                    status: chargyInterfaces.SessionVerificationResult.InvalidSessionFormat,
+                    message: this.chargy.GetMultilanguageText("MissingOrInvalidSignedValues"),
+                    certainty: 0
+                };
 
             //ToDo: Order groups by timestamp!
             for (const ocmfJSONDocumentGroup of ocmfJSONDocumentGroups.values())

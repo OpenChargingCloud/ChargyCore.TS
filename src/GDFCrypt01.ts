@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rememberSignature } from "./ReplayFacts";
 import type { Chargy }                from './chargy'
 import type { CompatibleCurve,
               CompatiblePublicKey }   from './SignatureCrypto'
@@ -142,6 +143,15 @@ export class GDFCrypt01 extends ACrypt {
         let cryptoResult: IGDFCrypt01Result;
         try
         {
+            // Validate before writing fixed-width fields. DataView truncates
+            // integers and the next write could overwrite an oversized ID.
+            const { energyMeterId, unitEncoded = 0, scale, obis } = measurementValue.measurement;
+            const authorization = measurementValue.measurement.chargingSession.authorizationStart?.["@id"] ?? "";
+            if (!energyMeterId || new TextEncoder().encode(energyMeterId).length > 10 || energyMeterId.includes("\0") ||
+                !/^[0-9a-f]{12}$/iu.test(obis) || !/^(?:[0-9a-f]{2}){0,128}$/iu.test(authorization) ||
+                !Number.isInteger(unitEncoded) || unitEncoded < 0 || unitEncoded > 255 ||
+                !Number.isInteger(scale) || scale < -128 || scale > 127)
+                throw new RangeError("Invalid GDFCrypt01 field width or encoding");
             cryptoResult = {
                 status:                       chargyInterfaces.VerificationResult.InvalidSignature,
                 meterId:                      chargyLib.SetText     (cryptoBuffer, measurementValue.measurement.energyMeterId,                                       0),
@@ -173,6 +183,10 @@ export class GDFCrypt01 extends ACrypt {
             try
             {
 
+                if (typeof signatureExpected.r !== "string" || typeof signatureExpected.s !== "string") {
+                    this.AddVerificationError(cryptoResult, "Verification_SignatureMalformed");
+                    return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
+                }
                 cryptoResult.signature = {
                     algorithm:  measurementValue.measurement.signatureInfos?.algorithm,
                     format:     measurementValue.measurement.signatureInfos?.format,
@@ -232,8 +246,11 @@ export class GDFCrypt01 extends ACrypt {
                                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
                             }
 
-                            if (signatureValid)
+                            if (signatureValid) {
+                                rememberSignature(cryptoResult, "GDFCrypt01", "ECDSA-secp256r1-SHA256",
+                                                  cryptoResult.publicKey ?? "", new Uint8Array(buffer));
                                 return setResult(chargyInterfaces.VerificationResult.ValidSignature);
+                            }
 
                             // Structurally valid, but the signature does not match the signed data.
                             this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");
@@ -386,7 +403,7 @@ export class GDFCrypt01 extends ACrypt {
                 rows
             },
             hashedPlainText: {
-                header: "Hashed plain text (SHA256, 24 bytes, hex)",
+                header: "Hashed plain text (SHA256, 32 bytes, hex)",
                 value:  result.sha256value?.match(/.{1,8}/g)?.join(" ") ?? ""
             },
             ...(publicKeyModel    !== undefined ? { publicKey:         publicKeyModel    } : {}),

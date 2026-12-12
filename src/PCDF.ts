@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rememberSignature } from "./ReplayFacts";
 import { ACrypt }                          from './ACrypt'
 import type { IMeasurementDetailModel }      from './MeasurementDetails'
 import { createCompatibleCurve }           from './SignatureCrypto'
@@ -556,6 +557,9 @@ export class PCDFCrypt01 extends ACrypt {
                                  : document.validationStatus;
         result.hashValue   = document.hashValue;
         result.publicKey   = document.publicKeyHex;
+        if (result.status === chargyInterfaces.VerificationResult.ValidSignature)
+            rememberSignature(result, "PCDF", "ECDSA-secp256r1-SHA256", document.publicKeyHex, document.signedPayload,
+                              { subject: document.data.hardwareSerial });
         result.signature   = document.data.signature;
 
         measurementValue.result = result;

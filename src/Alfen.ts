@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rememberSignature, ecdsaProfile } from "./ReplayFacts";
 import type { Chargy }                     from './chargy'
 import { ACrypt }                          from './ACrypt'
 import type { IMeasurementDetailModel,
@@ -769,8 +770,11 @@ export class AlfenCrypt01 extends ACrypt {
                                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
                             }
 
-                            if (result)
+                            if (result) {
+                                rememberSignature(cryptoResult, "Alfen", ecdsaProfile(meter.publicKeys[0]?.algorithm as string),
+                                                  publicKey, new Uint8Array(buffer));
                                 return setResult(chargyInterfaces.VerificationResult.ValidSignature);
+                            }
 
                             // Structurally valid, but the signature does not match the signed data.
                             this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");

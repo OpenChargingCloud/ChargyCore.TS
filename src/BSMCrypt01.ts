@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rememberSignature } from "./ReplayFacts";
 import { Buffer } from 'buffer';
 import { resolveEnergyUnit } from './EnergyQuantities';
 import type { Chargy }                from './chargy'
@@ -1330,8 +1331,12 @@ export class BSMCrypt01 extends ACrypt {
                                 return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
                             }
 
-                            if (signatureValid)
+                            if (signatureValid) {
+                                rememberSignature(cryptoResult, "BSMCrypt01", "ECDSA-secp256r1-SHA256",
+                                                  publicKey, new Uint8Array(buffer),
+                                  { subject: measurementValue.MA1, at: measurementValue.Epoch * 1000 });
                                 return setResult(chargyInterfaces.VerificationResult.ValidSignature);
+                            }
 
                             // Structurally valid, but the signature does not match the signed data.
                             this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");

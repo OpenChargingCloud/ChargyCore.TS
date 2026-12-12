@@ -1,4 +1,4 @@
-# Offline long-term verification v1
+# Offline long-term verification
 
 An auditor needs to distinguish when a meter claims a reading occurred, when
 an independent authority saw a commitment to the package, and when the
@@ -145,6 +145,93 @@ profile does not reconstruct the date a revocation first became public.
   in COSE_Sign1. `verifyLongTermReport` checks the exact expected result
   under a caller-selected signer. Regenerate the assessment independently
   to check its content. A signature on a negative finding remains valid.
+
+## Historical signatures and publications in v2
+
+Pass `history` to opt into the [v2 assessment](../schemas/long-term-verification-v2.schema.json)
+exported as `./long-term-verification-v2.schema.json`. Omitting the option
+keeps the v1 assessment and its OCMF-only measurement coverage. Both versions
+use the same archive, time tokens, COSE content type and report functions.
+Dispatch on the signed `@context`. Neither changes the original verification
+report. The additional example files are `ev-history.vepl`, `ev-history.json`
+and `ev-history.cose`. Run the [regression cases](../tests/SignatureHistory.tests.ts)
+with `npm run test:node -- tests/SignatureHistory.tests.ts`.
+
+```ts
+const options: LongTermVerificationOptionsV2 = {
+    evaluatedAt, policy, timeAuthorities, trust: { trustedManifestSigner },
+    verification: { evPublicKeys, meterKeyTrust },
+    history: { bindings: [{
+        profile: "confirmation", role: "electricVehicle", subject: vehicleId,
+        keyId: approvedKeySha256, validFrom, validUntil
+    }] }
+};
+const result = await verifyLongTermEvidence(archive, options);
+const counters = result.signatures.filter(s => s.role === "stationCountersignature");
+```
+
+Authorize the replay configuration, key histories and bindings independently.
+Never populate the allowlist by copying a report or importing the input's
+public keys. The signed assessment contains the ordered `history` snapshot
+and its canonical JSON digest `historySha256`. Compare it and `policySha256`
+to independently approved values. A binding is scoped to the exact profile,
+role, subject and SHA-256 key fingerprint. Windows are UTC milliseconds
+`[validFrom, validUntil)` at the event. Overlapping windows for one tuple
+are rejected. Concurrent distinct authorized keys are allowed. The zero-based
+`binding` index identifies the matching entry. Empty bindings grant no roles.
+
+| Profile | Role and subject | Event used |
+| --- | --- | --- |
+| `measurement`, `confirmation`, `clockComparison`, `controlPilot`, `scheduledReading` | `electricVehicle` or `chargingStation` from the receipt policy and its session context | Receipt timestamp or scheduled request's `issuedAt` |
+| Same receipt profile, countersigned | `stationCountersignature` and station ID | Countersigned event, no independent signing instant |
+| `Alfen`, `GDFCrypt01`, `EMHCrypt01`, `BSMCrypt01`, `Mennekes`, `PCDF`, `EDL_40_P`, `ISA_EDL_40_P` | `meter` and meter identifier | Reading timestamp |
+| `ChargePoint` | `stationSession` and signed station MAC plus hyphen and outlet | Session end matched to the signed JSON |
+
+`signatures` uses zero-based session and local receipt or reading paths.
+Only the fresh, offline replay contributes verification facts. An imported
+result, key ID or declared role cannot supply the key fingerprint or the
+message digest. `payloadSha256` hashes the actual verification input before
+signature-specific hashing or truncation. For EV signatures the fingerprint
+hashes the decoded public key bytes. For manufacturer signatures it hashes
+the SEC1 encoding used for verification, including the point prefix. Keep
+compressed and uncompressed representations distinct. OCMF continues to use
+SPKI fingerprints in `measurements`. Use the exact algorithm labels in
+`policy.algorithms`, for example `ECDSA-secp192r1-SHA256`.
+
+The EV receipt policy must independently accept the signer, signed context
+and usage. All primary signatures must have historical support for a
+countersignature to be supported. A receipt signature alone cannot establish
+correctness of the linked measurement, time synchronization or energy balance.
+Inspect those findings separately in the replayed report. The profile covers
+the listed receipts and vendor verifiers, excluding arbitrary document
+envelopes. Invalid or unsupported vendor readings without locally verified
+material remain in `unassessedReadings`. A signed session does not reduce
+that count. Check the original verification findings for the failure reason.
+
+`atEvent`, `atProof` and `atEvaluation` apply the same external history.
+Both event and first proven archive time require a valid key and acceptable
+algorithm for `supported`. A later retirement is visible separately. Missing
+proof, missing authorization, unknown or stale history leaves support
+unproven. A conflicting event time yields `chronologyConflict`. An effective
+revocation, expiry or prohibition at proof time also rejects an otherwise
+valid OCMF association in v2. These checks do not prove when a signer acted.
+
+### WWCP/POI publication quorum
+
+For embedded historical evidence, `publications` refers to a session, proof
+check index, commit and selected checkpoint. The built-in verifier replays
+the authenticated quorum with historically eligible checkpoint signatures.
+The WWCP provider verifies cryptography, operator authorization, independent
+holders and mandatory witnesses again. Supply the checkpoint key IDs and
+algorithm names used by WWCP in the long-term policy. The earliest applicable
+revocation from the provider or local policy wins. Candidate `eligibility`
+describes policy only. Inspect `signedBy` and `witnessedBy` for the verified
+quorum. Missing history yields `unproven` when the remaining possible quorum
+could succeed. An impossible quorum yields `rejected`. A custom verifier
+without this replay capability cannot establish checkpoint support.
+An independent local historical meter policy without embedded proof checks
+continues to use its own trust anchor. A successful replay says nothing about
+the completeness of the operator's revocation history.
 
 ## Wire profile
 

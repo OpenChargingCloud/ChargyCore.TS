@@ -1,0 +1,209 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Chargy audit matrix v1",
+  "definitions": {
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "de"
+      ],
+      "properties": {
+        "en": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "de": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "boundaryID": {
+      "type": "string",
+      "pattern": "^[A-Z]+$"
+    },
+    "threatID": {
+      "type": "string",
+      "pattern": "^T-[0-9]{2}$"
+    },
+    "boundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "flow",
+        "assumption"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/boundaryID"
+        },
+        "flow": {
+          "$ref": "#/definitions/text"
+        },
+        "assumption": {
+          "$ref": "#/definitions/text"
+        }
+      }
+    },
+    "threat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "boundary",
+        "scenario",
+        "control",
+        "residual"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/threatID"
+        },
+        "boundary": {
+          "$ref": "#/definitions/boundaryID"
+        },
+        "scenario": {
+          "$ref": "#/definitions/text"
+        },
+        "control": {
+          "$ref": "#/definitions/text"
+        },
+        "residual": {
+          "$ref": "#/definitions/text"
+        }
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "cases"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^tests/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\\.tests?\\.ts$"
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "category",
+        "requirement",
+        "threats",
+        "implementation",
+        "tests"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^CHARGY-[A-Z]+-[0-9]{3}$"
+        },
+        "category": {
+          "enum": [
+            "container",
+            "signature",
+            "transport",
+            "metrology",
+            "trust",
+            "audit"
+          ]
+        },
+        "requirement": {
+          "$ref": "#/definitions/text"
+        },
+        "threats": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/threatID"
+          }
+        },
+        "implementation": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^src/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\\.ts$"
+          }
+        },
+        "fixtures": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^tests/fixtures/([A-Za-z0-9_-]+/)*[a-zA-Z0-9_-]+\\.[a-zA-Z0-9]+$"
+          }
+        },
+        "tests": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/test"
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "version",
+    "boundaries",
+    "threats",
+    "requirements"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "../schemas/audit-matrix-v1.schema.json"
+    },
+    "version": {
+      "const": 1
+    },
+    "boundaries": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/boundary"
+      }
+    },
+    "threats": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/threat"
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/requirement"
+      }
+    }
+  }
+}

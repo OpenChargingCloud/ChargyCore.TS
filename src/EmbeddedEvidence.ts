@@ -16,6 +16,7 @@
  */
 
 
+import { carryCheckpointReader } from "./ReplayFacts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { IChargeTransparencyRecord, IChargingSession } from "./interfaces/IChargeTransparencyRecord";
@@ -156,9 +157,9 @@ export async function resolveEmbeddedProofs(session: IChargingSession, proofs: r
         }
         const accepted = result.meterKeyTrust.bindings;
         bindings.push(...accepted);
-        checks.push({ ...metadata, status: "verified", reason: null,
+        checks.push(carryCheckpointReader(result, { ...metadata, status: "verified", reason: null,
             commitIds: [...new Set(accepted.map(b => b.evidence.commitId))],
-            publications: (result.publications ?? []).map(p => ({ ...p, checkpointId: p.checkpointId ?? null })) });
+            publications: (result.publications ?? []).map(p => ({ ...p, checkpointId: p.checkpointId ?? null })) } as const));
     }
     return { policy: { ...settings, bindings: evidenceFailure(checks) ? [] : bindings }, checks };
 }

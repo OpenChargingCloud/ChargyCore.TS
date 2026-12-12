@@ -20,7 +20,9 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoUtils";
-import { reproduceEvidencePackage, type EvidenceReplayOptions } from "./VerificationEvidencePackage";
+import { replayWithSessions, type EvidenceReplayOptions } from "./VerificationEvidencePackage";
+import { SignatureHistory, type IHistoricalPublication, type IHistoricalSignature, type ISignatureHistoryOptions } from "./SignatureHistory";
+export type { IHistoricalPublication, IHistoricalSignature, IHistoricalBinding, ISignatureHistoryOptions } from "./SignatureHistory";
 import { signEvidencePayload, verifyEvidencePayload } from "./VerificationReportCose";
 import type { IVerificationReport } from "./VerificationReportSchema";
 import { evidenceTimestampContentType, instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
@@ -28,6 +30,7 @@ import { PolicyTimeline, type ILongTermPolicy, type ICryptoAssessment } from "./
 import { MAX_DECOMPRESSED_BYTES } from "./chargy";
 
 export const longTermReportContext = "https://open.charging.cloud/contexts/evqi/longTermVerification/v1";
+export const longTermReportContextV2 = "https://open.charging.cloud/contexts/evqi/longTermVerification/v2";
 export const longTermReportContentType = "application/vnd.openchargingcloud.evqi-long-term-verification+cbor";
 
 export type LongTermVerificationOptions = EvidenceReplayOptions & {
@@ -37,6 +40,8 @@ export type LongTermVerificationOptions = EvidenceReplayOptions & {
     /** Pin a previously recorded head to detect a rollback to a valid shorter chain. */
     readonly expectedArchiveSha512?: string;
 };
+
+export type LongTermVerificationOptionsV2 = LongTermVerificationOptions & { readonly history: ISignatureHistoryOptions };
 
 type Preservation = "unproven" | "preserved" | "renewalRequired" | "broken";
 interface ISignatureHistory {
@@ -89,7 +94,15 @@ export interface ILongTermVerificationReport {
     readonly unassessedReadings: number;
 }
 
-const fresh = new WeakSet<ILongTermVerificationReport>();
+export interface ILongTermVerificationReportV2 extends Omit<ILongTermVerificationReport, "@context"> {
+    readonly "@context": typeof longTermReportContextV2;
+    readonly history: ISignatureHistoryOptions;
+    readonly historySha256: string;
+    readonly signatures: readonly IHistoricalSignature[];
+    readonly publications: readonly IHistoricalPublication[];
+}
+type Assessment = ILongTermVerificationReport | ILongTermVerificationReportV2;
+const fresh = new WeakSet<Assessment>();
 
 function freeze<T>(value: T): T {
     if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -153,7 +166,7 @@ function preservationOf(stamps: ITimestampAssessment[]): Preservation {
 }
 
 function measurementsOf(report: IVerificationReport, timeline: PolicyTimeline, evaluatedAt: number,
-                        proof: number | null): Pick<ILongTermVerificationReport, "measurements" | "unassessedReadings"> {
+                        proof: number | null, history?: SignatureHistory): Pick<ILongTermVerificationReport, "measurements" | "unassessedReadings"> {
     const measurements: IHistoricalMeasurement[] = [];
     let unassessedReadings = 0;
     for (const [s, session] of report.sessions.entries()) {
@@ -180,12 +193,23 @@ function measurementsOf(report: IVerificationReport, timeline: PolicyTimeline, e
                 let historicalStatus: IHistoricalMeasurement["historicalStatus"] = "unproven";
                 if (atMeasurement && (time > evaluatedAt || (atProof && time > atProof.at)))
                     historicalStatus = "chronologyConflict";
-                else if (atMeasurement && invalid(atMeasurement))
+                else if ((atMeasurement && invalid(atMeasurement)) || (history && atProof && invalid(atProof)))
                     historicalStatus = "rejected";
                 else if (covered && session.dimensions.keyTrust === "verified" && doc.status === "verified" &&
                          atMeasurement?.key === "valid" && atProof?.key === "valid" &&
                          atMeasurement.algorithm === "acceptable" && atProof.algorithm === "acceptable")
                     historicalStatus = "supported";
+                if (history && historicalStatus === "supported" && (session.dimensions.proofChecks?.length ?? 0) > 0) {
+                    for (const source of sources) {
+                        const links = history.publications.filter(p => p.session === s && p.commitId === source.commitId);
+                        if (links.some(p => p.historicalStatus === "rejected")) {
+                            historicalStatus = "rejected";
+                            break;
+                        }
+                        if (!links.length || links.some(p => p.historicalStatus !== "supported"))
+                            historicalStatus = "unproven";
+                    }
+                }
                 measurements.push({
                     pointer: "/sessions/" + String(s) + "/measurements/" + String(m) + "/readings/" + String(r),
                     documentSha256, signature: "valid", algorithm, keyId, authorization: session.dimensions.keyTrust,
@@ -195,13 +219,15 @@ function measurementsOf(report: IVerificationReport, timeline: PolicyTimeline, e
             }
         }
     }
-    return { measurements, unassessedReadings };
+    return { measurements, unassessedReadings: unassessedReadings - (history?.assessedReadings ?? 0) };
 }
 
 /** Verify and replay the original VEP. Evaluate separately under a caller-selected historical policy. */
+export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptionsV2): Promise<ILongTermVerificationReportV2>;
+export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptions): Promise<ILongTermVerificationReport>;
 export async function verifyLongTermEvidence(
-    bytes: Uint8Array, options: LongTermVerificationOptions
-): Promise<ILongTermVerificationReport> {
+    bytes: Uint8Array, options: LongTermVerificationOptions & { readonly history?: ISignatureHistoryOptions }
+): Promise<Assessment> {
     const { evaluatedAt, trust, expectedArchiveSha512 } = options;
     if (!instant(evaluatedAt) || bytes.length > MAX_DECOMPRESSED_BYTES) throw new Error("Invalid evaluation time or archive size");
     const archiveSha512 = bytesToHex(sha512(bytes));
@@ -225,35 +251,40 @@ export async function verifyLongTermEvidence(
     }
     const manifest = signerHistory(manifestKey);
     const reportSignature = reportKey ? signerHistory(reportKey) : null;
-    const replay = await reproduceEvidencePackage(chain.original, options);
-    const result: ILongTermVerificationReport = freeze({
-        "@context": longTermReportContext, evaluatedAt, archiveSha512, packageSha512: bytesToHex(sha512(chain.original)),
+    const history = options.history === undefined ? undefined : new SignatureHistory(options.history, timeline, evaluatedAt, firstProvenAt);
+    const replay = await replayWithSessions(chain.original, options, sessions => history?.collect(sessions));
+    const common = {
+        evaluatedAt, archiveSha512, packageSha512: bytesToHex(sha512(chain.original)),
         policy: timeline.policy, policySha256: sha256Json(timeline.policy),
         originalReportSha256: sha256Json(replay.originalReport), replayReportSha256: sha256Json(replay.actualReport),
         reproduced: replay.reproduced, reportMatches: replay.reportMatches, policyMatches: replay.policyMatches,
         timestamps, firstProvenAt, preservation, manifest, reportSignature,
-        ...measurementsOf(replay.actualReport, timeline, evaluatedAt, firstProvenAt)
-    });
+        ...measurementsOf(replay.actualReport, timeline, evaluatedAt, firstProvenAt, history)
+    };
+    const result: Assessment = freeze<Assessment>(history ? {
+        "@context": longTermReportContextV2, ...common, history: history.options,
+        historySha256: sha256Json(history.options), signatures: history.signatures, publications: history.publications
+    } : { "@context": longTermReportContext, ...common });
     fresh.add(result);
     return result;
 }
 
-export function serializeLongTermReport(report: ILongTermVerificationReport): string {
+export function serializeLongTermReport(report: Assessment): string {
     return canonicalJSONStringify(report);
 }
 
-function encode(report: ILongTermVerificationReport): Uint8Array {
+function encode(report: Assessment): Uint8Array {
     return jsonToMcbor(report as unknown as JsonValue, { readings: () => false });
 }
 
 /** Only a fresh immutable local assessment can be signed. */
-export function signLongTermReport(report: ILongTermVerificationReport, signer: CoseKey): Uint8Array {
+export function signLongTermReport(report: Assessment, signer: CoseKey): Uint8Array {
     if (!fresh.has(report)) throw new Error("Run long-term verification locally before signing");
     return signEvidencePayload(encode(report), signer, longTermReportContentType);
 }
 
 /** Check the signature against the exact expected assessment, normally regenerated offline. */
-export function verifyLongTermReport(bytes: Uint8Array, expected: ILongTermVerificationReport, signer: CoseKey): boolean {
+export function verifyLongTermReport(bytes: Uint8Array, expected: Assessment, signer: CoseKey): boolean {
     const result = verifyEvidencePayload(bytes, signer, longTermReportContentType);
     return result.verified && bytesEqual(result.payload, encode(expected));
 }

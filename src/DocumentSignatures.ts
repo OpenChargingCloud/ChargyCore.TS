@@ -24,6 +24,7 @@
 // unknown key, or signed badly is reported as such and stays usable - whether
 // that is worth a warning or worse is the caller's decision, not this module's.
 
+import { rememberSignature } from "./ReplayFacts";
 import { sha256, sha384, sha512 }        from '@noble/hashes/sha2.js'
 import { decodeDERSubjectPublicKeyInfo }   from './ASN1'
 import * as chargyLib                    from './interfaces/chargyLib'
@@ -588,9 +589,10 @@ export function verifyDocumentSignature(Document:              chargyLib.JSONObj
         // The suite hashes the canonical bytes itself, with the digest the
         // algorithm names; the DER or compact shape of the signature is
         // detected rather than assumed.
-        return described(suite.verify(signedBytes, signatureBytes, publicKeyBytes_)
-                             ? "validSignature"
-                             : "invalidSignature");
+        const outcome = described(suite.verify(signedBytes, signatureBytes, publicKeyBytes_)
+            ? "validSignature" : "invalidSignature");
+        rememberSignature(outcome, "JCS", algorithm, publicKeyBytes_, signedBytes);
+        return outcome;
 
     }
     catch (exception)

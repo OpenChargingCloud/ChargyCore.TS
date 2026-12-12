@@ -11,6 +11,12 @@ versions and are always listed first below.
 
 ### Fixed
 
+- Validate every OCMF entry in OCPI signed values and reject incomplete or
+  mixed groups. Dispatch the explicit ocpi-2.1 context, enforce its field
+  checks and omit the hard-coded operator identity and keys.
+- Reject GDF fields that would truncate or overlap in the signed message.
+  Correct the SHA-256 display length and handle missing signature components.
+
 - Verify each CTR against its own key ID pipeline, issuers, meter index and
   proof evidence before merging. Conflicting keys fail closed within a source.
   A cross-file collision blocks unscoped meter lookup while preserving the
@@ -25,6 +31,17 @@ versions and are always listed first below.
   recognized import and export counters. Original OBIS strings are preserved.
 
 ### Added
+
+- Add opt-in long-term verification v2 for CTR-EV receipts, countersignatures,
+  manufacturer signatures and historical WWCP/POI checkpoint and witness quorums.
+  Include scoped key assignments, payload digests, separate event, proof and
+  evaluation results, a JSON Schema and an offline signed example. Calls without
+  `history` retain the v1 assessment.
+
+- Verify the documented multi-reading EDL XML profile via EMHCrypt01.
+  Add Node and browser vectors and branch gates for XML, OCPI and GDF.
+- Publish a bilingual verification matrix and threat model with a JSON
+  Schema, file impact analysis and CI checks against executed Node tests.
 
 - Offline long-term verification with a versioned external algorithm and
   key history, COSE time attestations, hash renewal and ML-DSA or hybrid

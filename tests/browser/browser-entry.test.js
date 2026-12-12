@@ -29,6 +29,7 @@ import {
 } from "@open-charging-cloud/chargy-core";
 
 import signedXML from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml?raw";
+import edlXML from "../fixtures/format-audit/edl.xml?raw";
 import ocmfText from "../fixtures/OCMF/OCMF-Testdata-01.ocmf?raw";
 import ocmfPublicKey from "../fixtures/OCMF/OCMF-Testdata-01_publicKey.txt?raw";
 import qrPngUrl from "../fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer_asQRCode.png?url";
@@ -45,6 +46,16 @@ import meterKeyTrust from "../fixtures/VerificationReport/historical.key-policy.
 import localTrust from "../fixtures/VerificationReport/poi-trust.json";
 
 describe("browser package entry", () => {
+  test("verifies the EDL XML profile and rejects tampered signatures in Chromium", async () => {
+    for (const [xml, status] of [[edlXML, SessionVerificationResult.ValidSignature],
+        [edlXML.replace("GKC2", "AKC2"), SessionVerificationResult.InvalidSignature]]) {
+      const ctr = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([
+        { name: "meter.xml", data: new TextEncoder().encode(xml) }
+      ]);
+      expect(ctr.chargingSessions[0].verificationResult.status).toBe(status);
+    }
+  });
+
 
   test("preserves source-local EV pipelines and exact legacy energy in a combined browser import", async () => {
     const record = JSON.parse(signedEVRecord);
@@ -88,6 +99,20 @@ describe("browser package entry", () => {
       decision: "indeterminate", residual: "0 J", varianceJoulesSquared: "137712960000"
     });
     expect((await reproduceEvidencePackage(bytes, { trust, verification })).reproduced).toBe(true);
+  });
+
+  test("reconstructs EMH signature history in Chromium without assuming an archive time", async () => {
+    const key = CoseKey.fromPrivateScalar(CoseCurves.P384, new Uint8Array(48).fill(8), { algorithm: CoseAlgorithms.ES384 });
+    const vep = await createVerificationEvidencePackage([
+      { name: "edl.xml", data: new TextEncoder().encode(edlXML) }
+    ], { signing: { manifestKey: key } });
+    const result = await verifyLongTermEvidence(vep, {
+      evaluatedAt: Date.UTC(2030, 0), trust: { trustedManifestSigner: key.publicKey() }, timeAuthorities: [],
+      policy: { id: "browser", version: 1, algorithms: [], keys: [] }, history: { bindings: [] }
+    });
+    expect(result.signatures[0]).toMatchObject({ profile: "EMHCrypt01", role: "meter",
+      historicalStatus: "unproven", reason: "missing-proof", atProof: null });
+    expect(result.signatures[0].payloadSha256).toMatch(/^[a-f0-9]{64}$/u);
   });
 
   test("checks independent archive time and ML-DSA renewal in Chromium", async () => {

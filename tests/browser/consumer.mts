@@ -5,6 +5,8 @@ import schemaV3 from "@open-charging-cloud/chargy-core/verification-report-v3.sc
 import schemaV4 from "@open-charging-cloud/chargy-core/verification-report-v4.schema.json" with { type: "json" };
 import manifestSchema from "@open-charging-cloud/chargy-core/verification-evidence-package.schema.json" with { type: "json" };
 import longTermSchema from "@open-charging-cloud/chargy-core/long-term-verification.schema.json" with { type: "json" };
+import historySchema from "@open-charging-cloud/chargy-core/long-term-verification-v2.schema.json" with { type: "json" };
+if (historySchema.properties.signatures.type !== "array") throw new Error("Missing signature histories");
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";

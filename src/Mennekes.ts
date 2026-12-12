@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rememberSignature } from "./ReplayFacts";
 import type { Chargy }                     from './chargy'
 import type { CompatiblePublicKey }        from './SignatureCrypto'
 import { ACrypt }                          from './ACrypt'
@@ -461,8 +462,11 @@ export class MennekesCrypt01 extends ACrypt {
                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
             }
 
-            if (signatureValid)
+            if (signatureValid) {
+                rememberSignature(cryptoResult, "Mennekes", "ECDSA-secp192r1-SHA256",
+                                  "04" + publicKey, new Uint8Array(signedDataBuffer), { subject: measurement.serverId });
                 return setResult(chargyInterfaces.VerificationResult.ValidSignature);
+            }
 
             // Structurally valid, but the signature does not match the signed data.
             this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");

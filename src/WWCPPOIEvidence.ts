@@ -16,6 +16,7 @@
  */
 
 
+import { checkpointReaders } from "./ReplayFacts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import type * as WWCP from "@open-charging-cloud/wwcp-poi";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -94,13 +95,44 @@ async function verifyWWCP(policy: IWWCPPOIEvidencePolicy, evidence: IPublicKeyEv
             return checked({ status: "verified", bindings: [poi.verifyMeterKey(context, proof, selection)] });
 
         const { trustedWitnessesJSON, ...requirements } = policy.historical ?? {};
-        const result = poi.verifyHistoricalMeterEvidence(context, proof, {
-            ...selection, measurementTimes: request.measurementTimes ?? []
-        }, {
+        const history = {
             ...requirements,
             ...(trustedWitnessesJSON === undefined ? {} : { witnesses: poi.parseTrustedWitnesses(poi.parseJSON(trustedWitnessesJSON)) })
+        };
+        const result = poi.verifyHistoricalMeterEvidence(context, proof, {
+            ...selection, measurementTimes: request.measurementTimes ?? []
+        }, history);
+        const accepted = checked({ status: "verified", bindings: result.bindings, publications: result.versions });
+        // Only the built-in provider can supply this replay capability. Do not
+        // infer successful signatures from the checkpoint's untrusted list.
+        let parsed: ReturnType<typeof poi.parseHistoricalMeterEvidence> | undefined;
+        checkpointReaders.set(accepted, index => {
+            const id = result.versions[index]?.checkpointId;
+            if (id == null || id === "") return undefined;
+            parsed ??= poi.parseHistoricalMeterEvidence(proof);
+            const version = parsed.versions[index];
+            for (const entry of version?.checkpoints ?? []) {
+                const checkpoint = poi.Checkpoint.parse(entry.checkpoint);
+                if (checkpoint.id !== id) continue;
+                return {
+                    requiredWitnesses: history.requiredWitnesses ?? 0,
+                    candidates: checkpoint.signatures.map(s => ({
+                        role: s.role, signer: s.signer ?? null, signedAt: s.signedAt, keyId: s.keyId, algorithm: s.algorithm,
+                        revokedFrom: history.revocations?.reduce<number | null>((earliest, r) =>
+                            r.keyId === s.keyId ? Math.min(earliest ?? r.invalidFrom, r.invalidFrom) : earliest, null) ?? null
+                    })),
+                    verify(indices): { signedBy: readonly string[]; witnessedBy: readonly string[] } | null {
+                        try {
+                            const subset = checkpoint.withSignaturesOnly(checkpoint.signatures.filter((_, i) => indices.has(i)));
+                            const quorum = poi.verifyAuthorizedCheckpoint(context, subset, entry.operator, history);
+                            return { signedBy: quorum.signedBy, witnessedBy: quorum.witnessedBy };
+                        } catch { return null; }
+                    }
+                };
+            }
+            return undefined;
         });
-        return checked({ status: "verified", bindings: result.bindings, publications: result.versions });
+        return accepted;
     } catch {
         return { status: "invalid", reason: "proof-rejected" };
     }

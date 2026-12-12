@@ -318,6 +318,13 @@ export async function reproduceEvidencePackage(
     bytes: Uint8Array,
     options: EvidenceReplayOptions
 ): Promise<IEvidenceReproduction> {
+    return replayWithSessions(bytes, options);
+}
+
+/** Internal observer receives the same fresh, source-isolated replay as the report. */
+export async function replayWithSessions(
+    bytes: Uint8Array, options: EvidenceReplayOptions, observe?: Parameters<typeof rerunVerification>[3]
+): Promise<IEvidenceReproduction> {
     const { report: originalReport, files, policyJSON } = decodeVerificationEvidencePackage(bytes, options.trust);
     if (options.approvedPolicySha256 !== undefined && Object.hasOwn(options, "verification"))
         throw new Error("Choose either local verification or an approved archived policy");
@@ -325,7 +332,7 @@ export async function reproduceEvidencePackage(
         ? options.verification ?? {}
         : restoreApprovedPolicy(policyJSON, options.approvedPolicySha256);
     const policyMatches = text.decode(archivePolicy(verification)) === policyJSON;
-    const actualReport = await rerunVerification(originalReport, files, verification);
+    const actualReport = await rerunVerification(originalReport, files, verification, observe);
     const reportMatches = serializeVerificationReport(originalReport) === serializeVerificationReport(actualReport);
     const differences: string[] = [];
     if (!reportMatches) compare(originalReport, actualReport, "", differences);

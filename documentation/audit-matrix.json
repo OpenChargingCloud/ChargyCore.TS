@@ -1,0 +1,1130 @@
+{
+  "$schema": "../schemas/audit-matrix-v1.schema.json",
+  "version": 1,
+  "boundaries": [
+    {
+      "id": "INPUT",
+      "flow": {
+        "en": "CPO / EMP / CSMS → importer",
+        "de": "CPO / EMP / CSMS → Import"
+      },
+      "assumption": {
+        "en": "Files, wrappers, optional URLs and displayed metadata are untrusted. The host chooses resolvers and limits.",
+        "de": "Die Anwendung vertraut Eingabedateien, Hüllen, URLs und Metadaten nicht ungeprüft. Sie wählt Resolver und Verarbeitungsgrenzen."
+      }
+    },
+    {
+      "id": "METER",
+      "flow": {
+        "en": "Meter / EVSE → verifier",
+        "de": "Zähler / EVSE → Prüfung"
+      },
+      "assumption": {
+        "en": "The caller supplies trustworthy meter assignments. An embedded key alone proves no identity.",
+        "de": "Der Aufrufer liefert vertrauenswürdige Zählerzuordnungen. Ein eingebetteter Schlüssel allein belegt keine Identität."
+      }
+    },
+    {
+      "id": "EV",
+      "flow": {
+        "en": "EV ↔ EVSE",
+        "de": "EV ↔ EVSE"
+      },
+      "assumption": {
+        "en": "EV and station have distinct keys, clocks and energy registers. The caller defines acceptable tolerances.",
+        "de": "Fahrzeug und Station haben eigene Schlüssel, Uhren und Register. Der Aufrufer definiert zulässige Toleranzen."
+      }
+    },
+    {
+      "id": "AUTH",
+      "flow": {
+        "en": "CSMS / CPO / WWCP → local policy",
+        "de": "CSMS / CPO / WWCP → lokale Richtlinie"
+      },
+      "assumption": {
+        "en": "The operator independently selects signers, witnesses, checkpoints and revocation sources.",
+        "de": "Der Betreiber wählt Unterzeichner, Zeugen, Checkpoints und Widerrufsquellen unabhängig aus."
+      }
+    },
+    {
+      "id": "AUDIT",
+      "flow": {
+        "en": "Archive / TSA → reviewer",
+        "de": "Archiv / Zeitdienst → Prüfer"
+      },
+      "assumption": {
+        "en": "Reviewers retain original bytes, trusted keys, policy versions and the latest archive digest separately.",
+        "de": "Prüfer behalten Originalbytes, vertrauenswürdige Schlüssel, Richtlinienversionen und den letzten Archivhash separat."
+      }
+    }
+  ],
+  "threats": [
+    {
+      "id": "T-01",
+      "boundary": "INPUT",
+      "scenario": {
+        "en": "Container confusion, omitted evidence or resource exhaustion",
+        "de": "Mehrdeutige Hüllen, ausgelassene Nachweise oder Ressourcenerschöpfung"
+      },
+      "control": {
+        "en": "Reject inconsistent records and enforce import limits.",
+        "de": "Inkonsistente Datensätze ablehnen und Importgrenzen durchsetzen."
+      },
+      "residual": {
+        "en": "The host still bounds total job time and memory.",
+        "de": "Die Anwendung begrenzt Laufzeit und Speicher des gesamten Auftrags."
+      }
+    },
+    {
+      "id": "T-02",
+      "boundary": "METER",
+      "scenario": {
+        "en": "Changed reading or truncated field",
+        "de": "Geänderter Messwert oder abgeschnittenes Feld"
+      },
+      "control": {
+        "en": "Reconstruct signed bytes and verify each signature before aggregation.",
+        "de": "Signierte Bytes rekonstruieren und Einzelsignaturen vor der Zusammenfassung prüfen."
+      },
+      "residual": {
+        "en": "Meter compromise, physical accuracy and unsigned costs remain outside signature verification.",
+        "de": "Kompromittierte Zähler, physische Genauigkeit und unsignierte Kosten bleiben außerhalb der Signaturprüfung."
+      }
+    },
+    {
+      "id": "T-03",
+      "boundary": "METER",
+      "scenario": {
+        "en": "Algorithm downgrade or missing hybrid component",
+        "de": "Verfahrenswechsel oder fehlende hybride Komponente"
+      },
+      "control": {
+        "en": "Bind verification to the declared profile and require both hybrid components.",
+        "de": "Prüfung an das deklarierte Profil binden und beide hybriden Komponenten verlangen."
+      },
+      "residual": {
+        "en": "A valid legacy profile may be disallowed by deployment policy.",
+        "de": "Die Betriebsrichtlinie kann ein gültiges Altverfahren untersagen."
+      }
+    },
+    {
+      "id": "T-04",
+      "boundary": "AUTH",
+      "scenario": {
+        "en": "Substituted, leaked or retrospectively revoked meter key",
+        "de": "Ausgetauschter, offengelegter oder rückwirkend widerrufener Zählerschlüssel"
+      },
+      "control": {
+        "en": "Check assignment intervals, independent operators and local revocation evidence.",
+        "de": "Zuordnungsintervalle, unabhängige Betreiber und lokale Widerrufsnachweise prüfen."
+      },
+      "residual": {
+        "en": "Missing compromise reports cannot be inferred.",
+        "de": "Unbekannte Kompromittierungen können unerkannt bleiben."
+      }
+    },
+    {
+      "id": "T-05",
+      "boundary": "AUTH",
+      "scenario": {
+        "en": "Inconsistent POI checkpoints or unauthorized witnesses",
+        "de": "Widersprüchliche POI-Checkpoints oder unbefugte Zeugen"
+      },
+      "control": {
+        "en": "Require the local trust anchor, binding and witness policy.",
+        "de": "Lokalen Vertrauensanker, Zuordnung und Zeugenrichtlinie verlangen."
+      },
+      "residual": {
+        "en": "Offline verification cannot detect an unseen fork or collusion of all required witnesses.",
+        "de": "Eine unbekannte Abzweigung oder die Absprache aller benötigten Zeugen ist offline nicht erkennbar."
+      }
+    },
+    {
+      "id": "T-06",
+      "boundary": "EV",
+      "scenario": {
+        "en": "Foreign countersignature or replayed confirmation",
+        "de": "Fremde Gegenzeichnung oder wiederholte Bestätigung"
+      },
+      "control": {
+        "en": "Check source scope, signer role and reference to the exact reading.",
+        "de": "Quellkontext, Signaturrolle und Verweis auf den exakten Messwert prüfen."
+      },
+      "residual": {
+        "en": "A valid response does not establish that the EV received every request.",
+        "de": "Eine gültige Antwort belegt keinen vollständigen Empfang aller Anfragen."
+      }
+    },
+    {
+      "id": "T-07",
+      "boundary": "EV",
+      "scenario": {
+        "en": "Wrong sign, scale, correlation or clock alignment",
+        "de": "Falsches Vorzeichen, Skalierung, Korrelation oder Zeitzuordnung"
+      },
+      "control": {
+        "en": "Normalize quantities once and expose uncertainty assumptions and decisions.",
+        "de": "Größen einmal normalisieren und Annahmen zur Unsicherheit und Entscheidungen ausweisen."
+      },
+      "residual": {
+        "en": "The caller validates tolerances and calibration evidence. DCC references are claims.",
+        "de": "Der Aufrufer prüft Toleranzen und Kalibriernachweise. DCC-Verweise sind Angaben."
+      }
+    },
+    {
+      "id": "T-08",
+      "boundary": "AUTH",
+      "scenario": {
+        "en": "Replayed live document or unauthorized key rotation",
+        "de": "Wiederholtes Live-Dokument oder unbefugter Schlüsselwechsel"
+      },
+      "control": {
+        "en": "Bind updates to the accepted history and operator authorization.",
+        "de": "Aktualisierungen an akzeptierte Historie und Betreiberautorisierung binden."
+      },
+      "residual": {
+        "en": "The host persists the last accepted state across restarts.",
+        "de": "Die Anwendung sichert den letzten akzeptierten Stand über Neustarts hinweg."
+      }
+    },
+    {
+      "id": "T-09",
+      "boundary": "AUDIT",
+      "scenario": {
+        "en": "Forged verdict or mismatched policy",
+        "de": "Gefälschtes Urteil oder abweichende Richtlinie"
+      },
+      "control": {
+        "en": "Authenticate reports and replay original evidence under local rules.",
+        "de": "Berichte authentisieren und Originalnachweise unter lokalen Regeln erneut prüfen."
+      },
+      "residual": {
+        "en": "A report signature authenticates its issuer, including when the outcome is negative.",
+        "de": "Die Berichtssignatur authentisiert den Aussteller auch bei negativem Ergebnis."
+      }
+    },
+    {
+      "id": "T-10",
+      "boundary": "AUDIT",
+      "scenario": {
+        "en": "Backdating, rollback or renewal after retirement",
+        "de": "Rückdatierung, Rücksetzen oder verspätete Erneuerung"
+      },
+      "control": {
+        "en": "Check the external archive head, timestamp chain and historical algorithm policy.",
+        "de": "Externen Archivhash, Zeitnachweiskette und historische Verfahrensrichtlinie prüfen."
+      },
+      "residual": {
+        "en": "The external clock must be trustworthy. Without a pinned head an older valid prefix can be replayed.",
+        "de": "Die externe Uhr muss vertrauenswürdig sein. Ohne fixierten Archivhash ist ein älterer gültiger Stand nicht erkennbar."
+      }
+    }
+  ],
+  "requirements": [
+    {
+      "id": "CHARGY-HISTORY-001",
+      "category": "trust",
+      "requirement": {
+        "en": "Historical signatures. Bind verified bytes and keys to the correct subject, role and event time. Check countersignatures against the primary result.",
+        "de": "Historische Signaturen. Verifizierte Bytes und Schlüssel der richtigen Identität, Rolle und Ereigniszeit zuordnen. Gegenzeichnungen mit dem Ergebnis der Erstsignatur abgleichen."
+      },
+      "threats": [
+        "T-02",
+        "T-04",
+        "T-06",
+        "T-10"
+      ],
+      "implementation": [
+        "src/SignatureHistory.ts",
+        "src/LongTermVerification.ts",
+        "src/ReplayFacts.ts",
+        "src/DocumentSignatures.ts",
+        "src/EVSignaturePolicy.ts",
+        "src/Alfen.ts",
+        "src/EMHCrypt01.ts",
+        "src/GDFCrypt01.ts",
+        "src/BSMCrypt01.ts",
+        "src/EDL40.ts",
+        "src/Mennekes.ts",
+        "src/chargePoint.ts",
+        "src/PCDF.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/SignatureHistory.tests.ts",
+          "cases": [
+            "historical EV receipts and countersignatures use pinned roles, original bytes and independent key histories",
+            "EV history rejects ambiguous windows and never authorizes an embedded key alone",
+            "legacy meter authorization requires a scoped binding in addition to the mathematical signature",
+            "GDF history binds independently hashed payloads and ignores imported verification fields",
+            "vendor replay distinguishes individual readings from a signed ChargePoint session",
+            "event time, exclusive authorization end and archive chronology are evaluated separately",
+            "a modified ChargePoint wrapper cannot choose the validity window of a signed session",
+            "EV history distinguishes failed signatures, unknown keys, missing proofs and stale key status"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-CHECKPOINT-001",
+      "category": "trust",
+      "requirement": {
+        "en": "Recheck the WWCP checkpoint quorum with eligible signers and witnesses before relying on a historical OCMF association.",
+        "de": "Vor der Verwendung einer historischen OCMF-Zuordnung das WWCP-Quorum mit den zulässigen Unterzeichnern und Witnesses erneut prüfen."
+      },
+      "threats": [
+        "T-05",
+        "T-10"
+      ],
+      "implementation": [
+        "src/SignatureHistory.ts",
+        "src/LongTermVerification.ts",
+        "src/ReplayFacts.ts",
+        "src/WWCPPOIEvidence.ts",
+        "src/PublicKeyEvidence.ts",
+        "src/EmbeddedEvidence.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/SignatureHistory.tests.ts",
+          "cases": [
+            "WWCP checkpoint quorum is rechecked with historical key and algorithm cutoffs",
+            "a required WWCP witness cannot be replaced by a checkpoint operator"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-GDF-001",
+      "category": "signature",
+      "requirement": {
+        "en": "P-256, 320 bytes. Preserve uint64 and reject overlapping fields.",
+        "de": "P-256, 320 Bytes. UInt64 erhalten und überlappende Felder ablehnen."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/GDFCrypt01.ts",
+        "src/interfaces/chargyLib.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/format-audit/gdf.json"
+      ],
+      "tests": [
+        {
+          "file": "tests/FormatAudit.tests.ts",
+          "cases": [
+            "GDF reconstructs the independent 320 byte vector without rounding",
+            "GDF rejects lossy fields and malformed signatures without breaking detail rendering",
+            "GDF reports missing keys and incomplete sessions separately",
+            "GDF validates authorization width and the evidence shown for malformed input"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-XML-001",
+      "category": "container",
+      "requirement": {
+        "en": "EDL XML. Require a consistent register and verify each ECDSA192SHA256 signature over 320 bytes.",
+        "de": "EDL-XML. Einheitliches Register verlangen und jede ECDSA192SHA256-Signatur über 320 Bytes prüfen."
+      },
+      "threats": [
+        "T-01",
+        "T-02"
+      ],
+      "implementation": [
+        "src/XMLContainer.ts",
+        "src/EMHCrypt01.ts",
+        "src/chargy.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/format-audit/edl.xml"
+      ],
+      "tests": [
+        {
+          "file": "tests/FormatAudit.tests.ts",
+          "cases": [
+            "EDL XML preserves the exact signed bytes and verifies both readings",
+            "EDL XML rejects structural ambiguity and invalid binary encodings",
+            "EDL XML detects modified readings and signatures"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-OCPI-001",
+      "category": "container",
+      "requirement": {
+        "en": "OCPI. Process all OCMF entries in one group or reject. Validate the ocpi-2.1 Alfen and BSM wrapper before dispatch.",
+        "de": "OCPI. Alle OCMF-Einträge einer Gruppe auswerten oder ablehnen. Alfen- und BSM-Hülle in ocpi-2.1 vor der Übergabe prüfen."
+      },
+      "threats": [
+        "T-01",
+        "T-02"
+      ],
+      "implementation": [
+        "src/OCPI.ts",
+        "src/OCMF.ts",
+        "src/chargy.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/POISession/completed-session-with-evse-proof.chargy",
+        "tests/fixtures/ALFEN/signed-negative-scale.alfen",
+        "tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json"
+      ],
+      "tests": [
+        {
+          "file": "tests/FormatAudit.tests.ts",
+          "cases": [
+            "OCPI verifies every OCMF entry and detects changes in the last one",
+            "OCPI rejects malformed, mixed and silently truncated envelopes",
+            "OCPI routes declared Alfen and BSM profiles through the public importer",
+            "OCPI validates nested station, address, meter and cost fields before dispatch",
+            "OCPI validates optional cost components and preserves the absence of an operator"
+          ]
+        },
+        {
+          "file": "tests/OCPI.tests.ts",
+          "cases": [
+            "Old chargeIT container with OCMF data merges placeInfo and meterInfo into the CTR"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-ALFEN-001",
+      "category": "signature",
+      "requirement": {
+        "en": "Alfen AP. Verify the signed register and compare the exact scaled delta.",
+        "de": "Alfen AP. Signiertes Register prüfen und die skalierte Differenz exakt vergleichen."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/Alfen.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/ALFEN.tests.ts",
+          "cases": [
+            "ALFEN Testdata 03 - SAFE XML-Container",
+            "compares the exact signed delta = 0.1 Wh",
+            "compares the exact signed delta > 0.1 Wh"
+          ]
+        },
+        {
+          "file": "tests/SecurityHardening.tests.ts",
+          "cases": [
+            "Alfen, BSM, EMH, GDF and Mennekes preserve failure when a second measurement succeeds"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-BSM-001",
+      "category": "signature",
+      "requirement": {
+        "en": "Bauer BSM. Bind the typed readings and unit codes to both signatures.",
+        "de": "Bauer BSM. Messwerte und Einheitencodes beider Signaturen prüfen."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/BSMCrypt01.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/BSMCrypt01.tests.ts",
+          "cases": [
+            "keeps both original meter signatures valid",
+            "rejects an altered unit code for Typ",
+            "rejects an altered unit code for RCR"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-CP-001",
+      "category": "signature",
+      "requirement": {
+        "en": "ChargePoint. Distinguish a session signature from a signature on each reading.",
+        "de": "ChargePoint. Sitzungssignatur von Signaturen einzelner Messwerte unterscheiden."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/chargePoint.ts",
+        "src/SessionVerification.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/ChargePoint.tests.ts",
+          "cases": [
+            "ChargePoint Testdata 2020-02 within BZIP2 container"
+          ]
+        },
+        {
+          "file": "tests/SessionVerification.tests.ts",
+          "cases": [
+            "separates the ChargePoint session signature from individual readings in 0024b1000002e300_2.chargy",
+            "reports a changed ChargePoint session signature without inventing failed reading signatures"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-EDL-001",
+      "category": "signature",
+      "requirement": {
+        "en": "EDL40 and ISA SML. Reconstruct the signed block and respect already scaled values.",
+        "de": "EDL40 und ISA SML. Signierten Block rekonstruieren und bereits skalierte Werte berücksichtigen."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/EDL40.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/EDL40.tests.ts",
+          "cases": [
+            "parses EDL40 SML fixture and builds the 320 byte signature block",
+            "parses ISA SML fixture with start and stop meter values",
+            "converts SAFE SML_EDL40_P container into a normal CTR",
+            "compares the already scaled ISA energy difference in kWh"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-EMH-001",
+      "category": "signature",
+      "requirement": {
+        "en": "EMH. Distinguish changed data from missing or malformed keys.",
+        "de": "EMH. Geänderte Daten von fehlenden oder fehlerhaften Schlüsseln unterscheiden."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/EMHCrypt01.ts",
+        "src/chargeIT.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/EMHCrypt01.tests.ts",
+          "cases": [
+            "records a structured reason (i18n key + raw detail) for a verification error",
+            "reports an undecodable public key as PublicKeyDecodingFailed"
+          ]
+        },
+        {
+          "file": "tests/CoreBranchCoverage.tests.ts",
+          "cases": [
+            "covers EMHCrypt01 tampering, status flags and missing-key/meter branches"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-MEN-001",
+      "category": "signature",
+      "requirement": {
+        "en": "Mennekes ChargingProcess and Billing. Detect changes to the signed measurement.",
+        "de": "Mennekes ChargingProcess und Billing. Änderungen am signierten Messwert erkennen."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/Mennekes.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/Mennekes.tests.ts",
+          "cases": [
+            "parses standalone ChargingProcess without namespace",
+            "parses Billing wrapper with Mennekes namespace",
+            "builds the 320 byte extended SML signature data at documented offsets",
+            "rejects a tampered Mennekes measurement value"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-OCMF-001",
+      "category": "signature",
+      "requirement": {
+        "en": "OCMF. Check original payloads and bind displayed readings to signed values.",
+        "de": "OCMF. Originaldaten prüfen und angezeigte Werte an signierte Messwerte binden."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/OCMF.ts",
+        "src/SignatureCrypto.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/OCMF.tests.ts",
+          "cases": [
+            "OCMF Testdata 01",
+            "OCMF DZG Testdata 01"
+          ]
+        },
+        {
+          "file": "tests/CTRJSONReverification.tests.ts",
+          "cases": [
+            "verifies the readings again from their original OCMF documents",
+            "refuses a displayed value that differs from the signed reading"
+          ]
+        },
+        {
+          "file": "tests/AdversarialSecurity.tests.ts",
+          "cases": [
+            "rejects cryptographically valid signed OCMF payloads containing duplicate RV keys (plain & Unicode-escaped)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-HYBRID-001",
+      "category": "signature",
+      "requirement": {
+        "en": "Hybrid OCMF. Require both components over the original payload in all five profiles.",
+        "de": "Hybrides OCMF. In allen fünf Profilen beide Komponenten über den Originaldaten verlangen."
+      },
+      "threats": [
+        "T-03"
+      ],
+      "implementation": [
+        "src/OCMF.ts",
+        "src/OCMFKeyProfiles.ts",
+        "src/SignatureCrypto.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/OCMFComposite.tests.ts",
+          "cases": [
+            "MLDSA44-Ed25519-SHA512 requires both components over the original payload",
+            "MLDSA65-Ed25519-SHA512 requires both components over the original payload",
+            "MLDSA87-Ed448-SHAKE256 requires both components over the original payload",
+            "MLDSA65-ECDSA-P384-SHA512 requires both components over the original payload",
+            "MLDSA87-ECDSA-P384-SHA512 requires both components over the original payload"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-PCDF-001",
+      "category": "signature",
+      "requirement": {
+        "en": "Porsche PCDF. Detect payload changes on reference and real data.",
+        "de": "Porsche PCDF. Änderungen an Referenzdaten und realen Daten erkennen."
+      },
+      "threats": [
+        "T-02"
+      ],
+      "implementation": [
+        "src/PCDF.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/PCDF.tests.ts",
+          "cases": [
+            "verifies a valid PCDF signature",
+            "rejects a tampered PCDF payload",
+            "detects a tampered real fixture as invalid"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-SAFE-001",
+      "category": "container",
+      "requirement": {
+        "en": "SAFE XML and KEBA. Check mandatory signedData and handle empty namespaces consistently.",
+        "de": "SAFE-XML und KEBA. Pflichtfeld signedData prüfen und leere Namensräume einheitlich verarbeiten."
+      },
+      "threats": [
+        "T-01"
+      ],
+      "implementation": [
+        "src/SAFE_XML.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/SAFE.tests.ts",
+          "cases": [
+            "SAFE value without signedData should fail",
+            "SAFE Testdata 01",
+            "SAFE Testdata 02 empty XML namespace",
+            "SAFE Testdata 02 empty XML namespace, with Firefox's lookupNamespaceURI"
+          ]
+        },
+        {
+          "file": "tests/KEBA.tests.ts",
+          "cases": [
+            "KEBA Testdata within a SAFE XML container"
+          ]
+        },
+        {
+          "file": "tests/CoreBranchCoverage.tests.ts",
+          "cases": [
+            "covers SAFE_XML error and malformed container branches"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-PTB-001",
+      "category": "container",
+      "requirement": {
+        "en": "PTB container. Distinguish repeated starts from a complete signed session.",
+        "de": "PTB-Container. Wiederholte Startwerte von einer vollständig signierten Sitzung unterscheiden."
+      },
+      "threats": [
+        "T-01"
+      ],
+      "implementation": [
+        "src/PTBContainer.ts",
+        "src/OCMF.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/PTBContainer.tests.ts",
+          "cases": [
+            "maps PTB metadata using a repeated start document (adapter only)",
+            "verifies the complete PTB session against independent SHA-256 and OpenSSL results"
+          ]
+        },
+        {
+          "file": "tests/VerificationReport.tests.ts",
+          "cases": [
+            "keeps repeated signed starts distinct from a complete charging transaction"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-CIT-001",
+      "category": "container",
+      "requirement": {
+        "en": "chargeIT. Preserve unit and scale per signed sample across imports.",
+        "de": "chargeIT. Einheit und Skalierung je signiertem Wert beim Import erhalten."
+      },
+      "threats": [
+        "T-01"
+      ],
+      "implementation": [
+        "src/chargeIT.ts",
+        "src/EMHCrypt01.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/chargeIT.tests.ts",
+          "cases": [
+            "chargeIT-Testdata-02",
+            "chargeIT-Testdata-02 in ZIP archive",
+            "chargeIT-Testdata-02 in TAR archive",
+            "chargeIT-Testdata-02 in TAR.GZ archive"
+          ]
+        },
+        {
+          "file": "tests/EnergyNormalization.tests.ts",
+          "cases": [
+            "checks each signed chargeIT scale and the unit of the final sample separately"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-IMPORT-001",
+      "category": "transport",
+      "requirement": {
+        "en": "ZIP, TAR, GZIP, BZIP2 and JSON. Bound decompression and reject ambiguous input.",
+        "de": "ZIP, TAR, GZIP, BZIP2 und JSON. Entpacken begrenzen und mehrdeutige Eingaben ablehnen."
+      },
+      "threats": [
+        "T-01"
+      ],
+      "implementation": [
+        "src/chargy.ts",
+        "src/interfaces/chargyLib.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/AdversarialSecurity.tests.ts",
+          "cases": [
+            "aborts a 51 MiB BZIP2 bomb during streaming decompression without OOM",
+            "rejects STORED ZIP entries that lie about uncompressedSize=0 while exceeding MAX_DECOMPRESSED_BYTES",
+            "parseJSONWithoutDuplicateKeys rejects plain, nested, and Unicode-escaped duplicate keys",
+            "fails closed on truncated/corrupted ZIP, TAR, PDF, QR PNG, XML, and NUL-byte inputs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-MEDIA-001",
+      "category": "transport",
+      "requirement": {
+        "en": "PDF/A-3 and QR. Route embedded evidence to the format verifier. Document layout remains unverified.",
+        "de": "PDF/A-3 und QR. Enthaltene Daten an den Formatprüfer übergeben. Dokumentlayout bleibt ungeprüft."
+      },
+      "threats": [
+        "T-01"
+      ],
+      "implementation": [
+        "src/chargy.ts",
+        "src/qrCodeReader.ts",
+        "src/pdfjs/node.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/SAFE.tests.ts",
+          "cases": [
+            "SAFE Testdata 02 with XML namespace via PDF/A-3"
+          ]
+        },
+        {
+          "file": "tests/ALFEN.tests.ts",
+          "cases": [
+            "ALFEN Testdata 03 - SAFE XML-Container as QR Code PNG",
+            "ALFEN Testdata 03 - SAFE XML-Container as QR Code JPEG",
+            "ALFEN Testdata 03 - SAFE XML-Container as QR Code SVG"
+          ]
+        },
+        {
+          "file": "tests/AdversarialSecurity.tests.ts",
+          "cases": [
+            "fails closed on truncated/corrupted ZIP, TAR, PDF, QR PNG, XML, and NUL-byte inputs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-CTR-001",
+      "category": "container",
+      "requirement": {
+        "en": "CTR and dual CTR. Isolate keys, derivation rules and evidence by source.",
+        "de": "CTR und Doppel-CTR. Schlüssel, Ableitungsregeln und Nachweise je Quelle trennen."
+      },
+      "threats": [
+        "T-06"
+      ],
+      "implementation": [
+        "src/chargy.ts",
+        "src/CTRSource.ts",
+        "src/DocumentSignatures.ts",
+        "src/EVDualCTRMerge.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/ImportIsolation.tests.ts",
+          "cases": [
+            "only advertises an identical explicit pipeline on a combined view, even for partial records",
+            "isolates detached OCMF keys between archives and diagnoses duplicate IDs within one scope",
+            "keeps the original source bytes and scopes direct and repeated verification",
+            "resolves derived external IDs exactly and rejects ambiguous bindings regardless of order",
+            "uses the vehicle's pipeline for both signatures in a dual CTR"
+          ]
+        },
+        {
+          "file": "tests/CoreBranchCoverage.tests.ts",
+          "cases": [
+            "rejects ambiguous global meter lookup while verifying each independent CTR with its own key"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-EV-001",
+      "category": "signature",
+      "requirement": {
+        "en": "CTR-EV and mCBOR. Verify signer roles, confirmation references and conflicting evidence.",
+        "de": "CTR-EV und mCBOR. Signaturrollen, Bestätigungsverweise und widersprüchliche Nachweise prüfen."
+      },
+      "threats": [
+        "T-06"
+      ],
+      "implementation": [
+        "src/EVSignaturePolicy.ts",
+        "src/EVMeasurementVerification.ts",
+        "src/EVConfirmationVerification.ts",
+        "src/EVMetrologicalCBOR.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/EVExtensionsM1.tests.ts",
+          "cases": [
+            "checks authorized on a signed measurement through the public importer",
+            "checks wrong role on a signed measurement through the public importer",
+            "checks wrong key usage on a signed measurement through the public importer"
+          ]
+        },
+        {
+          "file": "tests/EVExtensionsM2.tests.ts",
+          "cases": [
+            "verifies hash-chained EV confirmations (accepted + rejected with errorCode/I18N + countersignature) and catches broken chains or missing errorCode",
+            "binds the OCMF reading to its original bytes (wrong hash)",
+            "detects conflicting independently signed confirmations (accepted vs rejected) and preserves both originals, while merging identical confirmations with extra countersignatures"
+          ]
+        },
+        {
+          "file": "tests/EVMetrologicalCBOR.tests.ts",
+          "cases": [
+            "signs an EV confirmation as mCBOR + COSE_Sign1 (P-521 ES512), countersigns with RFC 9338 (P-256 ES256), and rejects tampering"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-KEY-001",
+      "category": "trust",
+      "requirement": {
+        "en": "Separate supplied keys from assignments valid at the time of measurement.",
+        "de": "Mitgelieferte Schlüssel von zum Messzeitpunkt gültigen Zuordnungen trennen."
+      },
+      "threats": [
+        "T-04"
+      ],
+      "implementation": [
+        "src/MeterKeyVerification.ts",
+        "src/MeterKeyTrust.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/MeterKeyTrust.tests.ts",
+          "cases": [
+            "snapshots the policy, authenticates the exact readings and discards imported claims",
+            "keeps a current snapshot separate from an assignment at the time of measurement",
+            "requires unique independent operators for each instant and rejects partial, conflicting or stale evidence"
+          ]
+        },
+        {
+          "file": "tests/MeterKeyVerification.tests.ts",
+          "cases": [
+            "never needs a key from the container to verify the original measurements",
+            "detects a conflicting container key but still reports the actual signature check with the authorized key"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-POI-001",
+      "category": "trust",
+      "requirement": {
+        "en": "WWCP/POI. Check proof scope, revocation and locally required witnesses.",
+        "de": "WWCP/POI. Geltungsbereich, Widerruf und lokal verlangte Zeugen prüfen."
+      },
+      "threats": [
+        "T-05"
+      ],
+      "implementation": [
+        "src/EmbeddedEvidence.ts",
+        "src/PublicKeyEvidence.ts",
+        "src/WWCPPOIEvidence.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/PublicKeyEvidence.tests.ts",
+          "cases": [
+            "requires one exact provider, a local quorum and complete measurement coverage",
+            "enforces external witness, revocation, key-statement and publication policies",
+            "separates historical and current assignments and never imports the bundle's own anchor",
+            "isolates merged files and verifies session-scoped CTR objects and strings with the original JSON"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-LIVE-001",
+      "category": "trust",
+      "requirement": {
+        "en": "LiveLink. Require authorized CPO transitions and reject unrelated updates.",
+        "de": "LiveLink. Autorisierte Schlüsselwechsel des Betreibers verlangen und fremde Aktualisierungen ablehnen."
+      },
+      "threats": [
+        "T-08"
+      ],
+      "implementation": [
+        "src/LiveSessionContinuity.ts",
+        "src/LiveLinkPublicKeys.ts",
+        "src/DocumentSignatures.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/LiveCPOAuthority.tests.ts",
+          "cases": [
+            "verifies original fixture signatures with independently provided CPO keys",
+            "a mathematically valid foreign self-signature and mismatched owner cannot grant authority",
+            "an authorized co-signed bridge permits the new key alone in the following original"
+          ]
+        },
+        {
+          "file": "tests/LiveSessionContinuity.tests.ts",
+          "cases": [
+            "validates the genuine cumulative sequence from zero through start/intermediate/end",
+            "neither mutated payloads nor imported verification flags can replace original signature checks",
+            "a genuine newer document is not a valid update of an unrelated predecessor"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-ENERGY-001",
+      "category": "metrology",
+      "requirement": {
+        "en": "Respect signed scales, V2G direction and clock discontinuities.",
+        "de": "Signierte Skalierungen, V2G-Richtung und Uhrensprünge berücksichtigen."
+      },
+      "threats": [
+        "T-07"
+      ],
+      "implementation": [
+        "src/EnergyQuantities.ts",
+        "src/EVReconciliation.ts",
+        "src/EVClockAlignment.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/EnergyNormalization.tests.ts",
+          "cases": [
+            "compares the chargeIT register exactly at the > limit",
+            "checks each signed chargeIT scale and the unit of the final sample separately"
+          ]
+        },
+        {
+          "file": "tests/EVExtensionsM2.tests.ts",
+          "cases": [
+            "resolves scheduled reading evidence (clock step)",
+            "normalizes station readings in reconciliation (already scaled)",
+            "reconciles V2G charge/discharge/auxiliary and detects omitted rejections in reconcileDualCTRs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-UNC-001",
+      "category": "metrology",
+      "requirement": {
+        "en": "Propagate correlation and compare the guard band before rounding.",
+        "de": "Korrelation fortpflanzen und Schutzabstand vor der Rundung vergleichen."
+      },
+      "threats": [
+        "T-07"
+      ],
+      "implementation": [
+        "src/MeasurementUncertainty.ts",
+        "src/EVReconciliation.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/MeasurementUncertainty.tests.ts",
+          "cases": [
+            "distinguishes a shared gain error from a cancelling offset",
+            "applies the guard band before rounding, including both boundaries",
+            "rejects incomplete or inconsistent assumptions, including non-PSD correlation matrices",
+            "keeps a non-terminating variance exact at a guard-band boundary"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-REPORT-001",
+      "category": "audit",
+      "requirement": {
+        "en": "Reports and decision logs. Separate report authenticity, signature validity and plausibility.",
+        "de": "Berichte und Entscheidungsprotokolle. Berichtsauthentizität, Signaturgültigkeit und Plausibilität trennen."
+      },
+      "threats": [
+        "T-09"
+      ],
+      "implementation": [
+        "src/VerificationReport.ts",
+        "src/VerificationReportCose.ts",
+        "src/VerificationDecisionLog.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/VerificationReport.tests.ts",
+          "cases": [
+            "snapshots the exact input view, policy and verified readings before caller mutation",
+            "verifies the P-384 COSE fixture independently with OpenSSL using the signed byte string",
+            "signs a report about invalid meter data and rejects wrong keys, changed bytes and detached envelopes"
+          ]
+        },
+        {
+          "file": "tests/VerificationDecisionLog.tests.ts",
+          "cases": [
+            "distinguishes a valid signature from a triggered energy rule and binds exact decimal operands",
+            "distinguishes an unavailable limit from a failed signature",
+            "indexes proof and per-document decisions without ambiguous session identifiers"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-VEP-001",
+      "category": "audit",
+      "requirement": {
+        "en": "VEP. Authenticate the inventory and replay against local rules.",
+        "de": "VEP. Bestand authentisieren und anhand lokaler Regeln nachprüfen."
+      },
+      "threats": [
+        "T-09"
+      ],
+      "implementation": [
+        "src/VerificationEvidencePackage.ts",
+        "src/EvidenceArchive.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/VerificationEvidencePackage.tests.ts",
+          "cases": [
+            "reproduces a historical run with explicit local trust and compares an independent run",
+            "validates the complete inventory even after a ZIP writer recalculates all CRCs",
+            "checks the decision log against the report even with a fully rewritten unsigned manifest",
+            "rejects changed ZIP data, ambiguous framing and missing input bytes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CHARGY-VEPL-001",
+      "category": "audit",
+      "requirement": {
+        "en": "VEPL. Reject broken continuity and assess time, renewal and replay separately.",
+        "de": "VEPL. Unterbrochene Nachweisketten erkennen und Zeit, Erneuerung und Reproduktion getrennt bewerten."
+      },
+      "threats": [
+        "T-10"
+      ],
+      "implementation": [
+        "src/LongTermVerification.ts",
+        "src/EvidenceTimestamps.ts",
+        "src/LongTermPolicy.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/LongTermVerification.tests.ts",
+          "cases": [
+            "never treats report creation time or historic association as proof of existence",
+            "distinguishes deprecation, rejection and timely renewal without rewriting the signed package",
+            "a late renewal cannot repair an expired proof or a retroactive revocation",
+            "rejects foreign authorities, a producer acting as its own clock, future and non-increasing time",
+            "rejects substitutions, reordered evidence, opaque extra entries and damaged COSE signatures",
+            "supports hybrid renewal and keeps preservation independent of replay and meter authorization"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -49,6 +49,8 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
         "src/EvidenceArchive.ts":              { branches: 80 },
         "src/EvidenceTimestamps.ts":           { branches: 88 },
         "src/LongTermPolicy.ts":               { branches: 90 },
+        "src/SignatureHistory.ts":             { branches: 85 },
+        "src/ReplayFacts.ts":                  { branches: 85 },
         "src/LongTermVerification.ts":         { branches: 88 },
         "src/VerificationEvidencePackage.ts":  { branches: 85 },
         "src/VerificationDecisionLog.ts":      { branches: 72 },
@@ -71,6 +73,9 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
         "src/interfaces/CryptoUtils.ts":       { branches: 83 },
         "src/PCDF.ts":                         { branches: 83 },
         "src/SAFE_XML.ts":                     { branches: 82 },
+        "src/GDFCrypt01.ts":                   { branches: 80 },
+        "src/OCPI.ts":                         { branches: 90 },
+        "src/XMLContainer.ts":                 { branches: 92 },
         "src/LiveSessionContinuity.ts":        { branches: 82 },
         // CTR-EV verification, energy arithmetic, and mCBOR/COSE gates
         "src/EVSignaturePolicy.ts":            { branches: 85 },

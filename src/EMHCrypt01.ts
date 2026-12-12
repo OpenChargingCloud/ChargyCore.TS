@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rememberSignature } from "./ReplayFacts";
 import type { Chargy }                from './chargy'
 import type { CompatibleCurve,
               CompatiblePublicKey }   from './SignatureCrypto'
@@ -28,6 +29,8 @@ import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
 
+
+export const edlXMLSessionContext = "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL-XML+json";
 
 export interface IEMHMeasurementValue extends chargeTransparencyRecord.IMeasurementValue
 {
@@ -161,6 +164,11 @@ export class EMHCrypt01 extends ACrypt {
                 cryptoResult = { status: chargyInterfaces.VerificationResult.InvalidMeasurement };
                 return setResult(cryptoResult.status);
             }
+            const session = measurementValue.measurement.chargingSession;
+            const authorization = session.authorizationStart?.["@id"] ?? "";
+            const binaryAuthorization = session["@context"] === edlXMLSessionContext;
+            if (binaryAuthorization && !/^[0-9a-f]{256}$/iu.test(authorization))
+                throw new Error("Expected the complete EDL authorization field");
             cryptoResult = {
                 status:                       chargyInterfaces.VerificationResult.InvalidSignature,
                 meterId:                      chargyLib.SetHex        (cryptoBuffer, measurementValue.measurement.energyMeterId,                                                                  0),
@@ -173,7 +181,8 @@ export class EMHCrypt01 extends ACrypt {
                 scale:                        chargyLib.SetInt8       (cryptoBuffer, descriptor.scale,                                                                                            30),
                 value:                        chargyLib.SetUInt64D    (cryptoBuffer, measurementValue.value,                                                                                     31,  true),
                 logBookIndex:                 chargyLib.SetHex        (cryptoBuffer, measurementValue.logBookIndex,                                                                              39, false),
-                authorizationStart:           chargyLib.SetText       (cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.["@id"]   ?? "",                           41),
+                authorizationStart:           binaryAuthorization ? chargyLib.SetHex(cryptoBuffer, authorization, 41)
+                                                                  : chargyLib.SetText(cryptoBuffer, authorization, 41),
                 authorizationStartTimestamp:  chargyLib.SetTimestamp32(cryptoBuffer, measurementValue.measurement.chargingSession.authorizationStart?.timestamp ?? measurementValue.timestamp,  169)
             };
         }
@@ -256,8 +265,11 @@ export class EMHCrypt01 extends ACrypt {
                                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
                             }
 
-                            if (signatureValid)
+                            if (signatureValid) {
+                                rememberSignature(cryptoResult, "EMHCrypt01", "ECDSA-secp192r1-SHA256",
+                                                  cryptoResult.publicKey ?? "", new Uint8Array(buffer));
                                 return setResult(chargyInterfaces.VerificationResult.ValidSignature);
+                            }
 
                             // Structurally valid, but the signature does not match the signed data.
                             this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");

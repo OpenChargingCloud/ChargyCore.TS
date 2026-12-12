@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
@@ -67,3 +68,45 @@ writeFileSync(new URL("long-term.json", out), serializeLongTermReport(report));
 writeFileSync(new URL("long-term.cose", out), signature);
 console.log({ beforeRenewal: retirement.preservation, withoutRenewal: expired.preservation,
     renewed: report.preservation, measurement: report.measurements[0].historicalStatus, replay: report.reproduced });
+
+// Separately published test fingerprints. Never build an allowlist from the
+// untrusted package under review. The pins here belong only to this fixture.
+const evName = "full-session-ctr-ev.json";
+const evData = readFileSync(new URL("CTR-EV/" + evName, input));
+const ev = JSON.parse(evData.toString("utf8"));
+const actors = [
+    { subject: "urn:ev:fixture:1", keyId: "363b91cc982452b82ebd0195c163c65399e46dcbba27fb04959665808e0e53d5" },
+    { subject: "urn:evse:fixture:1", keyId: "50988344c72a75a498ff81519afcd3a414bc9443b372aa7e13efd96ea20188ae" }
+];
+const evVerification = {
+    createdAt: new Date("2026-12-10T00:00:00Z"),
+    evPublicKeys: [...ev.electricVehicles[0].publicKeys, ...ev.chargingStations[0].publicKeys].map(k => ({ ...k, id: k["@id"] }))
+};
+for (const [i, k] of evVerification.evPublicKeys.entries()) {
+    if (k.subject !== actors[i]?.subject || createHash("sha256").update(Buffer.from(k.value, "hex")).digest("hex") !== actors[i].keyId)
+        throw new Error("Unexpected EV test key");
+}
+const evPackage = await createVerificationEvidencePackage([{ name: evName, data: evData }], {
+    verification: evVerification, signing: { manifestKey: producer }
+});
+const evArchive = appendEvidenceTimestamp(evPackage, signEvidenceTimeRequest(createEvidenceTimeRequest(evPackage), year(2027), clock));
+const history = { bindings: actors.flatMap((actor, i) =>
+    ["measurement", "clockComparison", "confirmation", "scheduledReading"].map(profile => ({
+        ...actor, profile, role: i === 0 ? "electricVehicle" : profile === "scheduledReading" ? "chargingStation" : "stationCountersignature",
+        validFrom: year(2026), validUntil: year(2027)
+    }))) };
+const assessment = await verifyLongTermEvidence(evArchive, {
+    evaluatedAt: year(2029), approvedPolicySha256: evidencePolicySha256(evVerification),
+    trust: { trustedManifestSigner: producer.publicKey() }, timeAuthorities: [clock.publicKey()], history,
+    policy: { ...policy, keys: [...policy.keys, ...actors.map(({ keyId }) => ({
+        keyId, validFrom: year(2026), validUntil: year(2028), revokedFrom: null, checkedThrough: year(2029)
+    }))] }
+});
+const signedHistory = signLongTermReport(assessment, auditor);
+if (!assessment.reproduced || !assessment.signatures.some(s => s.role === "stationCountersignature" && s.historicalStatus === "supported") ||
+    !verifyLongTermReport(signedHistory, assessment, auditor.publicKey()))
+    throw new Error("Unexpected historical signature verification result");
+writeFileSync(new URL("ev-history.vepl", out), evArchive);
+writeFileSync(new URL("ev-history.json", out), serializeLongTermReport(assessment));
+writeFileSync(new URL("ev-history.cose", out), signedHistory);
+console.log({ history: assessment.historySha256, signatures: assessment.signatures.length });

@@ -61,7 +61,7 @@ export class OCPI
 
         //#region Old chargeIT container format
 
-        if (jsonContextInformation === "")
+        if (jsonContextInformation === "" && (SomeJSON["@context"] === undefined || typeof SomeJSON["@context"] === "string"))
         {
 
             const encoding_method = SomeJSON["encoding_method"];
@@ -71,7 +71,7 @@ export class OCPI
             if (!chargyLib.isMandatoryString(encoding_method))
                 errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("MissingOrInvalidEncodingMethod")));
 
-            if (!chargyLib.isMandatoryString(public_key))
+            if (!chargyLib.isMandatoryString(public_key) || public_key.trim() === "")
                 errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("MissingOrInvalidPublicKey")));
 
             if (!chargyLib.isMandatoryJSONArray(signed_values))
@@ -90,10 +90,9 @@ export class OCPI
                 signed_values.length > 0)
             {
 
-                const firstSignedData = chargyLib.asString(chargyLib.asJSONObject(signed_values[0])?.["signed_data"]);
-
-                if (firstSignedData != null &&
-                    firstSignedData.length > 0)
+                const documents = signed_values.map(value =>
+                    chargyLib.asString(chargyLib.asJSONObject(value)?.["signed_data"]) ?? "");
+                if (documents.every(value => value.trim().length > 0))
                 {
 
                     //#region Optional container infos (placeInfo, meterInfo, ...)
@@ -171,11 +170,12 @@ export class OCPI
 
                     //#endregion
 
-                    return new OCMF(this.chargy).TryToParseOCMFDocument(
-                               firstSignedData,
+                    return new OCMF(this.chargy).TryToParseOCMFDocuments(
+                               documents,
                                chargyLib.asString(public_key),
-                               encoding_method,
-                               containerInfos
+                               undefined,
+                               containerInfos,
+                               true
                            );
 
                 }
@@ -266,6 +266,16 @@ export class OCPI
 
                 const signedMeterValues                          = SomeJSON["signedMeterValues"];
 
+
+                for (const [object, fields] of [
+                    [SomeJSON, ["meterInfo", "connectorInfo", "chargingCostsInfo"]],
+                    [chargingCostsInfo, ["reservation", "energy", "time", "idle", "flat"]]
+                ] as const) {
+                    for (const field of fields) {
+                        if (object?.[field] !== undefined && !chargyLib.isMandatoryJSONObject(object[field]))
+                            errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid OCPI object: " + field)));
+                    }
+                }
 
                 if (!chargyLib.isMandatoryString(chargingSessionId))
                     errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Missing or invalid charge transparency record identification!")));
@@ -535,7 +545,7 @@ export class OCPI
                     errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("MissingOrInvalidSignedMeterValues")));
                     secondaryErrors += 2*39;
                 }
-                else
+                else if (errors.length === 0)
                 {
 
                     const firstSMV   = chargyLib.asJSONObject(signedMeterValues[0]);
@@ -577,69 +587,8 @@ export class OCPI
                         "chargingStationOperators": [
                             {
 
-                                "@id":                      "chargeITmobilityCSO",
-                                "description": {
-                                    "de":                   "chargeIT mobility GmbH - Charging Station Operator Services"
-                                },
-
-                                "contact": {
-                                    "email":                    "info@chargeit-mobility.com",
-                                    "web":                      "https://www.chargeit-mobility.com",
-                                    "logoUrl":                  "http://www.chargeit-mobility.com/fileadmin/BELECTRIC_Drive/templates/pics/chargeit_logo_408x70.png",
-                                    "publicKeys": [
-                                        {
-                                            "algorithm":        "secp192r1",
-                                            "format":           "DER",
-                                            "encoding":         "hex",
-                                            "value":            "042313b9e469612b4ca06981bfdecb226e234632b01d84b6a814f63a114b7762c34ddce2e6853395b7a0f87275f63ffe3c",
-                                            "signatures": [
-                                                {
-                                                    "@id":        "...",
-                                                    "algorithm":  "secp192r1",
-                                                    "format":     "DER",
-                                                    "value":      "????"
-                                                }
-                                            ]
-                                        },
-                                        {
-                                            "algorithm":        "secp256k1",
-                                            "format":           "DER",
-                                            "encoding":         "hex",
-                                            "value":            "04a8ff0d82107922522e004a167cc658f0eef408c5020f98e7a2615be326e61852666877335f4f8d9a0a756c26f0c9fb3f401431416abb5317cc0f5d714d3026fe",
-                                            "signatures":       [ ]
-                                        }
-                                    ]
-                                },
-
-                                "support": {
-                                    "hotline":                  "+49 9321 / 2680 - 700",
-                                    "email":                    "service@chargeit-mobility.com",
-                                    "web":                      "https://cso.chargeit.charging.cloud/issues"
-                                    // "mediationServices":        [ "GraphDefined Mediation" ],
-                                    // "publicKeys": [
-                                    //     {
-                                    //         "algorithm":        "secp256k1",
-                                    //         "format":           "DER",
-                                    //         "value":            "04a8ff0d82107922522e004a167cc658f0eef408c5020f98e7a2615be326e61852666877335f4f8d9a0a756c26f0c9fb3f401431416abb5317cc0f5d714d3026fe",
-                                    //         "signatures":       [ ]
-                                    //     }
-                                    // ]
-                                },
-
-                                "privacy": {
-                                    "contact":                  "Dr. iur. Christian Borchers, datenschutz süd GmbH",
-                                    "email":                    "datenschutz@chargeit-mobility.com",
-                                    "web":                      "http://www.chargeit-mobility.com/de/datenschutz/"
-                                    // "publicKeys": [
-                                    //     {
-                                    //         "algorithm":        "secp256k1",
-                                    //         "format":           "DER",
-                                    //         "value":            "04a8ff0d82107922522e004a167cc658f0eef408c5020f98e7a2615be326e61852666877335f4f8d9a0a756c26f0c9fb3f401431416abb5317cc0f5d714d3026fe",
-                                    //         "signatures":       [ ]
-                                    //     }
-                                    // ]
-                                },
-
+                                // The wrapper has no authenticated CSO identity or keys.
+                                "@id": "",
                                 "chargingStations": [
                                     {
                                         "@id":                      evseIdStr.substring(0, evseIdStr.lastIndexOf("*")),
@@ -677,38 +626,14 @@ export class OCPI
 
                     //#endregion
 
-                    if      (smvContext?.startsWith("https://www.chargeit-mobility.com/contexts/bsm-ws36a-json") === true)
+                    if (smvContext === "https://www.chargeit-mobility.com/contexts/bsm-ws36a-json-v0" ||
+                        smvContext === "https://www.chargeit-mobility.com/contexts/bsm-ws36a-json-v1")
                         return new BSMCrypt01(this.chargy).tryToParseBSM_WS36aMeasurements(CTR, evseIdStr, chargyLib.asString(chargingStation_controllerSoftwareVersion) ?? null, signedMeterValues);
 
-                    if (smvContext?.startsWith("ALFEN") === true)
+                    if (smvContext === "ALFEN")
                         return new Alfen(this.chargy).TryToParseALFENFormat(
                                    signedMeterValues.map(value => chargyLib.asString(chargyLib.asJSONObject(value)?.["payload"]) ?? ""),
-                                   {
-                                    //    chargingSessions: [{
-                                    //       "@id":            chargingSessionId ?? ""
-                                    //    }],
-                                    //  //  EVSEId:              evseId,
-                                    //    chargingStations: [{
-                                    //       manufacturer:     chargingStation_manufacturer,
-                                    //       type:             chargingStation_type,
-                                    //       serialNumber:     chargingStation_serialNumber,
-                                    //       firmwareVersion:  chargingStation_controllerSoftwareVersion,
-                                    //       legalCompliance:  {
-                                    //           conformity: [{
-
-                                    //               freeText:  chargingStation_compliance
-                                    //           }],
-                                    //           calibration: [{
-                                    //               freeText:  chargingStation_calibration
-                                    //           }]
-                                    //       },
-                                    //       geoLocation:      { "lat":    geoLocation_lat, "lng":        geoLocation_lon },
-                                    //       address:          { "street": address_street,  "postalCode": address_zipCode, "city": address_town, "country": address_country }
-                                    //   }],
-                                    //   energyMeter:          meterInfo,
-                                    //   connector:            connectorInfo,
-                                    //   chargingCosts:        chargingCostsInfo
-                                   });
+                                   {});
 
                 }
 
@@ -716,7 +641,7 @@ export class OCPI
                     status:     chargyInterfaces.SessionVerificationResult.InvalidSessionFormat,
                     errors:     errors,
                     warnings:   warnings,
-                    certainty: (numberOfFormatChecks - errors.length - secondaryErrors)/numberOfFormatChecks
+                    certainty: Math.max(0, (numberOfFormatChecks - errors.length - secondaryErrors)/numberOfFormatChecks)
                 }
 
             }
@@ -727,7 +652,7 @@ export class OCPI
                     message:    this.chargy.GetMultilanguageText("Exception occured: " + (exception instanceof Error ? exception.message : String(exception))),
                     errors:     errors,
                     warnings:   warnings,
-                    certainty: (numberOfFormatChecks - errors.length - secondaryErrors)/numberOfFormatChecks
+                    certainty: Math.max(0, (numberOfFormatChecks - errors.length - secondaryErrors)/numberOfFormatChecks)
                 }
             }
 

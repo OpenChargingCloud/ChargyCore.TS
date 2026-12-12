@@ -2,6 +2,32 @@
 
 > **Sprache / Language:** [English (`AUDIT.md`)](AUDIT.md) | **Deutsch (`AUDIT.de.md`)**
 
+### Prüfbare Anforderungen und Bedrohungsmodell
+
+Die [Unterstützungsmatrix mit Bedrohungsmodell](Traceability.de.md) und die
+[maschinenlesbare Matrix](audit-matrix.json) verwenden stabile Projekt-IDs.
+Sie bezeichnen technische Anforderungen und enthalten keine rechtliche
+Konformitätsaussage. Beispielsweise verknüpft `CHARGY-XML-001` den EDL-Import,
+die EMH-Prüfung, den Originalvektor und konkrete Node-Tests mit dem Risiko
+mehrdeutiger Container. Schlüsselautorisierung, Zeitgenauigkeit und
+Vollständigkeit sind getrennt von der Signatur zu beurteilen.
+
+Im Quellrepository prüft `npm run audit:verify` das Schema, die Verweise,
+die Aktualität beider Sprachfassungen und die Zweigabdeckung. Pro referenzierter
+Datei und Testtitel muss genau ein bestandener Test vorliegen.
+`artifacts/audit-evidence.json` zusammen mit Matrix und Build-Manifesten
+archivieren. Der lokale Nachweis ist unsigniert und enthält HEAD sowie
+eine Kennzeichnung lokaler Änderungen. Für Revisionsvergleiche eine saubere
+Arbeitskopie verwenden. Quellcode- und Testverweise benötigen auch beim
+npm-Paket den zugehörigen Quellstand.
+
+Bei Änderungen mit `npm run audit:impact -- src/OCPI.ts` beginnen.
+Gemeinsame Hilfsfunktionen, neue Dateien und indirekte Abhängigkeiten
+zusätzlich manuell prüfen. JSON aktualisieren, `npm run audit:generate`
+ausführen und beide Sprachfassungen vor dem Prüflauf kontrollieren.
+Für dieselbe Eigenschaft die ID beibehalten, bei verändertem Abnahmekriterium
+eine neue vergeben. Die Matrix erfasst ausgewählte Prüfziele.
+
 Dieses Dokument ist der zentrale technische Audit-Leitfaden für die Bibliothek **`@open-charging-cloud/chargy-core`** (`ChargyCore.TS`). Es richtet sich sowohl an Prüfstellen im gesetzlichen Mess- und Eichrecht (**Physikalisch-Technische Bundesanstalt (PTB)**, insb. AG 8.51 Metrologiesoftware / FB 2.3) als auch an **Benannte Stellen nach EU CRA** sowie an **NIS2-regulierte Ladeinfrastrukturbetreiber (CPOs, Stadtwerke, eMSPs)** und deren Prüfer im Umfeld des **BSI**.
 
 > Dieser Leitfaden ordnet technische Nachweise den jeweiligen Prüfaufgaben zu. Die Bewertung des konkreten Produkts, seiner Einsatzumgebung und der Betreiberpflichten bleibt gesondert erforderlich.
@@ -335,9 +361,23 @@ Die Beispielschlüssel sind öffentlich, die Fristen und Uhrzeiten simuliert.
    Ein nachträglicher Widerruf mit Wirkung vor der Übergabe kann die
    frühere Bewertung ändern. Fehlende Statusdaten führen zu `unproven`.
 4. Archivschutz, Wiederholbarkeit, Signaturprüfung und Zählerautorisierung
-   getrennt prüfen. Die historische Messwertbewertung erfasst verifizierte
+   getrennt prüfen. Die historische Messwertbewertung in v1 erfasst verifizierte
    OCMF-Nachweise. Weitere Messwerte stehen in `unassessedReadings`.
    Der Kern prüft keine RFC-3161-Token oder X.509-Widerrufslisten.
+5. Für [v2](LongTermVerification.md#historical-signatures-and-publications-in-v2)
+   `npm run test:node -- tests/SignatureHistory.tests.ts` ausführen und
+   `ev-history.json` mit der eigenen Prüfung von `ev-history.vepl` vergleichen.
+   Die extern freigegebenen SHA-256-Werte für Richtlinie und Zuordnungen
+   mit `policySha256` und `historySha256` abgleichen. Je Signatur den
+   Schlüssel, die Rolle, die Identität und das halboffene Zeitintervall
+   am Ereignis prüfen. Die Gegenzeichnung setzt historisch belegte
+   Erstsignaturen voraus. Eine ChargePoint-Sitzungssignatur belegt keine
+   einzelnen Messwertsignaturen.
+6. In `publications` die tatsächlich bestätigten Betreiber und Witnesses
+   von den Kandidaten unterscheiden. Den Widerruf eines erforderlichen
+   Witness vor dem ersten Archivnachweis simulieren und die Auswirkung
+   auf Quorum und OCMF-Zuordnung prüfen. Fehlende Statusdaten dürfen
+   keine historische Freigabe bewirken.
 
 ### Audit-Paket und Entscheidungsprotokoll prüfen
 
@@ -528,6 +568,6 @@ Für eine objektive Audit-Bewertung werden bekannte Abgrenzungen und bewusste Ni
 | Punkt | Aktueller Stand | Bewertung & Begründung |
 |---|---|---|
 | **PTB-Container** | [Referenzfall](../tests/fixtures/POISession/completed-session-with-evse-proof.chargy) mit 1000 und 1011 kWh, getrennten B/E-Signaturen und 11 kWh Differenz | [Tests](../tests/PTBContainer.tests.ts) vergleichen beide Hashes und Signaturen mit Node/OpenSSL. Das doppelte Startdokument prüft nur die Hüllendaten. `ValidSignature` allein belegt weder Vollständigkeit noch Schlüsselautorisierung. |
-| **Testabdeckung** | `GDFCrypt01.ts`, `OCPI.ts`, `XMLContainer.ts` | Vor einer Prüfung dieser Formate aktuelle Branch-Abdeckung prüfen und Herstellerreferenzen ergänzen. |
+| **Testabdeckung** | `GDFCrypt01.ts`, `OCPI.ts`, `XMLContainer.ts` | Die Mindestwerte der Zweigabdeckung in Node sind 80 %, 90 % und 92 %. Der GDF-Vektor ist synthetisch. Das EDL-Beispiel stammt aus der XML-Dokumentation. Eine Herstellerbestätigung steht jeweils aus. |
 | **Bezugsenergie** | `verificationResult.totalEnergyPlausibility` beim Import über `Chargy`, Standardregel `> 1500 kWh` | `plausible` oder `implausible` für bewertete Register. Ohne gültige Sitzungssignatur, geeignete Messreihe oder nutzbare Regel gilt `not-evaluated`. Negative Bezugsdifferenzen sind auch ohne Regel unplausibel. Rückspeisung zählt separat. |
 | **Erweiterungen** | `ML-DSA`, `EdDSA`, `LiveLink`, BET | Prüfprofil und Testabdeckung pro Laufzeit festlegen. Gemeinsam genutzte Funktionen nach Abschnitt 8 bewerten. |

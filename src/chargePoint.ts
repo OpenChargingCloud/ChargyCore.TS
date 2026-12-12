@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { rememberSignature, ecdsaProfile } from "./ReplayFacts";
 import { Buffer } from 'buffer';
 import type { Chargy }                     from './chargy'
 import { decodeDERECDSASignature }           from './ASN1'
@@ -865,6 +866,7 @@ export class ChargePointCrypt01 extends ACrypt {
                     {
 
                         chargingSession.publicKey = publicKey;
+                        rememberSignature(chargingSession, "ChargePoint", ecdsaProfile(algorithm), publicKey.value, plainText);
 
                         switch (algorithm)
                         {

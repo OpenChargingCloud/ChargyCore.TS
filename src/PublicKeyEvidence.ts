@@ -16,6 +16,7 @@
  */
 
 
+import { carryCheckpointReader } from "./ReplayFacts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
@@ -135,11 +136,11 @@ export async function verifyPublicKeyEvidence(
             association: request.association, evaluatedAt: request.evaluatedAt, bindings: result.bindings
         });
         if (!matches(request, meterKeyTrust.bindings)) return { status: "invalid", reason: "binding-mismatch" };
-        return {
+        return carryCheckpointReader(result, {
             status: "verified", context, meterKeyTrust,
             evidenceSha256: bytesToHex(sha256(new TextEncoder().encode(json))),
             ...(result.publications === undefined ? {} : { publications: structuredClone(result.publications) })
-        };
+        } as const);
     } catch {
         return { status: "invalid", reason: "verifier-error" };
     }

@@ -24,7 +24,7 @@ import { BSMCrypt01 }                       from './BSMCrypt01'
 import { ChargeIT }                         from './chargeIT'
 import { ChargePoint, ChargePointCrypt01 }  from './chargePoint'
 import { EDL40Crypt01 }                     from './EDL40'
-import { EMHCrypt01 }                       from './EMHCrypt01'
+import { EMHCrypt01, edlXMLSessionContext } from './EMHCrypt01'
 import { GDFCrypt01 }                       from './GDFCrypt01'
 import { Mennekes, MennekesCrypt01 }        from './Mennekes'
 import { OCMF, OCMFv1_x }                   from './OCMF'
@@ -1841,18 +1841,13 @@ export class Chargy {
 
                         // The SAFE transparency software v1.0 does not understand its own
                         // XML namespace. Therefore we have to guess the format.
-                        if (XMLDocument.documentElement.localName === "ChargingProcess" ||
-                            XMLDocument.documentElement.localName === "Billing")
+                        if (XMLDocument.documentElement.localName === "signedMeterValues")
+                            processedFile.result = new XMLContainer(this).tryToParseXMLContainer(XMLDocument);
+                        else if (XMLDocument.documentElement.localName === "ChargingProcess" ||
+                                 XMLDocument.documentElement.localName === "Billing")
                             processedFile.result = await new Mennekes(this).tryToParseMennekesXML(XMLDocument);
                         else
                             processedFile.result = await new SAFEXML(this).tryToParseSAFEXML(XMLDocument);
-
-                        // Maybe another XML format, e.g. the XML container format?
-                        if (processedFile.result.status === chargyInterfaces.SessionVerificationResult.InvalidSessionFormat &&
-                            chargyLib.getElementsByLocalName(XMLDocument, "chargingStation").length === 0)
-                        {
-                            processedFile.result = new XMLContainer(this).tryToParseXMLContainer(XMLDocument);
-                        }
 
                     }
 
@@ -2035,11 +2030,18 @@ export class Chargy {
                         if (embedded) indexEmbeddedProofs(JSONContent, JSONContent, originals, proofIndex, embedded);
                     }
 
+                    else if ((JSONContext === undefined || JSONContext === "") &&
+                             JSONContent["encoding_method"] === "OCMF" && "signed_values" in JSONContent)
+                        processedFile.result = await new OCPI(this).tryToParseOCPIFormat(JSONContent);
+
                     else if (chargyLib.isMandatoryString(JSONContext))
                     {
 
                         if (JSONContext.startsWith("https://open.charging.cloud/contexts/publicKey+json"))
                             processedFile.result = JSONContent as publicKeyInfo.IPublicKey;
+
+                        else if (JSONContext === "https://open.charging.cloud/contexts/ocpi-2.1")
+                            processedFile.result = await new OCPI(this).tryToParseOCPIFormat(JSONContent);
 
                         else if (JSONContext.startsWith("https://www.lichtblick.de/contexts/charging-station-json") ||
                                  JSONContext.startsWith("https://www.eneco.com/contexts/charging-station-json")     ||
@@ -3095,6 +3097,7 @@ export class Chargy {
                 }
                 break;
 
+            case edlXMLSessionContext:
             case "https://open.charging.cloud/contexts/SessionSignatureFormats/EMHCrypt01+json":
                 {
                     const method = new EMHCrypt01(this, getMeter);

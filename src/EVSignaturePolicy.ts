@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import { receiptScope } from "./ReplayFacts";
 import { asJSONObject, type JSONObject } from './interfaces/chargyLib';
 import { sourceDocument } from './CTRSource';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
@@ -199,6 +200,9 @@ export function verifyEVSignatures(object: JSONObject, document: JSONObject,
         const authorization = math.status !== "validSignature" || findings.some(f => f.severity === "error")
             ? "rejected" : findings.length ? "unproven" : "authorized";
         assessments.push({ index, coveredProperties, contextBound, issuerBound, authorization, findings });
+        receiptScope.set(math, { profile: policy.receipt, subject: expectedSubject ?? null,
+            role: counter ? "stationCountersignature" : party,
+            timestamp: object[policy.receipt === "scheduledReading" ? "issuedAt" : "timestamp"] });
         return math;
     });
     const validCount = signatures.filter(s => s.status === "validSignature").length;

@@ -92,7 +92,12 @@ export type { IMeterKeyTrustPolicy, IMeterKeyEvidence, IMeterKeySource, IMeterKe
 export * from "./VerificationReportSchema";
 export { verificationReportContentType, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          signVerificationReportCose, verifyVerificationReportCose, type VerificationReportCoseResult } from "./VerificationReportCose";
-export * from "./VerificationEvidencePackage";
+export {
+    evidencePackageContext, evidenceManifestContentType, evidencePolicySha256, createVerificationEvidencePackage,
+    decodeVerificationEvidencePackage, reproduceEvidencePackage, type SoftwareEvidence, type IEvidenceArtifact,
+    type IEvidenceManifest, type IEvidencePackageOptions, type IEvidencePackageTrust, type IOpenedEvidencePackage,
+    type IEvidenceReproduction, type EvidenceReplayOptions
+} from "./VerificationEvidencePackage";
 export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceTimeRequest, signEvidenceTimeRequest,
          appendEvidenceTimestamp, extractOriginalEvidencePackage, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
 } from "./EvidenceTimestamps";
