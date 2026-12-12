@@ -26,6 +26,11 @@ versions and are always listed first below.
 
 ### Added
 
+- Offline long-term verification with a versioned external algorithm and
+  key history, COSE time attestations, hash renewal and ML-DSA or hybrid
+  migration. The VEPL wrapper retains the original VEP. A separately
+  signable assessment distinguishes archive continuity, report replay
+  and historical OCMF authorization.
 - Opt-in verification report v4 and decision log entries for EV energy
   balances. Propagate absolute and relative uncertainties with coverage
   factors, correlated endpoints, explicit quantization and alignment terms.

@@ -354,6 +354,16 @@ replay with an independently approved policy and compare individual findings.
 The [decision log](documentation/VerificationEvidencePackage.md#decision-log-v1)
 also works with existing reports v1 through v3.
 
+## Long-term verification
+
+[Long-term verification](documentation/LongTermVerification.md) preserves the
+original VEP and renews its protection with independently signed COSE timestamps.
+An offline assessment compares algorithm, key and revocation histories at
+measurement, proof and evaluation time. It records gaps in protection and
+supports migration to ML-DSA or hybrid signatures. Run
+`node scripts/create-long-term-example.mjs` after building to exercise the
+full path using simulated time authorities.
+
 ## Measurement uncertainty and EV energy balances
 
 An optional [v4 verification report](documentation/VerificationReport.md#energy-balances-in-v4)

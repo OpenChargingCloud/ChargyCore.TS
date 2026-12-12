@@ -304,6 +304,22 @@ Review the evidence for correlation and quantization assumptions separately.
 EV meter calibration claims and DCC references are unverified. They do not
 authorize a correction or establish metrological traceability.
 
+### Review long-term cryptographic evidence
+
+After building, run `node scripts/create-long-term-example.mjs` and
+`npm run test:node -- tests/LongTermVerification.tests.ts`. Check the
+[VEPL profile](LongTermVerification.md) against independently selected time
+authorities, effective revocation dates and algorithm cutoffs. The example
+uses public keys and simulated times. Confirm that the original VEP is
+unchanged and that the SHA-512 renewal covers every earlier COSE token.
+Keep an independent archive head digest to detect rollback.
+
+Compare the simulated 2045 outcomes with and without renewal. Confirm that an
+expired protector cannot be repaired after the cutoff. Check `firstProvenAt`
+as an upper bound on existence, separate from meter and producer timestamps.
+Inspect replay, OCMF authorization and `unassessedReadings` independently.
+The COSE time authority and external status history require separate review.
+
 ### Review the evidence package and decision log
 
 1. With WWCP/POI installed, run `npm run build` and `node scripts/create-evidence-example.mjs`.

@@ -314,6 +314,31 @@ für die zeitliche Zuordnung. Diese Werte dienen ausschließlich dem Test.
    aus der Quelle. `calibration.verification` lautet `notEvaluated`. Weder
    eine Kalibrierkorrektur noch ein Vertrauensurteil wird daraus abgeleitet.
 
+### Kryptographische Langzeitverifikation
+
+Nach dem Build `node scripts/create-long-term-example.mjs` und
+`npm run test:node -- tests/LongTermVerification.tests.ts` ausführen.
+Das [VEPL-Profil](LongTermVerification.md) verwendet eigene COSE-Zeitnachweise.
+Die Beispielschlüssel sind öffentlich, die Fristen und Uhrzeiten simuliert.
+
+1. Das ursprüngliche VEP mit `extractOriginalEvidencePackage` byteweise
+   vergleichen. Jede Erneuerung muss das VEP und alle früheren COSE-Token mit
+   dem neuen Hashverfahren binden. Den letzten Archivhash separat hinterlegen,
+   um das Zurücksetzen auf eine kürzere gültige Kette zu erkennen.
+2. Schlüssel der Zeitstellen, Algorithmusfristen und Widerrufshistorie
+   unabhängig freigeben. Die Zeitstelle muss Zeitquelle, Schlüssel und
+   Schutz gegen Rückdatierung selbst absichern. Weder `createdAt` noch
+   die Zähleruhr beweisen den Zeitpunkt der Signatur. `firstProvenAt`
+   gibt eine obere Grenze für den Existenzzeitpunkt der Paketbytes an.
+3. Im Testjahr 2045 ergibt sich ohne rechtzeitige Erneuerung `broken`,
+   nach Erneuerung mit ML-DSA-65 und SHA-512 im Jahr 2031 `preserved`.
+   Ein nachträglicher Widerruf mit Wirkung vor der Übergabe kann die
+   frühere Bewertung ändern. Fehlende Statusdaten führen zu `unproven`.
+4. Archivschutz, Wiederholbarkeit, Signaturprüfung und Zählerautorisierung
+   getrennt prüfen. Die historische Messwertbewertung erfasst verifizierte
+   OCMF-Nachweise. Weitere Messwerte stehen in `unassessedReadings`.
+   Der Kern prüft keine RFC-3161-Token oder X.509-Widerrufslisten.
+
 ### Audit-Paket und Entscheidungsprotokoll prüfen
 
 1. Mit installiertem WWCP/POI nach `npm run build` das Beispiel über

@@ -3,6 +3,11 @@ import i18n from "@open-charging-cloud/chargy-core/i18n.json";
 import { CoseAlgorithms, CoseCurves, CoseKey, compositePublicKeyFor, compositeSign } from "@vanaheimr/cose";
 import {
   createVerificationReport,
+  appendEvidenceTimestamp,
+  createEvidenceTimeRequest,
+  signEvidenceTimeRequest,
+  verifyLongTermEvidence,
+  longTermKeyId,
   createVerificationEvidencePackage,
   decodeVerificationEvidencePackage,
   reproduceEvidencePackage,
@@ -83,6 +88,27 @@ describe("browser package entry", () => {
       decision: "indeterminate", residual: "0 J", varianceJoulesSquared: "137712960000"
     });
     expect((await reproduceEvidencePackage(bytes, { trust, verification })).reproduced).toBe(true);
+  });
+
+  test("checks independent archive time and ML-DSA renewal in Chromium", async () => {
+    const key = CoseKey.fromPrivateScalar(CoseCurves.P384, new Uint8Array(48).fill(8), { algorithm: CoseAlgorithms.ES384 });
+    const clock = CoseKey.fromAkpSeed(CoseAlgorithms.MLDSA65, new Uint8Array(32).fill(6));
+    const vep = await createVerificationEvidencePackage([
+      { name: "session.chargy", data: new TextEncoder().encode(historical) }
+    ], { signing: { manifestKey: key } });
+    const token = signEvidenceTimeRequest(createEvidenceTimeRequest(vep, "SHA-512"), Date.UTC(2027, 0), clock);
+    const result = await verifyLongTermEvidence(appendEvidenceTimestamp(vep, token), {
+      evaluatedAt: Date.UTC(2030, 0), trust: { trustedManifestSigner: key.publicKey() }, timeAuthorities: [clock.publicKey()],
+      policy: {
+        id: "browser", version: 1,
+        algorithms: ["ES384", "SHA-512", "ML-DSA-65"].map(algorithm => ({
+          algorithm, validFrom: 0, deprecatedFrom: null, forbiddenFrom: null
+        })),
+        keys: [key, clock].map(k => ({ keyId: longTermKeyId(k), validFrom: 0, validUntil: Date.UTC(2050, 0),
+          revokedFrom: null, checkedThrough: Date.UTC(2030, 0) }))
+      }
+    });
+    expect(result).toMatchObject({ firstProvenAt: Date.UTC(2027, 0), preservation: "preserved", reproduced: true });
   });
 
   test("opens and replays a signed VEP and its decision log offline", async () => {

@@ -1,0 +1,259 @@
+/*
+ * Copyright (c) 2018-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of ChargyCore <https://github.com/OpenChargingCloud/ChargyCore.TS>
+ *
+ * Licensed under the Affero GPL license, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.gnu.org/licenses/agpl.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
+import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
+import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoUtils";
+import { reproduceEvidencePackage, type EvidenceReplayOptions } from "./VerificationEvidencePackage";
+import { signEvidencePayload, verifyEvidencePayload } from "./VerificationReportCose";
+import type { IVerificationReport } from "./VerificationReportSchema";
+import { evidenceTimestampContentType, instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
+import { PolicyTimeline, type ILongTermPolicy, type ICryptoAssessment } from "./LongTermPolicy";
+import { MAX_DECOMPRESSED_BYTES } from "./chargy";
+
+export const longTermReportContext = "https://open.charging.cloud/contexts/evqi/longTermVerification/v1";
+export const longTermReportContentType = "application/vnd.openchargingcloud.evqi-long-term-verification+cbor";
+
+export type LongTermVerificationOptions = EvidenceReplayOptions & {
+    readonly evaluatedAt: number;
+    readonly policy: ILongTermPolicy;
+    readonly timeAuthorities: readonly CoseKey[];
+    /** Pin a previously recorded head to detect a rollback to a valid shorter chain. */
+    readonly expectedArchiveSha512?: string;
+};
+
+type Preservation = "unproven" | "preserved" | "renewalRequired" | "broken";
+interface ISignatureHistory {
+    readonly signature: "valid";
+    readonly keyId: string | null;
+    readonly algorithm: string;
+    readonly atProof: ICryptoAssessment | null;
+    readonly atEvaluation: ICryptoAssessment;
+}
+export interface ITimestampAssessment {
+    readonly signature: "valid";
+    readonly keyId: string;
+    readonly algorithm: string;
+    readonly hash: EvidenceHash;
+    readonly tokenSha512: string;
+    readonly issued: ICryptoAssessment;
+    readonly protectedUntil: ICryptoAssessment;
+    readonly hashAtIssue: ICryptoAssessment["algorithm"];
+    readonly hashAtHandover: ICryptoAssessment["algorithm"];
+    readonly status: Preservation;
+}
+export interface IHistoricalMeasurement extends ISignatureHistory {
+    /** Pointer into the replayed report. Only verified OCMF readings expose signature algorithms. */
+    readonly pointer: string;
+    readonly documentSha256: string;
+    readonly authorization: string;
+    readonly atMeasurement: ICryptoAssessment | null;
+    readonly evidenceRevokedFrom: number | null;
+    readonly historicalStatus: "supported" | "rejected" | "unproven" | "chronologyConflict";
+}
+export interface ILongTermVerificationReport {
+    readonly "@context": typeof longTermReportContext;
+    readonly evaluatedAt: number;
+    readonly policy: ILongTermPolicy;
+    readonly policySha256: string;
+    readonly archiveSha512: string;
+    readonly packageSha512: string;
+    readonly originalReportSha256: string;
+    readonly replayReportSha256: string;
+    readonly reproduced: boolean;
+    readonly reportMatches: boolean;
+    readonly policyMatches: boolean;
+    readonly firstProvenAt: number | null;
+    /** Integrity continuity only. Never a verdict on a measurement, issuer or billing. */
+    readonly preservation: Preservation;
+    readonly timestamps: readonly ITimestampAssessment[];
+    readonly manifest: ISignatureHistory;
+    readonly reportSignature: ISignatureHistory | null;
+    readonly measurements: readonly IHistoricalMeasurement[];
+    readonly unassessedReadings: number;
+}
+
+const fresh = new WeakSet<ILongTermVerificationReport>();
+
+function freeze<T>(value: T): T {
+    if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+        for (const child of Object.values(value) as unknown[]) freeze(child);
+        Object.freeze(value);
+    }
+    return value;
+}
+
+function sha256Json(value: unknown): string {
+    return bytesToHex(sha256(canonicalJSONBytes(value)));
+}
+
+function signatureAlgorithm(key: CoseKey): string {
+    if (!key.algorithm) throw new Error("An explicit COSE signature algorithm is required");
+    return key.algorithm.name;
+}
+
+function invalid(a: ICryptoAssessment): boolean {
+    return a.algorithm === "forbidden" || a.key === "revoked" || a.key === "notYetValid" || a.key === "expired";
+}
+
+function assessTimestamp(issued: ICryptoAssessment, end: ICryptoAssessment,
+                         hashAtIssue: ICryptoAssessment["algorithm"], hashAtEnd: ICryptoAssessment["algorithm"]): Preservation {
+    const algorithms = [issued.algorithm, end.algorithm, hashAtIssue, hashAtEnd];
+    if (invalid(issued) || invalid(end) || algorithms.includes("forbidden")) return "broken";
+    if (issued.key !== "valid" || end.key !== "valid" || algorithms.includes("unknown")) return "unproven";
+    return algorithms.includes("deprecated") ? "renewalRequired" : "preserved";
+}
+
+function checkTimestamps(chain: ReturnType<typeof readEvidenceChain>, timeline: PolicyTimeline,
+                         options: LongTermVerificationOptions, producers: Set<string>): ITimestampAssessment[] {
+    const authorities = new Map<string, CoseKey>();
+    for (const key of options.timeAuthorities) {
+        const id = longTermKeyId(key);
+        if (producers.has(id) || authorities.has(id)) throw new Error("Ambiguous or non-independent time authority");
+        authorities.set(id, key);
+    }
+    return chain.tokens.map(({ stamp, keyId, bytes }, i) => {
+        const authority = authorities.get(keyId);
+        if (!authority) throw new Error("Unknown time authority");
+        const verified = verifyEvidencePayload(bytes, authority, evidenceTimestampContentType);
+        if (!verified.verified) throw new Error("Invalid timestamp signature");
+        if (stamp.issuedAt > options.evaluatedAt) throw new Error("Timestamp after evaluation time");
+        const at = chain.tokens[i + 1]?.stamp.issuedAt ?? options.evaluatedAt;
+        const issued = timeline.assess(verified.algorithm, keyId, stamp.issuedAt);
+        const protectedUntil = timeline.assess(verified.algorithm, keyId, at);
+        const hashAtIssue = timeline.algorithmAt(stamp.hash, stamp.issuedAt);
+        const hashAtHandover = timeline.algorithmAt(stamp.hash, at);
+        return { keyId, signature: "valid", algorithm: verified.algorithm, hash: stamp.hash, tokenSha512: bytesToHex(sha512(bytes)),
+            issued, protectedUntil, hashAtIssue, hashAtHandover,
+            status: assessTimestamp(issued, protectedUntil, hashAtIssue, hashAtHandover) };
+    });
+}
+
+function preservationOf(stamps: ITimestampAssessment[]): Preservation {
+    if (stamps.some(s => s.status === "broken")) return "broken";
+    if (stamps.some(s => s.status === "unproven")) return "unproven";
+    // A timely successor supersedes the earlier renewal warning.
+    return stamps.at(-1)?.status ?? "unproven";
+}
+
+function measurementsOf(report: IVerificationReport, timeline: PolicyTimeline, evaluatedAt: number,
+                        proof: number | null): Pick<ILongTermVerificationReport, "measurements" | "unassessedReadings"> {
+    const measurements: IHistoricalMeasurement[] = [];
+    let unassessedReadings = 0;
+    for (const [s, session] of report.sessions.entries()) {
+        const evidence = session.dimensions.keyEvidence;
+        const documents = new Map(evidence?.documents.map(d => [d.documentSha256, d]));
+        for (const [m, measurement] of session.measurements.entries()) {
+            for (const [r, reading] of measurement.readings.entries()) {
+                if (!reading.ocmf) { unassessedReadings++; continue; }
+                const { documentSha256, signatureAlgorithm: algorithm } = reading.ocmf;
+                const doc = documents.get(documentSha256);
+                const time = Date.parse(reading.timestamp ?? "");
+                const historical = evidence?.association === "historical-attestation";
+                const covered = historical && instant(time) && doc?.measurementTimes.includes(time) === true;
+                const sources = doc?.sources ?? [];
+                const ids = new Set(sources.map(source => source.spkiSha256));
+                const keyId = ids.size === 1 ? sources[0]?.spkiSha256 ?? null : null;
+                let revokedFrom: number | null = null;
+                for (const source of sources) {
+                    if (source.revokedFrom !== null && (revokedFrom === null || source.revokedFrom < revokedFrom))
+                        revokedFrom = source.revokedFrom;
+                }
+                const atMeasurement = instant(time) ? timeline.assess(algorithm, keyId, time, revokedFrom) : null;
+                const atProof = proof === null ? null : timeline.assess(algorithm, keyId, proof, revokedFrom);
+                let historicalStatus: IHistoricalMeasurement["historicalStatus"] = "unproven";
+                if (atMeasurement && (time > evaluatedAt || (atProof && time > atProof.at)))
+                    historicalStatus = "chronologyConflict";
+                else if (atMeasurement && invalid(atMeasurement))
+                    historicalStatus = "rejected";
+                else if (covered && session.dimensions.keyTrust === "verified" && doc.status === "verified" &&
+                         atMeasurement?.key === "valid" && atProof?.key === "valid" &&
+                         atMeasurement.algorithm === "acceptable" && atProof.algorithm === "acceptable")
+                    historicalStatus = "supported";
+                measurements.push({
+                    pointer: "/sessions/" + String(s) + "/measurements/" + String(m) + "/readings/" + String(r),
+                    documentSha256, signature: "valid", algorithm, keyId, authorization: session.dimensions.keyTrust,
+                    atMeasurement, atProof, atEvaluation: timeline.assess(algorithm, keyId, evaluatedAt, revokedFrom),
+                    historicalStatus, evidenceRevokedFrom: revokedFrom
+                });
+            }
+        }
+    }
+    return { measurements, unassessedReadings };
+}
+
+/** Verify and replay the original VEP. Evaluate separately under a caller-selected historical policy. */
+export async function verifyLongTermEvidence(
+    bytes: Uint8Array, options: LongTermVerificationOptions
+): Promise<ILongTermVerificationReport> {
+    const { evaluatedAt, trust, expectedArchiveSha512 } = options;
+    if (!instant(evaluatedAt) || bytes.length > MAX_DECOMPRESSED_BYTES) throw new Error("Invalid evaluation time or archive size");
+    const archiveSha512 = bytesToHex(sha512(bytes));
+    if (expectedArchiveSha512 !== undefined && expectedArchiveSha512 !== archiveSha512)
+        throw new Error("Unexpected evidence archive head");
+    const manifestKey = trust.trustedManifestSigner;
+    const reportKey = trust.trustedReportSigner;
+    if (!manifestKey) throw new Error("Long-term verification requires a trusted manifest signer");
+    const timeline = new PolicyTimeline(options.policy);
+    const chain = readEvidenceChain(bytes);
+    const producers = new Set([longTermKeyId(manifestKey)]);
+    if (reportKey) producers.add(longTermKeyId(reportKey));
+    const timestamps = checkTimestamps(chain, timeline, options, producers);
+    const preservation = preservationOf(timestamps);
+    const firstProvenAt = preservation === "preserved" || preservation === "renewalRequired"
+        ? timestamps[0]?.issued.at ?? null : null;
+    function signerHistory(key: CoseKey): ISignatureHistory {
+        const algorithm = signatureAlgorithm(key), keyId = longTermKeyId(key);
+        return { algorithm, keyId, signature: "valid", atEvaluation: timeline.assess(algorithm, keyId, evaluatedAt),
+            atProof: firstProvenAt === null ? null : timeline.assess(algorithm, keyId, firstProvenAt) };
+    }
+    const manifest = signerHistory(manifestKey);
+    const reportSignature = reportKey ? signerHistory(reportKey) : null;
+    const replay = await reproduceEvidencePackage(chain.original, options);
+    const result: ILongTermVerificationReport = freeze({
+        "@context": longTermReportContext, evaluatedAt, archiveSha512, packageSha512: bytesToHex(sha512(chain.original)),
+        policy: timeline.policy, policySha256: sha256Json(timeline.policy),
+        originalReportSha256: sha256Json(replay.originalReport), replayReportSha256: sha256Json(replay.actualReport),
+        reproduced: replay.reproduced, reportMatches: replay.reportMatches, policyMatches: replay.policyMatches,
+        timestamps, firstProvenAt, preservation, manifest, reportSignature,
+        ...measurementsOf(replay.actualReport, timeline, evaluatedAt, firstProvenAt)
+    });
+    fresh.add(result);
+    return result;
+}
+
+export function serializeLongTermReport(report: ILongTermVerificationReport): string {
+    return canonicalJSONStringify(report);
+}
+
+function encode(report: ILongTermVerificationReport): Uint8Array {
+    return jsonToMcbor(report as unknown as JsonValue, { readings: () => false });
+}
+
+/** Only a fresh immutable local assessment can be signed. */
+export function signLongTermReport(report: ILongTermVerificationReport, signer: CoseKey): Uint8Array {
+    if (!fresh.has(report)) throw new Error("Run long-term verification locally before signing");
+    return signEvidencePayload(encode(report), signer, longTermReportContentType);
+}
+
+/** Check the signature against the exact expected assessment, normally regenerated offline. */
+export function verifyLongTermReport(bytes: Uint8Array, expected: ILongTermVerificationReport, signer: CoseKey): boolean {
+    const result = verifyEvidencePayload(bytes, signer, longTermReportContentType);
+    return result.verified && bytesEqual(result.payload, encode(expected));
+}

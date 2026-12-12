@@ -14,6 +14,10 @@ and evidence by report digest and JSON Pointer across all four versions.
 This is a Chargy exchange profile for use with EVQI. The context is an identifier.
 The reader needs no schema server, URL resolution or signing service.
 
+The [long-term assessment](LongTermVerification.md) binds both original and
+replayed report digests. It keeps historical policy decisions and independently
+attested existence times separate from the original report's `createdAt`.
+
 ## Producer
 
 ```ts

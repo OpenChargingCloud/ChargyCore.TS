@@ -4,6 +4,7 @@ import schemaV2 from "@open-charging-cloud/chargy-core/verification-report-v2.sc
 import schemaV3 from "@open-charging-cloud/chargy-core/verification-report-v3.schema.json" with { type: "json" };
 import schemaV4 from "@open-charging-cloud/chargy-core/verification-report-v4.schema.json" with { type: "json" };
 import manifestSchema from "@open-charging-cloud/chargy-core/verification-evidence-package.schema.json" with { type: "json" };
+import longTermSchema from "@open-charging-cloud/chargy-core/long-term-verification.schema.json" with { type: "json" };
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";
@@ -20,7 +21,7 @@ if (!("status" in result) || result.status !== SessionVerificationResult.NoCharg
 
 const data = new TextEncoder().encode(JSON.stringify(signedEVRecord));
 const report: IVerificationReport = await createVerificationReport([{ name: "ev.json", data }]);
-if (!schemaV4.anyOf.length || manifestSchema.type !== "object" || decisionSchema.type !== "object" ||
+if (longTermSchema.type !== "object" || !schemaV4.anyOf.length || manifestSchema.type !== "object" || decisionSchema.type !== "object" ||
     schema.type !== "object" || schemaV2.type !== "object" || schemaV3.type !== "object" ||
     decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report)).sessions[0]?.dimensions.ev !== "warning")
     throw new Error("Missing packaged verification report schema or EV result");

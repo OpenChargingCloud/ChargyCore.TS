@@ -93,6 +93,11 @@ export * from "./VerificationReportSchema";
 export { verificationReportContentType, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          signVerificationReportCose, verifyVerificationReportCose, type VerificationReportCoseResult } from "./VerificationReportCose";
 export * from "./VerificationEvidencePackage";
+export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceTimeRequest, signEvidenceTimeRequest,
+         appendEvidenceTimestamp, extractOriginalEvidencePackage, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
+} from "./EvidenceTimestamps";
+export * from "./LongTermVerification";
+export type { ILongTermPolicy, IAlgorithmHistory, IKeyHistory, ICryptoAssessment } from "./LongTermPolicy";
 export * from "./VerificationDecisionLog";
 export * from "./MeasurementUncertainty";
 export { createVerificationReport, reproduceVerificationReport, type IVerificationReportOptions } from "./VerificationReport";

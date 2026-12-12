@@ -1121,7 +1121,9 @@ export class Chargy {
 
                                 // An evidence package has a separate, authenticated entry point.
                                 // Do not feed its archived policies and original records to the ZIP importer.
-                                if (FileInfo.name.toLowerCase().endsWith(".vep") ||
+                                if (FileInfo.name.toLowerCase().endsWith(".vep") || FileInfo.name.toLowerCase().endsWith(".vepl") ||
+                                    (compressedFiles.some(f => f.path === "evidence.vep") &&
+                                     compressedFiles.some(f => f.path === "timestamps/0001.cose")) ||
                                     (compressedFiles.some(f => f.path === "manifest.mcbor") &&
                                      compressedFiles.some(f => f.path === "reports/verification.mcbor")))
                                     throw new Error("Open VEP inputs with decodeVerificationEvidencePackage");

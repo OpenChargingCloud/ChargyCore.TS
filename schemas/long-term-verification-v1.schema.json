@@ -1,0 +1,453 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Chargy long-term verification report v1",
+  "definitions": {
+    "algorithmStatus": {
+      "enum": [
+        "acceptable",
+        "deprecated",
+        "forbidden",
+        "unknown"
+      ]
+    },
+    "assessment": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8640000000000000
+        },
+        "algorithm": {
+          "$ref": "#/definitions/algorithmStatus"
+        },
+        "key": {
+          "enum": [
+            "valid",
+            "notYetValid",
+            "expired",
+            "revoked",
+            "unknown",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "algorithm",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "signer": {
+      "type": "object",
+      "properties": {
+        "signature": {
+          "const": "valid"
+        },
+        "algorithm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "keyId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "atProof": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/assessment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "atEvaluation": {
+          "$ref": "#/definitions/assessment"
+        }
+      },
+      "required": [
+        "signature",
+        "algorithm",
+        "keyId",
+        "atProof",
+        "atEvaluation"
+      ],
+      "additionalProperties": false
+    },
+    "preservation": {
+      "enum": [
+        "unproven",
+        "preserved",
+        "renewalRequired",
+        "broken"
+      ]
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "algorithms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "algorithm": {
+                "type": "string",
+                "minLength": 1
+              },
+              "validFrom": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000
+              },
+              "deprecatedFrom": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8640000000000000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "forbiddenFrom": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8640000000000000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "algorithm",
+              "validFrom",
+              "deprecatedFrom",
+              "forbiddenFrom"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "keyId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "validFrom": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000
+              },
+              "validUntil": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000
+              },
+              "checkedThrough": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000
+              },
+              "revokedFrom": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8640000000000000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "keyId",
+              "validFrom",
+              "validUntil",
+              "checkedThrough",
+              "revokedFrom"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "algorithms",
+        "keys"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "@context": {
+      "const": "https://open.charging.cloud/contexts/evqi/longTermVerification/v1"
+    },
+    "evaluatedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8640000000000000
+    },
+    "policy": {
+      "$ref": "#/definitions/policy"
+    },
+    "policySha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "archiveSha512": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "packageSha512": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "originalReportSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "replayReportSha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reproduced": {
+      "type": "boolean"
+    },
+    "reportMatches": {
+      "type": "boolean"
+    },
+    "policyMatches": {
+      "type": "boolean"
+    },
+    "firstProvenAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8640000000000000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "preservation": {
+      "$ref": "#/definitions/preservation"
+    },
+    "timestamps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "const": "valid"
+          },
+          "keyId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "algorithm": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hash": {
+            "enum": [
+              "SHA-384",
+              "SHA-512"
+            ]
+          },
+          "tokenSha512": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{128}$"
+          },
+          "issued": {
+            "$ref": "#/definitions/assessment"
+          },
+          "protectedUntil": {
+            "$ref": "#/definitions/assessment"
+          },
+          "hashAtIssue": {
+            "$ref": "#/definitions/algorithmStatus"
+          },
+          "hashAtHandover": {
+            "$ref": "#/definitions/algorithmStatus"
+          },
+          "status": {
+            "$ref": "#/definitions/preservation"
+          }
+        },
+        "required": [
+          "signature",
+          "keyId",
+          "algorithm",
+          "hash",
+          "tokenSha512",
+          "issued",
+          "protectedUntil",
+          "hashAtIssue",
+          "hashAtHandover",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 64
+    },
+    "manifest": {
+      "$ref": "#/definitions/signer"
+    },
+    "reportSignature": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/signer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "measurements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "signature": {
+            "const": "valid"
+          },
+          "algorithm": {
+            "type": "string",
+            "minLength": 1
+          },
+          "keyId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "atProof": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/assessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "atEvaluation": {
+            "$ref": "#/definitions/assessment"
+          },
+          "pointer": {
+            "type": "string",
+            "pattern": "^/sessions/[0-9]+/measurements/[0-9]+/readings/[0-9]+$"
+          },
+          "documentSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "authorization": {
+            "type": "string",
+            "minLength": 1
+          },
+          "atMeasurement": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/assessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidenceRevokedFrom": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8640000000000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "historicalStatus": {
+            "enum": [
+              "supported",
+              "rejected",
+              "unproven",
+              "chronologyConflict"
+            ]
+          }
+        },
+        "required": [
+          "signature",
+          "algorithm",
+          "keyId",
+          "atProof",
+          "atEvaluation",
+          "pointer",
+          "documentSha256",
+          "authorization",
+          "atMeasurement",
+          "evidenceRevokedFrom",
+          "historicalStatus"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "unassessedReadings": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "@context",
+    "evaluatedAt",
+    "policy",
+    "policySha256",
+    "archiveSha512",
+    "packageSha512",
+    "originalReportSha256",
+    "replayReportSha256",
+    "reproduced",
+    "reportMatches",
+    "policyMatches",
+    "firstProvenAt",
+    "preservation",
+    "timestamps",
+    "manifest",
+    "reportSignature",
+    "measurements",
+    "unassessedReadings"
+  ],
+  "additionalProperties": false
+}
