@@ -143,11 +143,11 @@ describe("Chargy data formatting helpers", () => {
     });
 
     test("normalizes total energy registers without changing the direction or matching other quantities", () => {
-      for (const obis of ["1.8.0", "1-b:1.8.0", "1-0:1.8.0", "1-0:1.8.0*198", "0100010800ff", "01-00:98.08.00.FF", "1-0:152.8.0*255"])
+      for (const obis of ["1.8.0", "0:1.8.0", "1-b:1.8.0", "1-0:1.8.0", "1-0:1.8.0*198", "0100010800ff", "01-00:98.08.00.FF", "1-0:152.8.0*255"])
         expect(OBIS2MeasurementName(obis)).toBe("ENERGY_TOTAL");
-      for (const obis of ["2.8.0", "1-b:2.8.0", "1-0:2.8.0*255", "0100020800FF"])
+      for (const obis of ["2.8.0", "0:2.8.0", "1-b:2.8.0", "1-0:2.8.0*255", "0100020800FF"])
         expect(OBIS2MeasurementName(obis)).toBe("ENERGY_DISCHARGED");
-      for (const obis of ["1-b:1.8.1", "1-b:1.9.0", "1-b:1.8.0*", "7-0:1.8.0", "prefix:1.8.0", "1-b:1.8.0*255suffix"])
+      for (const obis of ["1-b:1.8.1", "1-b:1.9.0", "1-b:1.8.0*", "7-0:1.8.0", "7:1.8.0", "prefix:1.8.0", "1-b:1.8.0*255suffix"])
         expect(OBIS2MeasurementName(obis)).toBe(obis);
       expect(measurementName2human("ENERGY_DISCHARGED")).toBe("Rückgespeiste Energiemenge");
     });

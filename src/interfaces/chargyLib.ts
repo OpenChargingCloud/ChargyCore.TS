@@ -496,7 +496,7 @@ export function OBIS2Hex(OBIS: string): string
  * OCMF also uses a literal "b" channel and may omit the storage suffix.
  */
 export function obisEnergyDirection(obis: string): "charge" | "discharge" | undefined {
-    const register = /^(?:1-(?:[0-9]+|b):|[0-9]+:)?([12])\.8\.0(?:\*[0-9]+)?$/.exec(obis);
+    const register = /^(?:1-(?:[0-9]+|b):|0:)?([12])\.8\.0(?:\*[0-9]+)?$/.exec(obis);
     if (register)
         return register[1] === "1" ? "charge" : "discharge";
 
