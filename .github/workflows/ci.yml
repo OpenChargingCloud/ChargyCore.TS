@@ -25,6 +25,13 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Read-only token for every job. Nothing here writes to the repository, its
+# releases or its packages; artifacts use the separate runtime token. Each
+# checkout also drops the token from .git/config, so lifecycle scripts run by
+# npm ci or npm install, and every test, never see a usable credential.
+permissions:
+  contents: read
+
 jobs:
   verify:
     # Unlike the .NET repositories, the interesting axis here is the Node
@@ -64,6 +71,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -161,6 +170,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -244,6 +255,8 @@ jobs:
       TZ: UTC
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -275,6 +288,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:

@@ -485,7 +485,7 @@ To ensure full traceability for PTB freeze identification (SHA-512), **EU CRA An
 
 ### 7.2 CI Enforcement ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
-Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 22.18 & 26, `windows-latest` Node 24), three dedicated supply-chain jobs run on every push and pull request:
+Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 22.18 & 26, `windows-latest` Node 24), three dedicated supply-chain jobs run on every push and pull request. `ci.yml` and `nightly.yml` grant the `GITHUB_TOKEN` only `contents: read`, and every checkout uses `persist-credentials: false`, so `npm ci`, `npm install` and the test suites run without a stored repository credential:
 
 1. **`supply-chain-audit` (`ubuntu-latest`, Node 22.18):**
    - `npm ci` (strict lockfile installation)

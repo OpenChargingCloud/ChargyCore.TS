@@ -116,6 +116,9 @@ versions and are always listed first below.
   once per algorithm. Every renewal used to hash all earlier entries again,
   so a crafted archive cost CPU time quadratic in its size before any
   signature check.
+- The CI and nightly workflows grant the `GITHUB_TOKEN` only `contents: read`
+  and no longer store it in the checkout. Lifecycle scripts of installed
+  packages and the floating-dependency job can no longer use it.
 
 
 ## [0.22.2] - 2026-12-09

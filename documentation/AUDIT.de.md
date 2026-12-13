@@ -537,7 +537,7 @@ Für eine lückenlose Nachvollziehbarkeit im PTB-Einfrierprozess (Software-Ident
 
 ### 7.2 CI-Verankerung ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
-Neben der Multi-OS/Multi-Node-Testmatrix (`ubuntu-latest` Node 22.18 & 26, `windows-latest` Node 24) sichern drei dedizierte Supply-Chain-Jobs bei jedem Push und Pull Request die Reproduzierbarkeit:
+Neben der Multi-OS/Multi-Node-Testmatrix (`ubuntu-latest` Node 22.18 & 26, `windows-latest` Node 24) sichern drei dedizierte Supply-Chain-Jobs bei jedem Push und Pull Request die Reproduzierbarkeit. `ci.yml` und `nightly.yml` geben dem `GITHUB_TOKEN` nur `contents: read`, und jeder Checkout nutzt `persist-credentials: false`. `npm ci`, `npm install` und die Testsuiten laufen dadurch ohne gespeicherte Repository-Zugangsdaten:
 
 1. **`supply-chain-audit` (`ubuntu-latest`, Node 22.18):**
    - `npm ci` (strikte Lockfile-Installation)
