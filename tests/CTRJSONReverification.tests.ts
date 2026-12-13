@@ -250,3 +250,63 @@ describe("BSM records read again as CTR JSON", () => {
     });
 
 });
+
+describe("chargeIT EMH records read again as CTR JSON", () => {
+
+    type Descriptor = { unit: string; unitEncoded: number; scale: number };
+
+    async function exportedEMH(): Promise<JSONObject> {
+        const record = await importRecord("chargeIT-Testdata-02.chargy", readFixture("chargeIT/chargeIT-Testdata-02.chargy"));
+        expect(sessionStatus(record)).toBe(SessionVerificationResult.ValidSignature);
+        return exportRecord(record);
+    }
+
+    function exportedMeasurement(exported: JSONObject): JSONObject {
+        const measurement = ((exported["chargingSessions"] as JSONObject[])[0]?.["measurements"] as JSONObject[])[0];
+        if (measurement === undefined) throw new Error("Expected a measurement");
+        return measurement;
+    }
+
+    test("verifies the readings again with the signed unit code and scale", async () => {
+        const exported = await exportedEMH();
+        expect(exportedMeasurement(exported)).toMatchObject({ unitEncoded: 30, scale: -1 });
+        expect(exportedReadings(exported)[0]?.["emhUnit"]).toMatchObject({ unitEncoded: 30, scale: -1 });
+        const again = await importRecord("exported.json", JSON.stringify(exported));
+        expect(sessionStatus(again)).toBe(SessionVerificationResult.ValidSignature);
+        expect(readingStatuses(again).every(status => status === VerificationResult.ValidSignature)).toBe(true);
+    });
+
+    // The displayed energy is value * 10^measurement.scale. A per-reading
+    // descriptor that keeps the signed scale must not let the displayed one move.
+    test.each([
+        ["a displayed scale", (measurement: JSONObject): void => { measurement["scale"] = 0; }],
+        ["a displayed unit code", (measurement: JSONObject): void => { measurement["unitEncoded"] = 31; }]
+    ])("refuses %s that differs from the signed reading", async (_, change) => {
+        const exported = await exportedEMH();
+        change(exportedMeasurement(exported));
+        const again = await importRecord("exported.json", JSON.stringify(exported));
+        expect(sessionStatus(again)).not.toBe(SessionVerificationResult.ValidSignature);
+        expect(readingStatuses(again)).not.toContain(VerificationResult.ValidSignature);
+        expect(readingStatuses(again)).toContain(VerificationResult.InvalidMeasurement);
+    });
+
+    test("refuses a per-reading descriptor that differs from the measurement", async () => {
+        const exported = await exportedEMH();
+        const first = exportedReadings(exported)[0];
+        if (first === undefined) throw new Error("Expected readings");
+        (first["emhUnit"] as Descriptor).scale = 0;
+        const again = await importRecord("exported.json", JSON.stringify(exported));
+        expect(sessionStatus(again)).not.toBe(SessionVerificationResult.ValidSignature);
+        expect(readingStatuses(again)[0]).toBe(VerificationResult.InvalidMeasurement);
+        expect(again.chargingSessions?.[0]?.measurements?.[0]?.values[0]?.result?.errors?.[0]?.code)
+            .toBe("Verification_UnitDescriptorMismatch");
+    });
+
+    test("signs the measurement descriptor when no per-reading descriptor is stored", async () => {
+        const exported = await exportedEMH();
+        for (const reading of exportedReadings(exported)) delete reading["emhUnit"];
+        const again = await importRecord("exported.json", JSON.stringify(exported));
+        expect(sessionStatus(again)).toBe(SessionVerificationResult.ValidSignature);
+    });
+
+});

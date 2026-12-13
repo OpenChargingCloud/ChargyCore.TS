@@ -275,6 +275,18 @@ export class ChargeIT {
         const firstMeterValue  = chargyLib.getFirstArrayElement(CTRArray, "Missing first chargeIT meter value");
         const lastMeterValue   = chargyLib.getLastArrayElement (CTRArray, "Missing last chargeIT meter value");
 
+        // Applications display every reading with the measurement's unit code
+        // and scale, so each signed reading must carry exactly those.
+        if (CTRArray.some(meterValue => meterValue.measuredValue.unitEncoded !== firstMeterValue.measuredValue.unitEncoded ||
+                                        meterValue.measuredValue.scale       !== firstMeterValue.measuredValue.scale))
+            return {
+                status:     chargyInterfaces.SessionVerificationResult.InvalidSessionFormat,
+                errors:     [ chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("InconsistentSignedMeterValueUnits"),
+                                                           chargyInterfaces.ErrorLevel.high,
+                                                           "InconsistentSignedMeterValueUnits") ],
+                certainty:  0
+            };
+
         CTR["@id"]  = lastMeterValue["transactionId"];
         CTR.begin   = chargyLib.formatUnixTimestamp(firstMeterValue["measuredValue"]["timestampLocal"]["timestamp"]);
         CTR.end     = chargyLib.formatUnixTimestamp(lastMeterValue["measuredValue"]["timestampLocal"]["timestamp"]);

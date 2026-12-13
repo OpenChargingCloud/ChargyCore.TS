@@ -140,13 +140,27 @@ export function stationEnergyDirection(measurement: IMeasurement): "charge" | "d
     }
 }
 
+/** A per-reading chargeIT descriptor is never an alternative source for the
+ * signed DLMS code and scale: it must equal the displayed measurement. */
+export function emhUnitMatchesMeasurement(sample: IMeasurementValue, measurement: IMeasurement): boolean {
+    const emhUnit = (sample as IEMHMeasurementValue).emhUnit;
+    return emhUnit === undefined ||
+           (emhUnit.unitEncoded === measurement.unitEncoded && emhUnit.scale === measurement.scale);
+}
+
 export function stationReadingEnergy(session: IChargingSession, measurement: IMeasurement, sample: IMeasurementValue): EnergyResult {
     if (measurement.alreadyScaled !== undefined && typeof measurement.alreadyScaled !== "boolean")
         return failure("ENERGY_INVALID_SCALE");
     if (session["@context"] === "https://open.charging.cloud/contexts/SessionSignatureFormats/EMHCrypt01+json") {
-        const descriptor = (sample as IEMHMeasurementValue).emhUnit ?? measurement;
         if (measurement.alreadyScaled === true)
             return failure("ENERGY_INVALID_SCALE");
+        if (!emhUnitMatchesMeasurement(sample, measurement))
+            return failure("ENERGY_UNIT_CONFLICT");
+        // Keep the reading's unit text for conflict diagnostics. Code and
+        // scale are those signed by EMHCrypt01.
+        const emhUnit = (sample as IEMHMeasurementValue).emhUnit;
+        const descriptor = { unit: emhUnit?.unit ?? measurement.unit,
+                             unitEncoded: measurement.unitEncoded, scale: measurement.scale };
         const resolved = resolveEnergyUnit(descriptor.unit, descriptor.unitEncoded);
         if ("issue" in resolved) return resolved;
         // The signed DLMS scale already applies to the base unit. A textual

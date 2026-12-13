@@ -28,13 +28,15 @@ import type { IMeasurementDetailModel,
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
+import { emhUnitMatchesMeasurement }  from './EnergyQuantities'
 
 
 export const edlXMLSessionContext = "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL-XML+json";
 
 export interface IEMHMeasurementValue extends chargeTransparencyRecord.IMeasurementValue
 {
-    /** Original chargeIT descriptor. Code and scale are signed per reading. */
+    /** Original chargeIT descriptor. Its code and scale must equal those of
+     * the measurement, which are signed and displayed. */
     emhUnit?: { unit: string; unitEncoded: number; scale: number };
     infoStatus:                 string,
     secondsIndex:               number,
@@ -157,7 +159,14 @@ export class EMHCrypt01 extends ACrypt {
         let cryptoResult: IEMHCrypt01Result;
         try
         {
-            const descriptor = measurementValue.emhUnit ?? measurementValue.measurement;
+            // Sign exactly the descriptor that applications display. A
+            // per-reading chargeIT descriptor is only a consistency check.
+            const descriptor = measurementValue.measurement;
+            if (!emhUnitMatchesMeasurement(measurementValue, descriptor)) {
+                cryptoResult = { status: chargyInterfaces.VerificationResult.InvalidMeasurement };
+                this.AddVerificationError(cryptoResult, "Verification_UnitDescriptorMismatch");
+                return setResult(cryptoResult.status);
+            }
             const code = descriptor.unitEncoded ?? 0;
             if (!Number.isInteger(code) || code < 0 || code > 255 ||
                 !Number.isInteger(descriptor.scale) || descriptor.scale < -128 || descriptor.scale > 127) {
@@ -325,8 +334,8 @@ export class EMHCrypt01 extends ACrypt {
             this.CreateField      ("Sekundenindex",            measurementValue.secondsIndex,                                                                  result.secondsIndex                                    ?? ""),
             this.CreateField      ("Paginierungszähler",       parseInt(measurementValue.paginationId, 16),                                                    result.paginationId                                    ?? ""),
             this.CreateField      ("OBIS-Kennzahl",            measurementValue.measurement.obis,                                                              result.obis                                            ?? ""),
-            this.CreateField      ("Einheit (codiert)",        measurementValue.emhUnit?.unitEncoded ?? measurementValue.measurement.unitEncoded ?? 0,                                                  result.unitEncoded                                     ?? ""),
-            this.CreateField      ("Skalierung",               measurementValue.emhUnit?.scale ?? measurementValue.measurement.scale,                                                             result.scale                                           ?? ""),
+            this.CreateField      ("Einheit (codiert)",        measurementValue.measurement.unitEncoded ?? 0,                                                  result.unitEncoded                                     ?? ""),
+            this.CreateField      ("Skalierung",               measurementValue.measurement.scale,                                                             result.scale                                           ?? ""),
             this.CreateField      ("Messwert",                 measurementValue.value.toString() + " Wh",                                                      result.value                                           ?? ""),
             this.CreateField      ("Logbuchindex",             measurementValue.logBookIndex + " hex",                                                         result.logBookIndex                                    ?? ""),
             this.CreateField      ("Autorisierung",            measurementValue.measurement.chargingSession.authorizationStart["@id"] + " hex",                chargyLib.pad(result.authorizationStart,          128)),

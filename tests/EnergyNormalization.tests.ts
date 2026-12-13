@@ -22,7 +22,7 @@ import { MAX_MANTISSA_DIGITS, MAX_DECIMAL_EXPONENT } from "@vanaheimr/metrologic
 import { describe, expect, test } from "vitest";
 import {
     createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
-    resolveEnergyUnit, stationDeltaEnergy, stationReadingEnergy, WarningLevel, verifySessionEVData, verifyEVConfirmations,
+    resolveEnergyUnit, SessionVerificationResult, stationDeltaEnergy, stationReadingEnergy, WarningLevel, verifySessionEVData, verifyEVConfirmations,
     type IChargingSession, type IMeasurement, type IMeasurementValue
 } from "@open-charging-cloud/chargy-core";
 import { stationEnergyJoules } from "../src/EnergyQuantities";
@@ -97,8 +97,10 @@ describe("Shared station energy quantities", () => {
     test("checks each signed chargeIT scale and the unit of the final sample separately", async () => {
         const read = async (json: string): ReturnType<typeof createVerificationReport> =>
             createVerificationReport([{ name: "test.chargy", data: Buffer.from(json) }]);
+        // The apps display every reading with one scale, so mixed signed scales are no valid chargeIT data.
         const changedScale = await read(input.replace(/"scale": -1(?![\s\S]*"scale")/, '"scale": 0'));
-        expect(changedScale.sessions[0]?.dimensions.signature).toBe("invalid");
+        expect(changedScale.sessions).toEqual([]);
+        expect(changedScale.importStatus).toBe(SessionVerificationResult.InvalidSessionFormat);
         const changedSymbol = await read(input.replace(/WATT_HOUR(?![\s\S]*WATT_HOUR)/, "kWh"));
         expect(changedSymbol.sessions[0]?.measurements[0]?.readings[0]?.energy).toBe("39701160 J");
         expect(changedSymbol.sessions[0]?.measurements[0]?.readings[1]?.errorCodes).toContain("ENERGY_UNIT_CONFLICT");
@@ -136,5 +138,24 @@ describe("Shared station energy quantities", () => {
         const result = verifySessionEVData(both, {})?.reconciliationResult;
         expect(result?.charge?.stationEnergy).toBe("0.6484 kWh");
         expect(result?.discharge?.stationEnergy).toBe("1 kWh");
+    });
+});
+
+describe("chargeIT per-reading descriptors", () => {
+    const emhSession: IChargingSession = { "@id": "emh",
+        "@context": "https://open.charging.cloud/contexts/SessionSignatureFormats/EMHCrypt01+json" };
+    const meter: IMeasurement = { energyMeterId: "meter", name: "ENERGY_TOTAL", obis: "1-0:1.8.0",
+        unit: "WATT_HOUR", unitEncoded: 30, scale: -1, values: [] };
+    const reading = (emhUnit?: { unit: string; unitEncoded: number; scale: number }): IMeasurementValue =>
+        ({ ...sample("6484"), ...(emhUnit === undefined ? {} : { emhUnit }) });
+
+    test("uses the signed measurement scale, never a different one of the reading", () => {
+        expect(stationReadingEnergy(emhSession, meter, reading()).joules?.toFixed()).toBe("2334240");
+        expect(stationReadingEnergy(emhSession, meter, reading({ unit: "WATT_HOUR", unitEncoded: 30, scale: -1 }))
+            .joules?.toFixed()).toBe("2334240");
+        expect(stationReadingEnergy(emhSession, { ...meter, scale: 0 }, reading({ unit: "WATT_HOUR", unitEncoded: 30, scale: -1 })))
+            .toMatchObject({ joules: null, issue: "ENERGY_UNIT_CONFLICT" });
+        expect(stationReadingEnergy(emhSession, meter, reading({ unit: "WATT_HOUR", unitEncoded: 22, scale: -1 })))
+            .toMatchObject({ joules: null, issue: "ENERGY_UNIT_CONFLICT" });
     });
 });

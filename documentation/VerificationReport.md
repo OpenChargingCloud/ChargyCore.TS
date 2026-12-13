@@ -111,13 +111,14 @@ Serializing the combined display record discards the in-memory source map.
 `CloneCTR` preserves it. A dual CTR compares two originals. Retain both
 documents because the station session alone cannot reproduce vehicle evidence.
 
-The original chargeIT/EMH code and decimal scale are signed for each raw
-sample. A prefixed display symbol or `alreadyScaled: true` cannot override
-those bytes. Other station formats honor `alreadyScaled` and the EDL40 and
+The chargeIT/EMH unit code and decimal scale of the measurement are signed
+for each raw sample. Every sample must carry exactly these values; a
+differing per-sample descriptor makes the reading invalid. A prefixed display
+symbol or `alreadyScaled: true` cannot override those bytes. Other station formats honor `alreadyScaled` and the EDL40 and
 PCDF defaults. The legacy unit aliases are limited to station quantities.
 The normative Metrological Text parser for EV receipts is unchanged.
 
-No schema version changes. All three profiles retain their existing fields
+No schema version changes. All four profiles retain their existing fields
 and energy tags. Corrected results can differ from older reports, including
 `energyDelta`, status, counts and diagnostic arrays. Verify an archived
 signature over its original bytes. To compare verifier versions, rerun

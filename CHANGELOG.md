@@ -21,46 +21,19 @@ versions and are always listed first below.
 - Build deterministic software audit ZIPs with source, coverage, test evidence,
   SBOMs and the reproducible npm tarball. Verify detached Ed25519 signatures
   offline and isolate tag signing from preview builds.
-
-### Fixed
-
-- Validate every OCMF entry in OCPI signed values and reject incomplete or
-  mixed groups. Dispatch the explicit ocpi-2.1 context, enforce its field
-  checks and omit the hard-coded operator identity and keys.
-- Reject GDF fields that would truncate or overlap in the signed message.
-  Correct the SHA-256 display length and handle missing signature components.
-
-- Verify each CTR against its own key ID pipeline, issuers, meter index and
-  proof evidence before merging. Conflicting keys fail closed within a source.
-  A cross-file collision blocks unscoped meter lookup while preserving the
-  independent signature verdicts. Keep detached keys local to their container.
-- Resolve legacy `WATT_HOUR` readings and DLMS energy codes consistently
-  across plausibility, EV comparisons and reports. Retain the signed scale
-  and unit code of each chargeIT reading. Report unavailable conversions
-  through machine-readable diagnostic codes.
-- Station plausibility and EV reconciliation now share the same import/export
-  classification. OCMF `1-b:1.8.0` is checked against the configured energy
-  limit. The derived names are `ENERGY_TOTAL` and `ENERGY_DISCHARGED` for
-  recognized import and export counters. Original OBIS strings are preserved.
-
-### Added
-
 - Add optional long-term verification v3 with holder-based time quorums,
   signed uncertainty intervals, a pinned RFC 3161 profile, evidence targets,
   full-history renewal and machine-readable time decisions. Include OpenSSL
   interoperability vectors and a signed two-authority example.
-
 - Add opt-in long-term verification v2 for CTR-EV receipts, countersignatures,
   manufacturer signatures and historical WWCP/POI checkpoint and witness quorums.
   Include scoped key assignments, payload digests, separate event, proof and
   evaluation results, a JSON Schema and an offline signed example. Calls without
   `history` retain the v1 assessment.
-
 - Verify the documented multi-reading EDL XML profile via EMHCrypt01.
   Add Node and browser vectors and branch gates for XML, OCPI and GDF.
 - Publish a bilingual verification matrix and threat model with a JSON
   Schema, file impact analysis and CI checks against executed Node tests.
-
 - Offline long-term verification with a versioned external algorithm and
   key history, COSE time attestations, hash renewal and ML-DSA or hybrid
   migration. The VEPL wrapper retains the original VEP. A separately
@@ -115,6 +88,30 @@ versions and are always listed first below.
   `ajv-formats` and `ajv-formats-draft2019`. The CI job `supply-chain-audit`
   runs it after the determinism check. Before, the SBOMs were only checked
   structurally by `tests/build/bundle-conditions.test.js`.
+
+### Fixed
+
+- Validate every OCMF entry in OCPI signed values and reject incomplete or
+  mixed groups. Dispatch the explicit ocpi-2.1 context, enforce its field
+  checks and omit the hard-coded operator identity and keys.
+- Reject GDF fields that would truncate or overlap in the signed message.
+  Correct the SHA-256 display length and handle missing signature components.
+- Verify each CTR against its own key ID pipeline, issuers, meter index and
+  proof evidence before merging. Conflicting keys fail closed within a source.
+  A cross-file collision blocks unscoped meter lookup while preserving the
+  independent signature verdicts. Keep detached keys local to their container.
+- Resolve legacy `WATT_HOUR` readings and DLMS energy codes consistently
+  across plausibility, EV comparisons and reports. Report unavailable
+  conversions through machine-readable diagnostic codes.
+- Station plausibility and EV reconciliation now share the same import/export
+  classification. OCMF `1-b:1.8.0` is checked against the configured energy
+  limit. The derived names are `ENERGY_TOTAL` and `ENERGY_DISCHARGED` for
+  recognized import and export counters. Original OBIS strings are preserved.
+- chargeIT/EMH readings are signed, displayed and converted with the unit code
+  and scale of their measurement. Exports with mixed unit codes or scales are
+  rejected as `InvalidSessionFormat`. A stored per-reading descriptor that
+  differs from its measurement makes the reading `InvalidMeasurement`
+  (`Verification_UnitDescriptorMismatch`) and its energy unavailable.
 
 
 ## [0.22.2] - 2026-12-09
