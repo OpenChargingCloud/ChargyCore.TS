@@ -416,21 +416,24 @@ package also preserves the supplied validation rules for replay.
 Each direction with a reconciliation result records the common interval,
 meter IDs and a budget. A null direction has no reconciliation result.
 Charging subtracts vehicle energy from station energy. V2G reverses those
-signs. The same interval endpoints and applicable auxiliary and loss terms
-are used as in the original reconciliation. The original `withinTolerance`
-verdict is a check against the sum of stated uncertainties. It stays `unknown`
-while no signed station uncertainty exists. The v4 decision
+signs. The same interval endpoints are used as in the original
+reconciliation. Loss estimates exist only in the unsigned `evReconciliation`
+summary, so a direction that needs one has no terms and reads
+`BALANCE_UNAVAILABLE`. That covers every measuring point except a reference
+meter, including all BMS balances. The original `withinTolerance` verdict is a
+check against the sum of stated uncertainties. It stays `unknown` while no
+signed station uncertainty exists. The v4 decision
 answers a separate question about a tolerance supplied by the auditor.
 
 - Use `station.begin`, `station.end`, `vehicle.begin`, `vehicle.end` and,
-  for BMS measurements, `auxiliary.begin` and `auxiliary.end`. Applicable
-  losses are `estimatedCableLoss` and `estimatedObcLoss`. Each term records
-  its sensitivity sign, nominal energy, uncertainty, source and input k.
+  for a clock match with nonzero time uncertainty, `alignment`. A report
+  with loss or auxiliary terms is rejected. Each term records its
+  sensitivity sign, nominal energy, uncertainty, source and input k.
 - Station endpoints carry no uncertainty and no source. No station meter
   signature covers `measurementUncertainty`, so an unsigned value would set
   the tolerance. With a station endpoint in the budget, the decision is
-  `notEvaluated` with `UNCERTAINTY_UNAVAILABLE`. EV measurements and loss
-  estimates retain the original Metrological Text including any distribution
+  `notEvaluated` with `UNCERTAINTY_UNAVAILABLE`. EV measurements retain the
+  original Metrological Text including any distribution
   and coverage probability. Divide each magnitude by its declared k, using
   k = 1 when absent. A meter-level estimate without an explicit relation
   to the endpoint is never added automatically.

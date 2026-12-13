@@ -128,17 +128,20 @@ function energyText(value: Decimal): string { return formatKWhAsMetrologicalText
  * Reconciles cumulative station, EV primary, and optional EV auxiliary energy
  * registers over their shared observed endpoint interval `[begin, end]`.
  *
- * Balance equations (evaluated in exact Joules before display rounding):
- * - Charge (`direction === "charge"`):
- *   `residual = (E_station - E_ev) - E_aux (BMS only) - E_cableLoss (unless referenceMeter) - E_obcLoss (BMS only)`
- * - Discharge / V2G (`direction === "discharge"`):
- *   `residual = (E_ev - E_station) - E_aux (BMS only) - E_cableLoss (unless referenceMeter) - E_obcLoss (BMS only)`
+ * The physical balance is `(E_station - E_ev) - E_aux (BMS only) - E_cableLoss
+ * (unless referenceMeter) - E_obcLoss (BMS only)` for charging, with the first
+ * two terms swapped for discharge / V2G. The loss estimates exist only in the
+ * unsigned `evReconciliation` summary and never enter it, so a residual is
+ * computed only for a reference meter, where no loss term applies:
+ * `residual = E_station - E_ev` (charge) or `E_ev - E_station` (discharge),
+ * in exact Joules before display rounding. Every other measuring point reports
+ * the signed difference and the open loss terms.
  *
  * A verdict of `"withinTolerance"` requires `|residual| <= uncertaintyBound`
- * where `uncertaintyBound` is the conservative sum of endpoint and loss
- * uncertainties; `"deviation"` is reported when `|residual| > uncertaintyBound`,
- * and `"unknown"` whenever any required register, common interval, loss term,
- * or uncertainty is missing. No station meter signature covers the reading's
+ * where `uncertaintyBound` is the conservative sum of endpoint uncertainties;
+ * `"deviation"` is reported when `|residual| > uncertaintyBound`, and
+ * `"unknown"` whenever a required register, common interval, loss term or
+ * uncertainty is missing. No station meter signature covers the reading's
  * `measurementUncertainty`, so the station endpoints never contribute an
  * uncertainty and the verdict stays `"unknown"` until a signed source exists.
  */
@@ -243,7 +246,6 @@ export function verifyEVReconciliation(
         const auxiliary = needsAux ? vehiclePoints(aux) : undefined;
         const common = [...stationPoints.keys()].filter(time => primary.has(time) && (!auxiliary || auxiliary.has(time)));
         const begin = common[0], end = common.at(-1);
-        const lossTerms: IEnergyBalanceTerm[] = [];
         if (begin === undefined || end === undefined || end <= begin) {
             unresolved(needsAux && !aux ? "BMS balance requires a unique auxiliary register." : "No common pair of observed, clock-aligned register endpoints.");
         } else {
@@ -255,41 +257,33 @@ export function verifyEVReconciliation(
                 result.evEnergy = energyText(car.energy);
                 const diff = subtractQuantities(st.energy, car.energy);
                 result.difference = energyText(diff);
-                let residual = direction === "charge" ? diff : diff.neg();
-                let bound = st.uncertainty && car.uncertainty ? subtractQuantities(st.uncertainty, car.uncertainty.neg()) : null;
+                const residual = direction === "charge" ? diff : diff.neg();
+                const bound = st.uncertainty && car.uncertainty ? subtractQuantities(st.uncertainty, car.uncertainty.neg()) : null;
                 if (load) {
                     result.evAuxiliaryEnergy = energyText(load.energy);
-                    residual = subtractQuantities(residual, load.energy);
-                    bound = bound && load.uncertainty ? subtractQuantities(bound, load.uncertainty.neg()) : null;
                     result.status = worstStatus(result.status, aux?.status ?? "warning");
                 }
-                let complete = true;
-                const losses = ev?.measuringPoint === "referenceMeter" ? [] : ["estimatedCableLoss" as const];
-                const terms: ("estimatedCableLoss" | "estimatedObcLoss")[] = [...losses];
-                if (needsAux) terms.push("estimatedObcLoss");
-                for (const term of terms) {
-                    const text = declared?.[term];
-                    const loss = text === undefined ? null : parseMetrologicalEnergyToJoules(text);
-                    if (!loss || loss.lt(0)) { unresolved("Missing or invalid interval estimate: " + term); complete = false; continue; }
-                    residual = subtractQuantities(residual, loss);
-                    const uncertainty = energyUncertaintyJoules(text ?? "");
-                    if (options.energyBalance) lossTerms.push(balanceTerm(term, "-", loss, uncertainty, text ?? null));
-                    bound = bound && uncertainty ? subtractQuantities(bound, uncertainty.neg()) : null;
-                }
-                if (complete) {
+                // Loss estimates exist only in the unsigned evReconciliation summary. A declared
+                // loss could absorb any overbilling, so a balance that needs one stays open.
+                const losses = [
+                    ...(ev?.measuringPoint === "referenceMeter" ? [] : ["estimatedCableLoss" as const]),
+                    ...(needsAux ? ["estimatedObcLoss" as const] : [])
+                ];
+                for (const term of losses)
+                    unresolved((declared?.[term] === undefined ? "Missing" : "Unsigned") + " interval estimate: " + term);
+                if (losses.length === 0) {
                     result.residual = energyText(residual);
                     if (bound) {
                         result.uncertaintyBound = energyText(bound);
                         result.verdict = residual.abs().lte(bound) ? "withinTolerance" : "deviation";
-                        if (result.verdict === "deviation") findings.push({ code: "RECONCILIATION_DEVIATION", severity: "warning", details: "Residual exceeds the sum of stated endpoint and loss uncertainties." });
-                    } else unresolved("Absolute uncertainty missing for an interval endpoint or loss estimate.");
+                        if (result.verdict === "deviation") findings.push({ code: "RECONCILIATION_DEVIATION", severity: "warning", details: "Residual exceeds the sum of stated endpoint uncertainties." });
+                    } else unresolved("Absolute uncertainty missing for an interval endpoint.");
                 }
             }
         }
         // A separate decision under an external policy, independent of the legacy compatibility check.
         if (options.energyBalance) {
             const registers = new Map([["station", stationPoints], ["vehicle", primary]]);
-            if (auxiliary) registers.set("auxiliary", auxiliary);
             const inputs = result.residual !== undefined && begin !== undefined && end !== undefined
                 ? endpointTerms(direction, begin, end, registers, options.energyBalance) : [];
             result.metrology = {
@@ -300,7 +294,7 @@ export function verifyEVReconciliation(
                     declared: typeof ev?.calibrated === "boolean" ? ev.calibrated : null,
                     dccHash: ev?.dccHash ?? null, dccUrl: ev?.dccUrl ?? null, verification: "notEvaluated"
                 },
-                budget: calculateEnergyBalance(inputs.length ? [...inputs, ...lossTerms] : [], options.energyBalance)
+                budget: calculateEnergyBalance(inputs, options.energyBalance)
             };
         }
         if (declared?.verdict !== undefined && declared.verdict !== result.verdict) {

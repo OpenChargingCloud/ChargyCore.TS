@@ -27,7 +27,8 @@ import {
     calculateEnergyBalance, createVerificationReport, createVerificationDecisionLog,
     createVerificationEvidencePackage, decodeVerificationEvidencePackage, reproduceEvidencePackage,
     parseVerificationReport, serializeVerificationReport, type IEnergyBalancePolicy, type IEnergyBalanceTerm,
-    verificationReportSchemaV4, evidencePolicySha256, createWWCPPOIEvidenceVerifier, type IMeterKeyTrustPolicy
+    verificationReportSchemaV4, evidencePolicySha256, createWWCPPOIEvidenceVerifier, type IMeterKeyTrustPolicy,
+    type IVerificationReport
 } from "@open-charging-cloud/chargy-core";
 
 const policy: IEnergyBalancePolicy = {
@@ -120,33 +121,58 @@ test("v4 binds the EV budget to reports, decision logs and VEP replay without ch
     const session = report.sessions[0];
     expect(session?.dimensions).toEqual(original.sessions[0]?.dimensions);
     const charge = session?.energyBalances?.charge;
-    // The station uncertainty is not signed, so the budget stays open instead of deciding.
-    expect(charge?.budget).toMatchObject({ residual: "0 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
-    expect(charge?.budget.terms.filter(t => t.id.startsWith("station.")))
-        .toMatchObject([{ uncertainty: null, source: null }, { uncertainty: null, source: null }]);
-    expect(charge?.budget.terms.find(t => t.id === "vehicle.end")?.standardUncertainty).toBe("180000 J");
+    // The fixture measures at the inlet: its cable loss estimate is unsigned, so no budget exists.
+    expect(charge?.budget).toMatchObject({ terms: [], residual: null, decision: "notEvaluated", reason: "BALANCE_UNAVAILABLE" });
     expect(charge?.calibration).toMatchObject({ declared: true, verification: "notEvaluated" });
     const log = createVerificationDecisionLog(report);
     expect(new Ajv().validate(logSchema, log)).toBe(true);
     expect(log.decisions.find(d => d.ruleId === "Metrology.EnergyBalance")).toMatchObject({
-        result: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE",
-        guardBand: { tolerance: "120 Wh", varianceJoulesSquared: null }
+        result: "notEvaluated", reason: "BALANCE_UNAVAILABLE",
+        guardBand: { tolerance: "120 Wh", residual: null, varianceJoulesSquared: null }
     });
     expect((await reproduceEvidencePackage(bytes, { trust, verification: options })).reproduced).toBe(true);
     expect((await reproduceEvidencePackage(bytes, { trust, approvedPolicySha256: evidencePolicySha256(options) })).reproduced).toBe(true);
     expect((await reproduceEvidencePackage(bytes, { trust })).reproduced).toBe(false);
     expect(() => parseVerificationReport(serializeVerificationReport(report).replace('"decision":"notEvaluated"', '"decision":"conforming"'))).toThrow();
-    const serialized = serializeVerificationReport(report);
-    const injected = serialized.replace('"source":null,"standardUncertainty":null,"uncertainty":null}',
-        '"source":"0.050 kWh","standardUncertainty":null,"uncertainty":"0.050 kWh"}');
-    expect(injected).not.toBe(serialized);
-    expect(() => parseVerificationReport(injected)).toThrow("Invalid station uncertainty");
+});
+
+/** The report with the charge budget a reference meter would yield for the same readings. */
+function withReferenceBudget(report: IVerificationReport, extra: IEnergyBalanceTerm[] = []): string {
+    const changed = structuredClone(report);
+    const balances = changed.sessions[0]?.energyBalances;
+    const charge = balances?.charge;
+    const rule = changed.policy.energyBalance;
+    if (!balances || !charge || !rule) throw new Error("Missing energy balance");
+    const vehicle = (id: string, sign: "+" | "-", energy: string, source: string): IEnergyBalanceTerm =>
+        ({ id, sign, energy, uncertainty: "360000 J", coverageFactor: "2", source });
+    balances.charge = { ...charge, budget: calculateEnergyBalance([
+        { id: "station.begin", sign: "-", energy: "3600000000 J", uncertainty: null, coverageFactor: "1", source: null },
+        { id: "station.end", sign: "+", energy: "3690000000 J", uncertainty: null, coverageFactor: "1", source: null },
+        vehicle("vehicle.begin", "+", "172800000000 J", "(48000.000 ±0.100) kWh, k=2"),
+        vehicle("vehicle.end", "-", "172889640000 J", "(48024.900 ±0.100) kWh, k=2"),
+        { id: "alignment", sign: "+", energy: "0 J", uncertainty: rule.alignmentUncertainty, coverageFactor: "1", source: null },
+        ...extra
+    ], rule) };
+    return serializeVerificationReport(changed);
+}
+
+test("v4 accepts station and vehicle terms only, without uncertainty for the station", async () => {
+    const report = await createVerificationReport([{ name, data }], options);
+    const json = withReferenceBudget(report);
+    expect(parseVerificationReport(json).sessions[0]?.energyBalances?.charge?.budget).toMatchObject({
+        residual: "360000 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE"
+    });
+    expect(() => parseVerificationReport(json.replace('"source":null,"standardUncertainty":null,"uncertainty":null}',
+        '"source":"0.050 kWh","standardUncertainty":null,"uncertainty":"0.050 kWh"}'))).toThrow("Invalid station uncertainty");
+    // An unsigned loss estimate may not reappear as a budget term.
+    expect(() => parseVerificationReport(withReferenceBudget(report, [{ id: "estimatedCableLoss", sign: "-",
+        energy: "360000 J", uncertainty: "180000 J", coverageFactor: "2", source: "(0.100 ±0.050) kWh, k=2" }])))
+        .toThrow("Invalid balance interval or register count");
     for (const [before, after] of [
         ['"id":"vehicle.begin"', '"id":"vehicle.end"'],
         ['"source":"(48000.000 ±0.100) kWh, k=2"', '"source":"(48000.000 ±0.100) kWh, k=3"'],
         ['"uncertainty":"1 Wh"', '"uncertainty":"0 Wh"']
     ] as const) {
-        const json = serializeVerificationReport(report);
         expect(json).toContain(before);
         expect(() => parseVerificationReport(json.replace(before, after))).toThrow();
     }
@@ -156,7 +182,7 @@ test("v4 refuses an implicit zero time contribution and keeps trust declarations
     const report = await createVerificationReport([{ name, data }], {
         validationRules: { chargingSession: { energyBalance: policy } }
     });
-    expect(report.sessions[0]?.energyBalances?.charge?.budget).toMatchObject({
+    expect(parseVerificationReport(withReferenceBudget(report)).sessions[0]?.energyBalances?.charge?.budget).toMatchObject({
         decision: "notEvaluated", reason: "ALIGNMENT_UNCERTAINTY_UNAVAILABLE"
     });
     const changed = structuredClone(report);

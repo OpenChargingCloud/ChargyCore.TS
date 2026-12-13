@@ -80,8 +80,8 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
         });
 
         // 2. With caller-pinned public keys, every signed CTR-EV component verifies as "valid"
-        //    The reconciliation computes the residual but no verdict: the station
-        //    uncertainty is not covered by the OCMF signature (-> "warning").
+        //    The reconciliation gives the signed difference but neither residual nor verdict:
+        //    the station uncertainty and the cable loss estimate are unsigned (-> "warning").
         const pinnedKeys = collectDocumentPublicKeys(result);
         const ev = verifySessionEVData(session, result, { publicKeys: pinnedKeys });
         expect(ev).toBeDefined();
@@ -104,7 +104,8 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
         expect(ev?.reconciliationResult?.charge?.verdict).toBe("unknown");
         expect(ev?.reconciliationResult?.charge?.findings.map(f => f.code))
             .toEqual(expect.arrayContaining(["RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED", "RECONCILIATION_UNRESOLVED"]));
-        expect(ev?.reconciliationResult?.charge?.residual).toBe("0 kWh");
+        expect(ev?.reconciliationResult?.charge?.difference).toBe("0.1 kWh");
+        expect(ev?.reconciliationResult?.charge?.residual).toBeUndefined();
 
     });
 
@@ -352,10 +353,11 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
             expect(c.chainValid).toBe(true);
         }
 
-        // 4. Reconciliation accounts for variable heating auxiliary energy + cable loss. Without a
-        //    signed station uncertainty it gives the exact residual, but no verdict.
+        // 4. Reconciliation reports the variable heating auxiliary energy. The cable and OBC
+        //    loss estimates are unsigned, so neither residual nor verdict exists.
         expect(ev?.reconciliationResult?.charge?.verdict).toBe("unknown");
-        expect(ev?.reconciliationResult?.charge?.residual).toBe("0 kWh");
+        expect(ev?.reconciliationResult?.charge?.difference).toBe("2.114 kWh");
+        expect(ev?.reconciliationResult?.charge?.residual).toBeUndefined();
         expect(ev?.reconciliationResult?.charge?.evAuxiliaryEnergy).toBeDefined();
 
     });
@@ -395,21 +397,28 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
         }
         expect(confs[12]?.errorCode).toBe("METERING_DEVIATION_EXCEEDED");
 
-        // The residual shows the unexplained station overbilling. Without a signed
-        // station uncertainty there is no tolerance, so the verdict stays "unknown".
+        // The signed difference contains the station overbilling. Without signed loss
+        // estimates and station uncertainty, residual and verdict stay open.
         expect(ev?.reconciliationResult?.charge?.verdict).toBe("unknown");
-        expect(ev?.reconciliationResult?.charge?.residual).toBe("5.2 kWh");
+        expect(ev?.reconciliationResult?.charge?.difference).toBe("7.314 kWh");
+        expect(ev?.reconciliationResult?.charge?.residual).toBeUndefined();
 
-        // An inflated, unsigned station uncertainty must not turn the overbilling into "withinTolerance".
+        // Neither an inflated station uncertainty nor a declared loss that absorbs the
+        // overbilling may turn it into "withinTolerance".
         for (const measurement of session.measurements ?? [])
             for (const value of measurement.values) value.measurementUncertainty = "10000 kWh";
+        const declared = session.evReconciliation?.directions.charge;
+        if (declared) declared.estimatedCableLoss = "(5.200 ±0.001) kWh, k=2";
         const inflated = verifySessionEVData(session, result, { publicKeys: pinnedKeys, energyBalance: {
             tolerance: "1 kWh", coverageFactor: "2", unlistedCorrelations: "independent", alignmentUncertainty: "1 Wh"
         } })?.reconciliationResult?.charge;
         expect(inflated?.verdict).toBe("unknown");
         expect(inflated?.uncertaintyBound).toBeUndefined();
-        expect(inflated?.residual).toBe("5.2 kWh");
-        expect(inflated?.metrology?.budget).toMatchObject({ decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
+        expect(inflated?.difference).toBe("7.314 kWh");
+        expect(inflated?.residual).toBeUndefined();
+        expect(inflated?.metrology?.budget).toMatchObject({ terms: [], decision: "notEvaluated", reason: "BALANCE_UNAVAILABLE" });
+        expect(inflated?.findings).toContainEqual({ code: "RECONCILIATION_UNRESOLVED", severity: "warning",
+            details: "Unsigned interval estimate: estimatedCableLoss" });
         expect(inflated?.findings).toContainEqual(expect.objectContaining({
             code: "RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED", severity: "informational" }));
 

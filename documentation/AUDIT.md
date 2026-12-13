@@ -273,7 +273,7 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 | [The same signed start document twice](../tests/PTBContainer.tests.ts) | Two valid reading signatures, `completeness=incomplete`, `timestampOrder=non-increasing`. Counts refer to readings even when they share a document. |
 | [ChargePoint and OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signs the session. OCMF checks the displayed B and E/L/R/A/P transaction boundaries per series. Increasing timestamps provide no evidence of clock accuracy. |
 | [Reimport](../tests/CTRJSONReverification.tests.ts) | One valid and one unchecked reading yield `signature=partial`. Individual reasons appear in `values[].result.status` where available. |
-| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` with `evReconciliation.charge=unknown` and the exact residual. The station reading uncertainty is not covered by the meter signature and sets no tolerance, even when inflated. The energy balance cannot authorize a key. |
+| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` with `evReconciliation.charge=unknown` and the exact signed difference. The station reading uncertainty and the declared loss estimates are not covered by any signature: they set no tolerance and absorb no energy, even when inflated. The energy balance cannot authorize a key. |
 
 #### Multi-file imports and energy quantities
 
@@ -338,13 +338,17 @@ Run `npm run test:node -- tests/MeterKeyTrust.tests.ts` to repeat the [reference
 
 Run `npm run test:node -- tests/MeasurementUncertainty.tests.ts tests/EVExtensionsM2.tests.ts`.
 For the [v4 balance](VerificationReport.md#energy-balances-in-v4) of
-`full-session-ctr-ev.json`, check the common interval and reproduce the zero
-residual from 25 kWh, 24.9 kWh and 0.1 kWh of cable losses. The example
-assumes independent standard contributions of 50 Wh per endpoint, 25 Wh
-for losses and 1 Wh for alignment. The exact variance is 137712960000 J².
-At k = 2 and a test tolerance of 120 Wh the decision is `indeterminate`.
-The original compatibility check still reads `withinTolerance`. Removing
-the required alignment term must yield `notEvaluated`.
+`full-session-ctr-ev.json`, check the common interval and the signed
+difference of 25 kWh − 24.9 kWh = 0.1 kWh. The EV meter measures at the
+inlet, and the declared 0.1 kWh cable loss is unsigned. The charge budget
+therefore has no terms and reads `notEvaluated` with `BALANCE_UNAVAILABLE`.
+A reference meter needs no loss term. The tests build its budget from
+station, vehicle and alignment terms. The station endpoints carry no
+uncertainty, because no meter signature covers it. The decision is
+`notEvaluated` with `UNCERTAINTY_UNAVAILABLE`, and with
+`ALIGNMENT_UNCERTAINTY_UNAVAILABLE` when the policy omits the required
+alignment term. The compatibility check reads `unknown`. The guard-band
+arithmetic itself is covered by the direct budget tests.
 
 Review the evidence for correlation and quantization assumptions separately.
 EV meter calibration claims and DCC references are unverified. They do not

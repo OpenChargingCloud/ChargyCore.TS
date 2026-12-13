@@ -39,6 +39,8 @@ import {
     type IClockComparisonSeries,
     type IDocumentSignature,
     type IEVConfirmation,
+    type IEVDirectionReconciliationVerification,
+    type IEnergyBalancePolicy,
     type IScheduledReadingRequest,
     type JSONObject
 } from '../src/index';
@@ -629,6 +631,67 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(charge?.difference).toBe("0.0000002777777777777777777777777777777778 kWh");
     });
 
+    it("keeps unsigned loss estimates out of the residual and the energy budget", () => {
+        const session = (measuringPoint: "referenceMeter" | "inlet"): IChargingSession => ({
+            "@id": "urn:session:losses",
+            clockComparisons: [{
+                "@id": "urn:clk:losses", name: "CLOCK_OFFSET_ENERGY_METER", protocol: "ISO15118-20",
+                method: "four-timestamp-exchange", evClock: { clockId: "clk-ev", referenceSource: "GNSS", synchronized: true },
+                peerRole: "energyMeter", peerClockId: "clk-meter",
+                values: [
+                    { timestamp: "2026-12-01T10:00:00.000Z", offset: "(100 ±15) ms", phase: "sessionStart" },
+                    { timestamp: "2026-12-01T10:30:00.000Z", offset: "(100 ±15) ms", phase: "sessionEnd" }
+                ]
+            }],
+            measurements: [{
+                energyMeterId: "ST", clockId: "clk-meter", name: "ENERGY_TOTAL", obis: "1-b:1.8.0", unit: "kWh", scale: 0,
+                values: [
+                    { timestamp: "2026-12-01T10:00:00.105Z", value: new Decimal("100.000"), measurementUncertainty: "0.050 kWh" },
+                    { timestamp: "2026-12-01T10:30:00.095Z", value: new Decimal("110.000"), measurementUncertainty: "0.050 kWh" }
+                ]
+            }],
+            evMeasurements: [{
+                energyMeterId: "EV", clockId: "clk-ev", measuringPoint, direction: "charge", independentOfEVSE: true,
+                name: "EV_ENERGY_CHARGED", obis: "1-0:1.8.0*255", valueType: "counter",
+                values: [
+                    { timestamp: "2026-12-01T10:00:00.000Z", value: "(10.000 ±0.050) kWh, k=2" },
+                    { timestamp: "2026-12-01T10:30:00.000Z", value: "(19.000 ±0.050) kWh, k=2" }
+                ]
+            }],
+            evReconciliation: {
+                stationEnergyMeterId: "ST", evPrimaryEnergyMeterId: "EV", clockComparisonSeriesIds: ["urn:clk:losses"],
+                // A declared loss that would exactly hide the 1 kWh overbilling.
+                directions: { charge: { stationEnergy: "10.000 kWh", evEnergy: "9.000 kWh",
+                    estimatedCableLoss: "(1.000 ±0.050) kWh, k=2", verdict: "withinTolerance" } }
+            }
+        });
+        const energyBalance = { tolerance: "250 Wh", coverageFactor: "2", unlistedCorrelations: "independent" as const, alignmentUncertainty: "1 Wh" };
+        const check = (measuringPoint: "referenceMeter" | "inlet", policy: IEnergyBalancePolicy = energyBalance): IEVDirectionReconciliationVerification | undefined => {
+            const s = session(measuringPoint);
+            return verifyEVReconciliation(s, (s.evMeasurements ?? []).map(m => verifyEVMeasurementSeries(m, {})), { energyBalance: policy })?.charge;
+        };
+
+        // A reference meter needs no loss term: the residual is the plain difference.
+        const reference = check("referenceMeter");
+        expect(reference?.residual).toBe("1 kWh");
+        expect(reference?.verdict).toBe("unknown");
+        expect(reference?.metrology?.budget).toMatchObject({ residual: "3600000 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
+        expect(reference?.metrology?.budget.terms.map(t => t.id)).toEqual(["station.begin", "station.end", "vehicle.begin", "vehicle.end", "alignment"]);
+        expect(reference?.metrology?.budget.terms.filter(t => t.id.startsWith("station.")))
+            .toMatchObject([{ uncertainty: null, source: null }, { uncertainty: null, source: null }]);
+        // The clock match within ±15 ms needs an explicit alignment term.
+        expect(check("referenceMeter", { ...energyBalance, alignmentUncertainty: null })?.metrology?.budget)
+            .toMatchObject({ decision: "notEvaluated", reason: "ALIGNMENT_UNCERTAINTY_UNAVAILABLE" });
+
+        // At the inlet the cable loss is required, and the declared one is unsigned.
+        const inlet = check("inlet");
+        expect(inlet?.difference).toBe("1 kWh");
+        expect(inlet?.residual).toBeUndefined();
+        expect(inlet?.findings).toContainEqual({ code: "RECONCILIATION_UNRESOLVED", severity: "warning",
+            details: "Unsigned interval estimate: estimatedCableLoss" });
+        expect(inlet?.metrology?.budget).toMatchObject({ terms: [], decision: "notEvaluated", reason: "BALANCE_UNAVAILABLE" });
+    });
+
     it("reconciles V2G charge/discharge/auxiliary and detects omitted rejections in reconcileDualCTRs", () => {
 
         const evKeyPair = getSignatureSuite("ECDSA-P521").generateKeyPair();
@@ -1034,15 +1097,18 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         expect(rec?.charge?.verdict).toBe("unknown");
         expect(rec?.charge?.uncertaintyBound).toBeUndefined();
         expect(rec?.charge?.findings.some(f => f.code === "RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED")).toBe(true);
-        expect(rec?.charge?.residual).toBe("0 kWh");
+        // The declared cable and OBC losses are unsigned, so the BMS balance keeps them open.
+        expect(rec?.charge?.difference).toBe("1 kWh");
+        expect(rec?.charge?.residual).toBeUndefined();
         expect(rec?.charge?.evAuxiliaryEnergy).toBe("0.5 kWh");
+        expect(rec?.charge?.findings.map(f => f.details)).toEqual(expect.arrayContaining([
+            "Unsigned interval estimate: estimatedCableLoss", "Unsigned interval estimate: estimatedObcLoss"]));
+        expect(rec?.discharge?.findings.map(f => f.details)).toContain("Unsigned interval estimate: estimatedCableLoss");
         const balances = verifyEVReconciliation(session, evResults, { energyBalance: {
             tolerance: "250 Wh", coverageFactor: "1", unlistedCorrelations: "independent", alignmentUncertainty: "1 Wh"
         } });
-        expect(balances?.charge?.metrology?.budget).toMatchObject({ residual: "0 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
-        expect(balances?.discharge?.metrology?.budget).toMatchObject({ residual: "1620000 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
-        expect(balances?.charge?.metrology?.budget.terms.filter(t => t.id.startsWith("station.")))
-            .toMatchObject([{ uncertainty: null, source: null }, { uncertainty: null, source: null }]);
+        for (const direction of ["charge", "discharge"] as const)
+            expect(balances?.[direction]?.metrology?.budget).toMatchObject({ terms: [], residual: null, decision: "notEvaluated", reason: "BALANCE_UNAVAILABLE" });
 
         expect(rec?.discharge?.verdict).toBe("unknown");
         expect(rec?.discharge?.declaredVerdict).toBe("withinTolerance");

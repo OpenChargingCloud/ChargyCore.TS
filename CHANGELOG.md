@@ -25,8 +25,17 @@ versions and are always listed first below.
     signatures cover the register value only. Whoever edits the CTR JSON could
     widen the tolerance until any overbilling counted as `withinTolerance`, or
     narrow it to force a `deviation`.
-  - *Still open:* the loss estimates in `evReconciliation` (`estimatedCableLoss`,
-    `estimatedObcLoss`) are unsigned as well and keep entering the balance.
+- **BREAKING — EV reconciliation ignores declared loss estimates
+  (`verifyEVReconciliation` in `src/EVReconciliation.ts`):** `estimatedCableLoss`
+  and `estimatedObcLoss` from the `evReconciliation` summary no longer enter
+  the residual or the v4 energy budget. A balance that needs a loss term (`inlet`,
+  `obcInput` or `bms`) reports the signed `difference` and
+  `RECONCILIATION_UNRESOLVED` (`Unsigned interval estimate: …`), but no
+  residual. Its v4 budget has no terms (`BALANCE_UNAVAILABLE`). Only a reference
+  meter still yields a residual. `parseVerificationReport` rejects a v4 report
+  with loss or auxiliary terms.
+  - *Why:* the summary carries no signature. A declared loss could absorb any
+    overbilling, and its stated uncertainty could widen the tolerance.
 
 ### Added
 

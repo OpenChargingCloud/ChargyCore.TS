@@ -351,14 +351,10 @@ function checkBalance(item: IMetrologicalBalance, direction: "charge" | "dischar
             ["station.begin", charge ? "-" : "+"], ["station.end", charge ? "+" : "-"],
             ["vehicle.begin", charge ? "+" : "-"], ["vehicle.end", charge ? "-" : "+"]
         ]);
-        if (item.auxiliaryMeterId !== null) {
-            expected.set("auxiliary.begin", "+");
-            expected.set("auxiliary.end", "-");
-        }
         if (terms.some(t => t.id === "alignment")) expected.set("alignment", "+");
-        if (item.auxiliaryMeterId !== null || terms.some(t => t.id === "estimatedCableLoss")) expected.set("estimatedCableLoss", "-");
-        if (item.auxiliaryMeterId !== null) expected.set("estimatedObcLoss", "-");
-        if (!item.interval || !(Date.parse(item.interval.begin) < Date.parse(item.interval.end)) ||
+        // Loss estimates are unsigned and never enter a budget. A BMS balance always
+        // needs an OBC loss, so it has no terms at all.
+        if (item.auxiliaryMeterId !== null || !item.interval || !(Date.parse(item.interval.begin) < Date.parse(item.interval.end)) ||
             expected.size !== terms.length) throw new Error("Invalid balance interval or register count");
         const ids = [...expected.keys()];
         for (const [i, term] of terms.entries()) {

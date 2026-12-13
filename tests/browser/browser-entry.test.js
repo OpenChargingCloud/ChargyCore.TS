@@ -90,7 +90,7 @@ describe("browser package entry", () => {
     expect(report.sessions[0].dimensions).toMatchObject({ keyTrust: "verified", proofChecks: [{ status: "verified" }] });
   });
 
-  test("reproduces a v4 energy budget without an unsigned station uncertainty in Chromium", async () => {
+  test("reproduces a v4 energy budget without unsigned station or loss terms in Chromium", async () => {
     const verification = { validationRules: { chargingSession: { energyBalance: {
       tolerance: "120 Wh", coverageFactor: "2", alignmentUncertainty: "1 Wh", unlistedCorrelations: "independent"
     } } } };
@@ -100,7 +100,7 @@ describe("browser package entry", () => {
     const trust = { allowUnsigned: true };
     const { report } = decodeVerificationEvidencePackage(bytes, trust);
     expect(report.sessions[0].energyBalances.charge.budget).toMatchObject({
-      decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE", residual: "0 J", varianceJoulesSquared: null
+      terms: [], decision: "notEvaluated", reason: "BALANCE_UNAVAILABLE", residual: null, varianceJoulesSquared: null
     });
     expect((await reproduceEvidencePackage(bytes, { trust, verification })).reproduced).toBe(true);
   });

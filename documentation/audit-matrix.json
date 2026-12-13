@@ -2168,8 +2168,8 @@
       "id": "CHARGY-UNC-001",
       "category": "metrology",
       "requirement": {
-        "en": "Propagate correlation and compare the guard band before rounding. Never let an unsigned station uncertainty set a tolerance.",
-        "de": "Korrelation fortpflanzen und Schutzabstand vor der Rundung vergleichen. Eine unsignierte Messunsicherheit der Station nie als Toleranz verwenden."
+        "en": "Propagate correlation and compare the guard band before rounding. Never let an unsigned station uncertainty set a tolerance, nor an unsigned loss estimate enter a balance.",
+        "de": "Korrelation fortpflanzen und Schutzabstand vor der Rundung vergleichen. Eine unsignierte Messunsicherheit der Station nie als Toleranz und eine unsignierte Verlustschätzung nie in einer Bilanz verwenden."
       },
       "threats": [
         "T-07"
@@ -2186,7 +2186,14 @@
             "applies the guard band before rounding, including both boundaries",
             "rejects incomplete or inconsistent assumptions, including non-PSD correlation matrices",
             "keeps a non-terminating variance exact at a guard-band boundary",
-            "v4 binds the EV budget to reports, decision logs and VEP replay without changing v1"
+            "v4 binds the EV budget to reports, decision logs and VEP replay without changing v1",
+            "v4 accepts station and vehicle terms only, without uncertainty for the station"
+          ]
+        },
+        {
+          "file": "tests/EVExtensionsM2.tests.ts",
+          "cases": [
+            "keeps unsigned loss estimates out of the residual and the energy budget"
           ]
         },
         {

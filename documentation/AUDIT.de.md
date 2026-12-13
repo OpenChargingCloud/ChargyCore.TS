@@ -291,7 +291,7 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 | [Zweimal dasselbe signierte Startdokument](../tests/PTBContainer.tests.ts) | Zwei gültige Messwertsignaturen, `completeness=incomplete`, `timestampOrder=non-increasing`. Gezählt werden Messwerte, auch wenn sie dasselbe Dokument referenzieren. |
 | [ChargePoint und OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signiert die Sitzung. Bei OCMF prüft der Kern je Reihe die angezeigten Transaktionsgrenzen B und E/L/R/A/P. Eine streng steigende Zeitfolge belegt keine Uhrengenauigkeit. |
 | [Erneuter Import](../tests/CTRJSONReverification.tests.ts) | Ein gültiger und ein ungeprüfter Messwert ergeben `signature=partial`. Die Einzelursache steht in `values[].result.status`, sofern ein Prüfergebnis vorliegt. |
-| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` mit `evReconciliation.charge=unknown` und exaktem Residuum. Die Messunsicherheit der Station ist nicht von der Zählersignatur gedeckt und setzt keine Toleranz, auch nicht aufgebläht. Die Energiebilanz autorisiert keinen Schlüssel. |
+| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` mit `evReconciliation.charge=unknown` und exakter signierter Differenz. Die Messunsicherheit der Station und die erklärten Verlustschätzungen sind von keiner Signatur gedeckt: Sie setzen keine Toleranz und verrechnen keine Energie, auch nicht aufgebläht. Die Energiebilanz autorisiert keinen Schlüssel. |
 
 #### Gemeinsamer Dateiimport und Energiemengen
 
@@ -364,15 +364,17 @@ Testregel für `full-session-ctr-ev.json` verwendet 120 Wh Toleranz,
 Erweiterungsfaktor 2, unabhängige Beiträge und 1 Wh Standardunsicherheit
 für die zeitliche Zuordnung. Diese Werte dienen ausschließlich dem Test.
 
-1. Das Residuum beträgt 25 kWh − 24,9 kWh − 0,1 kWh = 0 Wh. Die vier
-   Zählerstände tragen je 50 Wh Standardunsicherheit bei, die Kabelverluste
-   25 Wh und die zeitliche Zuordnung 1 Wh. Die Varianz ist
-   4 × 50² + 25² + 1² = 10.626 Wh² = 137.712.960.000 J².
-2. Der frühere Vergleich ergibt `withinTolerance`. Bei rund 206,16 Wh
-   erweiterter Unsicherheit und 120 Wh Toleranz ist die neue Entscheidung
-   `indeterminate`. Fehlt der erforderliche Zeitbeitrag, ist sie `notEvaluated`.
-3. Die Entscheidung anhand der exakten Varianz und des externen Regelwerks
-   nachvollziehen. Prüfen, ob die angenommenen Korrelationen und die
+1. Die signierte Differenz beträgt 25 kWh − 24,9 kWh = 0,1 kWh. Der
+   EV-Zähler misst am Ladeeingang, und der erklärte Kabelverlust von
+   0,1 kWh ist unsigniert. Die Bilanz hat deshalb keine Terme und lautet
+   `notEvaluated` mit `BALANCE_UNAVAILABLE`. Der Vergleich ergibt `unknown`.
+2. Ein Referenzzähler braucht keinen Verlustterm. Die Tests bilden seine
+   Bilanz aus Stations-, Fahrzeug- und Zuordnungsbeiträgen. Die
+   Stationsstände tragen keine Unsicherheit, weil keine Zählersignatur sie
+   abdeckt. Die Entscheidung ist `notEvaluated` mit `UNCERTAINTY_UNAVAILABLE`,
+   ohne den erforderlichen Zeitbeitrag mit `ALIGNMENT_UNCERTAINTY_UNAVAILABLE`.
+3. Die Toleranzentscheidung anhand der exakten Varianz und des externen
+   Regelwerks in den direkten Bilanztests nachvollziehen. Prüfen, ob die angenommenen Korrelationen und die
    Behandlung der Quantisierung für die Messkette begründet sind.
 4. Die EV-Zählerangabe `calibrated` und die DCC-Referenzen bleiben Angaben
    aus der Quelle. `calibration.verification` lautet `notEvaluated`. Weder
