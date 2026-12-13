@@ -273,7 +273,7 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 | [The same signed start document twice](../tests/PTBContainer.tests.ts) | Two valid reading signatures, `completeness=incomplete`, `timestampOrder=non-increasing`. Counts refer to readings even when they share a document. |
 | [ChargePoint and OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signs the session. OCMF checks the displayed B and E/L/R/A/P transaction boundaries per series. Increasing timestamps provide no evidence of clock accuracy. |
 | [Reimport](../tests/CTRJSONReverification.tests.ts) | One valid and one unchecked reading yield `signature=partial`. Individual reasons appear in `values[].result.status` where available. |
-| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` can coexist with `evReconciliation.charge=withinTolerance`. The energy balance cannot authorize a key. |
+| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` with `evReconciliation.charge=unknown` and the exact residual. The station reading uncertainty is not covered by the meter signature and sets no tolerance, even when inflated. The energy balance cannot authorize a key. |
 
 #### Multi-file imports and energy quantities
 

@@ -1008,7 +1008,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
                 evAuxiliaryEnergyMeterId: "EV-AUX-1",
                 clockComparisonSeriesIds: ["urn:clk:p5"],
                 directions: {
-                    // Charge: 10.0 - 9.0 - 0.5 (aux) - 0.2 (cable) - 0.3 (obc) = 0.0 kWh -> withinTolerance
+                    // Charge: 10.0 - 9.0 - 0.5 (aux) - 0.2 (cable) - 0.3 (obc) = 0.0 kWh
                     charge: {
                         stationEnergy:      "10.000 kWh",
                         evEnergy:           "9.000 kWh",
@@ -1016,7 +1016,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
                         estimatedObcLoss:   "(0.300 ±0.050) kWh, k=2",
                         verdict:            "withinTolerance"
                     },
-                    // Discharge: (5.0 - 4.5) - 0.05 (cable) = 0.45 kWh > bound (0.25 kWh) -> deviation, contradicting declared withinTolerance!
+                    // Discharge: (5.0 - 4.5) - 0.05 (cable) = 0.45 kWh, declared withinTolerance
                     discharge: {
                         stationEnergy:      "4.500 kWh",
                         evEnergy:           "5.000 kWh",
@@ -1030,19 +1030,24 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         const evResults = (session.evMeasurements ?? []).map(s => verifyEVMeasurementSeries(s, {}));
         const rec = verifyEVReconciliation(session, evResults);
         expect(rec).toBeDefined();
-        expect(rec?.charge?.verdict).toBe("withinTolerance");
+        // The station uncertainty is unsigned, so no endpoint bound and no verdict exist.
+        expect(rec?.charge?.verdict).toBe("unknown");
+        expect(rec?.charge?.uncertaintyBound).toBeUndefined();
+        expect(rec?.charge?.findings.some(f => f.code === "RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED")).toBe(true);
         expect(rec?.charge?.residual).toBe("0 kWh");
         expect(rec?.charge?.evAuxiliaryEnergy).toBe("0.5 kWh");
         const balances = verifyEVReconciliation(session, evResults, { energyBalance: {
             tolerance: "250 Wh", coverageFactor: "1", unlistedCorrelations: "independent", alignmentUncertainty: "1 Wh"
         } });
-        expect(balances?.charge?.metrology?.budget).toMatchObject({ residual: "0 J", decision: "conforming" });
-        expect(balances?.discharge?.metrology?.budget).toMatchObject({ residual: "1620000 J", decision: "nonConforming" });
+        expect(balances?.charge?.metrology?.budget).toMatchObject({ residual: "0 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
+        expect(balances?.discharge?.metrology?.budget).toMatchObject({ residual: "1620000 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
+        expect(balances?.charge?.metrology?.budget.terms.filter(t => t.id.startsWith("station.")))
+            .toMatchObject([{ uncertainty: null, source: null }, { uncertainty: null, source: null }]);
 
-        expect(rec?.discharge?.verdict).toBe("deviation");
+        expect(rec?.discharge?.verdict).toBe("unknown");
         expect(rec?.discharge?.declaredVerdict).toBe("withinTolerance");
-        expect(rec?.discharge?.status).toBe("invalid");
-        expect(rec?.discharge?.findings.some(f => f.code === "RECONCILIATION_VERDICT_MISMATCH" && f.severity === "error")).toBe(true);
+        expect(rec?.discharge?.status).toBe("warning");
+        expect(rec?.discharge?.findings.some(f => f.code === "RECONCILIATION_VERDICT_MISMATCH" && f.severity === "warning")).toBe(true);
 
         const inconsistentClock = { ...clockSeries, values: clockSeries.values.map(sample => ({
             ...sample, peerTimestamp: sample.timestamp

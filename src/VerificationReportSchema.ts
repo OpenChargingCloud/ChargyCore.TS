@@ -367,7 +367,9 @@ function checkBalance(item: IMetrologicalBalance, direction: "charge" | "dischar
                 if (term.energy !== "0 J" || term.source !== null || term.coverageFactor !== "1" ||
                     term.uncertainty !== policy.alignmentUncertainty) throw new Error("Invalid alignment contribution");
             } else if (term.id.startsWith("station.")) {
-                if (term.coverageFactor !== "1" || term.source !== term.uncertainty) throw new Error("Invalid station uncertainty");
+                // No station meter signature covers an uncertainty, so a report may not claim one.
+                if (term.coverageFactor !== "1" || term.source !== null || term.uncertainty !== null)
+                    throw new Error("Invalid station uncertainty");
             } else {
                 const source = term.source ?? "";
                 const u = energyUncertaintyJoules(source);

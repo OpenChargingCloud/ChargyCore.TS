@@ -291,7 +291,7 @@ Ladeinfrastrukturbetreiber (CPOs), Stadtwerke und Energieversorger fallen im Sek
 | [Zweimal dasselbe signierte Startdokument](../tests/PTBContainer.tests.ts) | Zwei gültige Messwertsignaturen, `completeness=incomplete`, `timestampOrder=non-increasing`. Gezählt werden Messwerte, auch wenn sie dasselbe Dokument referenzieren. |
 | [ChargePoint und OCMF](../tests/SessionVerification.tests.ts) | ChargePoint signiert die Sitzung. Bei OCMF prüft der Kern je Reihe die angezeigten Transaktionsgrenzen B und E/L/R/A/P. Eine streng steigende Zeitfolge belegt keine Uhrengenauigkeit. |
 | [Erneuter Import](../tests/CTRJSONReverification.tests.ts) | Ein gültiger und ein ungeprüfter Messwert ergeben `signature=partial`. Die Einzelursache steht in `values[].result.status`, sofern ein Prüfergebnis vorliegt. |
-| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` und `evReconciliation.charge=withinTolerance` können gleichzeitig vorliegen. Die Energiebilanz autorisiert keinen Schlüssel. |
+| [CTR-EV](../tests/EVGoldenFixturesAndCoverage.tests.ts) | `ev=warning` mit `evReconciliation.charge=unknown` und exaktem Residuum. Die Messunsicherheit der Station ist nicht von der Zählersignatur gedeckt und setzt keine Toleranz, auch nicht aufgebläht. Die Energiebilanz autorisiert keinen Schlüssel. |
 
 #### Gemeinsamer Dateiimport und Energiemengen
 

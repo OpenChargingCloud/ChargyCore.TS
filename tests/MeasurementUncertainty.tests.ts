@@ -120,21 +120,29 @@ test("v4 binds the EV budget to reports, decision logs and VEP replay without ch
     const session = report.sessions[0];
     expect(session?.dimensions).toEqual(original.sessions[0]?.dimensions);
     const charge = session?.energyBalances?.charge;
-    expect(charge?.budget).toMatchObject({ residual: "0 J", decision: "indeterminate" });
+    // The station uncertainty is not signed, so the budget stays open instead of deciding.
+    expect(charge?.budget).toMatchObject({ residual: "0 J", decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
+    expect(charge?.budget.terms.filter(t => t.id.startsWith("station.")))
+        .toMatchObject([{ uncertainty: null, source: null }, { uncertainty: null, source: null }]);
     expect(charge?.budget.terms.find(t => t.id === "vehicle.end")?.standardUncertainty).toBe("180000 J");
     expect(charge?.calibration).toMatchObject({ declared: true, verification: "notEvaluated" });
     const log = createVerificationDecisionLog(report);
     expect(new Ajv().validate(logSchema, log)).toBe(true);
     expect(log.decisions.find(d => d.ruleId === "Metrology.EnergyBalance")).toMatchObject({
-        result: "indeterminate", guardBand: { tolerance: "120 Wh", varianceJoulesSquared: "137712960000" }
+        result: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE",
+        guardBand: { tolerance: "120 Wh", varianceJoulesSquared: null }
     });
     expect((await reproduceEvidencePackage(bytes, { trust, verification: options })).reproduced).toBe(true);
     expect((await reproduceEvidencePackage(bytes, { trust, approvedPolicySha256: evidencePolicySha256(options) })).reproduced).toBe(true);
     expect((await reproduceEvidencePackage(bytes, { trust })).reproduced).toBe(false);
-    expect(() => parseVerificationReport(serializeVerificationReport(report).replace('"decision":"indeterminate"', '"decision":"conforming"'))).toThrow();
+    expect(() => parseVerificationReport(serializeVerificationReport(report).replace('"decision":"notEvaluated"', '"decision":"conforming"'))).toThrow();
+    const serialized = serializeVerificationReport(report);
+    const injected = serialized.replace('"source":null,"standardUncertainty":null,"uncertainty":null}',
+        '"source":"0.050 kWh","standardUncertainty":null,"uncertainty":"0.050 kWh"}');
+    expect(injected).not.toBe(serialized);
+    expect(() => parseVerificationReport(injected)).toThrow("Invalid station uncertainty");
     for (const [before, after] of [
         ['"id":"vehicle.begin"', '"id":"vehicle.end"'],
-        ['"source":"0.050 kWh"', '"source":"0.001 kWh"'],
         ['"source":"(48000.000 ±0.100) kWh, k=2"', '"source":"(48000.000 ±0.100) kWh, k=3"'],
         ['"uncertainty":"1 Wh"', '"uncertainty":"0 Wh"']
     ] as const) {

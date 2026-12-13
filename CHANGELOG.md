@@ -9,6 +9,25 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING — EV reconciliation ignores the station reading uncertainty
+  (`verifyEVReconciliation` in `src/EVReconciliation.ts`):** the
+  `measurementUncertainty` of a station reading no longer sets the tolerance
+  of the charge or discharge balance. The verdict is `unknown` instead of
+  `withinTolerance` or `deviation`, with `RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED`
+  (informational) and `RECONCILIATION_UNRESOLVED`. The v4 energy budget lists
+  the station terms without uncertainty and reports `notEvaluated` with
+  `UNCERTAINTY_UNAVAILABLE`. `parseVerificationReport` rejects a v4 report whose
+  station terms claim an uncertainty. Residual, interval and energies are still
+  computed.
+  - *Why:* no station format signs this field. OCMF, EMH and the other meter
+    signatures cover the register value only. Whoever edits the CTR JSON could
+    widen the tolerance until any overbilling counted as `withinTolerance`, or
+    narrow it to force a `deviation`.
+  - *Still open:* the loss estimates in `evReconciliation` (`estimatedCableLoss`,
+    `estimatedObcLoss`) are unsigned as well and keep entering the balance.
+
 ### Added
 
 - Add twelve executable invariants for signed readings, source isolation, key

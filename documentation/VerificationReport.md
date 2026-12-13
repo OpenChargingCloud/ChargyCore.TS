@@ -418,15 +418,18 @@ meter IDs and a budget. A null direction has no reconciliation result.
 Charging subtracts vehicle energy from station energy. V2G reverses those
 signs. The same interval endpoints and applicable auxiliary and loss terms
 are used as in the original reconciliation. The original `withinTolerance`
-verdict is a check against the sum of stated uncertainties. The v4 decision
+verdict is a check against the sum of stated uncertainties. It stays `unknown`
+while no signed station uncertainty exists. The v4 decision
 answers a separate question about a tolerance supplied by the auditor.
 
 - Use `station.begin`, `station.end`, `vehicle.begin`, `vehicle.end` and,
   for BMS measurements, `auxiliary.begin` and `auxiliary.end`. Applicable
   losses are `estimatedCableLoss` and `estimatedObcLoss`. Each term records
   its sensitivity sign, nominal energy, uncertainty, source and input k.
-- A stated station endpoint uncertainty is a standard uncertainty in energy
-  units or a percentage of the absolute reading. EV measurements and loss
+- Station endpoints carry no uncertainty and no source. No station meter
+  signature covers `measurementUncertainty`, so an unsigned value would set
+  the tolerance. With a station endpoint in the budget, the decision is
+  `notEvaluated` with `UNCERTAINTY_UNAVAILABLE`. EV measurements and loss
   estimates retain the original Metrological Text including any distribution
   and coverage probability. Divide each magnitude by its declared k, using
   k = 1 when absent. A meter-level estimate without an explicit relation

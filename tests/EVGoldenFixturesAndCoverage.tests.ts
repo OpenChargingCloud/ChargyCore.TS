@@ -76,15 +76,16 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
         expect(session.evVerificationResult?.status).toBe("warning");
         expect(session.verificationResult?.dimensions).toMatchObject({
             format: "unknown", signature: "not-evaluated", ev: "warning",
-            evReconciliation: { charge: "withinTolerance", discharge: "not-evaluated" }
+            evReconciliation: { charge: "unknown", discharge: "not-evaluated" }
         });
 
         // 2. With caller-pinned public keys, every signed CTR-EV component verifies as "valid"
-        //    and reconciliation computes "withinTolerance" (derived unsigned summary -> "unsigned").
+        //    The reconciliation computes the residual but no verdict: the station
+        //    uncertainty is not covered by the OCMF signature (-> "warning").
         const pinnedKeys = collectDocumentPublicKeys(result);
         const ev = verifySessionEVData(session, result, { publicKeys: pinnedKeys });
         expect(ev).toBeDefined();
-        expect(ev?.status).toBe("unsigned");
+        expect(ev?.status).toBe("warning");
         expect(ev?.vehicleResolved).toBe(true);
         expect(ev?.clockComparisonResults).toHaveLength(1);
         expect(ev?.clockComparisonResults[0]?.status).toBe("valid");
@@ -99,8 +100,10 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
         expect(ev?.scheduledReadingResults?.[0]?.status).toBe("valid");
         expect(ev?.scheduledReadingResults?.[0]?.stationFulfilled).toBe(true);
         expect(ev?.scheduledReadingResults?.[0]?.evFulfilled).toBe(true);
-        expect(ev?.reconciliationResult?.status).toBe("unsigned");
-        expect(ev?.reconciliationResult?.charge?.verdict).toBe("withinTolerance");
+        expect(ev?.reconciliationResult?.status).toBe("warning");
+        expect(ev?.reconciliationResult?.charge?.verdict).toBe("unknown");
+        expect(ev?.reconciliationResult?.charge?.findings.map(f => f.code))
+            .toEqual(expect.arrayContaining(["RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED", "RECONCILIATION_UNRESOLVED"]));
         expect(ev?.reconciliationResult?.charge?.residual).toBe("0 kWh");
 
     });
@@ -349,14 +352,15 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
             expect(c.chainValid).toBe(true);
         }
 
-        // 4. Reconciliation accounts for variable heating auxiliary energy + cable loss -> withinTolerance
-        expect(ev?.reconciliationResult?.charge?.verdict).toBe("withinTolerance");
+        // 4. Reconciliation accounts for variable heating auxiliary energy + cable loss. Without a
+        //    signed station uncertainty it gives the exact residual, but no verdict.
+        expect(ev?.reconciliationResult?.charge?.verdict).toBe("unknown");
         expect(ev?.reconciliationResult?.charge?.residual).toBe("0 kWh");
         expect(ev?.reconciliationResult?.charge?.evAuxiliaryEnergy).toBeDefined();
 
     });
 
-    it("verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and reconciliation deviation", async () => {
+    it("verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and an unexplained residual", async () => {
 
         const rawBytes = readFileSync(path.join(fixturesDir, "dc-session-40min-station-deviation.json"));
         const chargy   = createTestChargy(Chargy, { i18n: coreI18n, uiLanguages: ["en", "de"] });
@@ -391,8 +395,23 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
         }
         expect(confs[12]?.errorCode).toBe("METERING_DEVIATION_EXCEEDED");
 
-        // Reconciliation detects the unexplained station overbilling as a "deviation"
-        expect(ev?.reconciliationResult?.charge?.verdict).toBe("deviation");
+        // The residual shows the unexplained station overbilling. Without a signed
+        // station uncertainty there is no tolerance, so the verdict stays "unknown".
+        expect(ev?.reconciliationResult?.charge?.verdict).toBe("unknown");
+        expect(ev?.reconciliationResult?.charge?.residual).toBe("5.2 kWh");
+
+        // An inflated, unsigned station uncertainty must not turn the overbilling into "withinTolerance".
+        for (const measurement of session.measurements ?? [])
+            for (const value of measurement.values) value.measurementUncertainty = "10000 kWh";
+        const inflated = verifySessionEVData(session, result, { publicKeys: pinnedKeys, energyBalance: {
+            tolerance: "1 kWh", coverageFactor: "2", unlistedCorrelations: "independent", alignmentUncertainty: "1 Wh"
+        } })?.reconciliationResult?.charge;
+        expect(inflated?.verdict).toBe("unknown");
+        expect(inflated?.uncertaintyBound).toBeUndefined();
+        expect(inflated?.residual).toBe("5.2 kWh");
+        expect(inflated?.metrology?.budget).toMatchObject({ decision: "notEvaluated", reason: "UNCERTAINTY_UNAVAILABLE" });
+        expect(inflated?.findings).toContainEqual(expect.objectContaining({
+            code: "RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED", severity: "informational" }));
 
     });
 

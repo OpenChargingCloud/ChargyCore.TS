@@ -1215,7 +1215,7 @@
         "verifies the frozen binary confirmation-countersigned.cose golden fixture and its CBOR Tag 44252 structure",
         "covers EVDualCTRMerge station reading contradiction and empty-CTR warning branches",
         "verifies simulated 40-min DC winter session (18 intermediate readings, tapering power, variable EV heating, 10-min clock sync, 20 signed confirmations)",
-        "verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and reconciliation deviation"
+        "verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and an unexplained residual"
       ]
     }
   ]
@@ -2168,8 +2168,8 @@
       "id": "CHARGY-UNC-001",
       "category": "metrology",
       "requirement": {
-        "en": "Propagate correlation and compare the guard band before rounding.",
-        "de": "Korrelation fortpflanzen und Schutzabstand vor der Rundung vergleichen."
+        "en": "Propagate correlation and compare the guard band before rounding. Never let an unsigned station uncertainty set a tolerance.",
+        "de": "Korrelation fortpflanzen und Schutzabstand vor der Rundung vergleichen. Eine unsignierte Messunsicherheit der Station nie als Toleranz verwenden."
       },
       "threats": [
         "T-07"
@@ -2185,7 +2185,14 @@
             "distinguishes a shared gain error from a cancelling offset",
             "applies the guard band before rounding, including both boundaries",
             "rejects incomplete or inconsistent assumptions, including non-PSD correlation matrices",
-            "keeps a non-terminating variance exact at a guard-band boundary"
+            "keeps a non-terminating variance exact at a guard-band boundary",
+            "v4 binds the EV budget to reports, decision logs and VEP replay without changing v1"
+          ]
+        },
+        {
+          "file": "tests/EVGoldenFixturesAndCoverage.tests.ts",
+          "cases": [
+            "verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and an unexplained residual"
           ]
         }
       ]

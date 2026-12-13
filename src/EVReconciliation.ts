@@ -72,8 +72,8 @@ interface EnergyPoint {
 function balanceTerm(id: string, sign: "+" | "-", value: Decimal, u: Decimal | null, source: string | null): IEnergyBalanceTerm {
     return {
         id, sign, energy: value.toFixed() + " J",
-        uncertainty: id.startsWith("station.") ? source : u ? u.toFixed() + " J" : null,
-        coverageFactor: source !== null && !id.startsWith("station.") ? energyCoverageFactor(source) : "1", source
+        uncertainty: u ? u.toFixed() + " J" : null,
+        coverageFactor: source !== null ? energyCoverageFactor(source) : "1", source
     };
 }
 
@@ -138,7 +138,9 @@ function energyText(value: Decimal): string { return formatKWhAsMetrologicalText
  * where `uncertaintyBound` is the conservative sum of endpoint and loss
  * uncertainties; `"deviation"` is reported when `|residual| > uncertaintyBound`,
  * and `"unknown"` whenever any required register, common interval, loss term,
- * or uncertainty is missing.
+ * or uncertainty is missing. No station meter signature covers the reading's
+ * `measurementUncertainty`, so the station endpoints never contribute an
+ * uncertainty and the verdict stays `"unknown"` until a signed source exists.
  */
 export function verifyEVReconciliation(
     session: IChargingSession,
@@ -183,10 +185,14 @@ export function verifyEVReconciliation(
         if (fullStation?.joules) result.stationEnergy = energyText(fullStation.joules);
         if (ev?.delta !== undefined) result.evEnergy = ev.delta;
 
-        const stationPoints = orderedPoints((station?.values ?? []).map(v => ({ time: v.timestamp,
-            source: typeof v.measurementUncertainty === "string" ? v.measurementUncertainty : null,
-            energy: station ? stationReadingJoules(session, station, v) : null,
-            uncertainty: v.measurementUncertainty === undefined ? null : parseMetrologicalEnergyToJoules(v.measurementUncertainty) })));
+        // Station meter signatures cover the register value, never measurementUncertainty.
+        // An unsigned uncertainty could widen or narrow the tolerance at will, so it
+        // never enters a verdict or an energy budget.
+        if (station?.values.some(v => v.measurementUncertainty !== undefined) === true)
+            findings.push({ code: "RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED", severity: "informational",
+                details: "The station reading uncertainty is not covered by the meter signature and is ignored." });
+        const stationPoints = orderedPoints((station?.values ?? []).map(v => ({ time: v.timestamp, source: null,
+            energy: station ? stationReadingJoules(session, station, v) : null, uncertainty: null })));
         const vehiclePoints = (r?: IEVMeasurementSeriesVerificationResult): Map<number, EnergyPoint> => {
             const m = unique(series.filter(v => v.direction === r?.direction && v.energyMeterId === r.energyMeterId && v.name === r.name));
             if (!m || r?.status === "invalid" || r?.monotonicValid !== true) return new Map();
