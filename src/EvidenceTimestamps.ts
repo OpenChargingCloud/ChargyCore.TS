@@ -54,12 +54,35 @@ export function longTermKeyId(key: CoseKey): string {
     return bytesToHex(key.publicKey().thumbprint());
 }
 
-function request(chain: IChain, hash: EvidenceHash, cache: Map<EvidenceHash, string>): IEvidenceTimeRequest {
+/** Digests of one append-only chain: the original once and each entry once per algorithm. */
+export interface IChainDigestCache {
+    readonly original: Map<EvidenceHash, string>;
+    readonly entries: Map<EvidenceHash, string[]>;
+}
+
+export function chainDigestCache(): IChainDigestCache {
+    return { original: new Map(), entries: new Map() };
+}
+
+/** Keeps a renewal linear in the archive size. Each new entry hashes only itself,
+ * never all earlier entries again. Returns a copy that later appends never change. */
+export function cachedChainDigests(cache: IChainDigestCache, hash: EvidenceHash, original: Uint8Array,
+                                   entries: readonly Uint8Array[], digest: (data: Uint8Array) => string):
+    { original: string; entries: string[] } {
+    const originalDigest = cache.original.get(hash) ?? digest(original);
+    cache.original.set(hash, originalDigest);
+    const done = cache.entries.get(hash) ?? [];
+    if (done.length > entries.length) throw new Error("Digest cache belongs to another chain");
+    for (const entry of entries.slice(done.length)) done.push(digest(entry));
+    cache.entries.set(hash, done);
+    return { original: originalDigest, entries: done.slice() };
+}
+
+function request(chain: IChain, hash: EvidenceHash, cache: IChainDigestCache): IEvidenceTimeRequest {
     if (!["SHA-384", "SHA-512"].includes(hash)) throw new Error("Unsupported timestamp digest");
     const digest = hash === "SHA-384" ? sha384 : sha512;
-    const packageDigest = cache.get(hash) ?? bytesToHex(digest(chain.original));
-    cache.set(hash, packageDigest);
-    return { hash, packageDigest, previousDigests: chain.tokens.map(t => bytesToHex(digest(t.bytes))) };
+    const digests = cachedChainDigests(cache, hash, chain.original, chain.tokens.map(t => t.bytes), data => bytesToHex(digest(data)));
+    return { hash, packageDigest: digests.original, previousDigests: digests.entries };
 }
 
 function encode(req: IEvidenceTimeRequest, issuedAt: number): Uint8Array {
@@ -73,7 +96,7 @@ function encode(req: IEvidenceTimeRequest, issuedAt: number): Uint8Array {
     return jsonToMcbor(stamp as unknown as JsonValue, { readings: () => false });
 }
 
-function collect(chain: IChain, bytes: Uint8Array, cache: Map<EvidenceHash, string>): void {
+function collect(chain: IChain, bytes: Uint8Array, cache: IChainDigestCache): void {
     if (!bytes.length || bytes.length > 65536 || chain.tokens.length >= maxTokens)
         throw new Error("Timestamp chain limit exceeded");
     const envelope = CoseSign1.parse(bytes);
@@ -103,7 +126,7 @@ export function readEvidenceChain(bytes: Uint8Array): IChain {
     }
     if (entries.size < 2 || entries.size > maxTokens + 1) throw new Error("Invalid timestamp count");
     const chain: IChain = { original, tokens: [] };
-    const cache = new Map<EvidenceHash, string>();
+    const cache = chainDigestCache();
     for (let i = 0; i < entries.size - 1; i++) {
         const token = entries.get(path(i));
         if (!token) throw new Error("Unexpected entry or missing timestamp");
@@ -116,7 +139,7 @@ export function readEvidenceChain(bytes: Uint8Array): IChain {
 export function createEvidenceTimeRequest(bytes: Uint8Array, hash: EvidenceHash = "SHA-384"): IEvidenceTimeRequest {
     const chain = readEvidenceChain(bytes);
     if (chain.tokens.length >= maxTokens) throw new Error("Timestamp chain limit exceeded");
-    return request(chain, hash, new Map());
+    return request(chain, hash, chainDigestCache());
 }
 
 /** Authority-side operation. The authority supplies its own trusted UTC millisecond instant. */
@@ -127,7 +150,7 @@ export function signEvidenceTimeRequest(req: IEvidenceTimeRequest, issuedAt: num
 /** Assemble an untrusted archive. Call verifyLongTermEvidence before relying on it. */
 export function appendEvidenceTimestamp(bytes: Uint8Array, token: Uint8Array): Uint8Array {
     const chain = readEvidenceChain(bytes);
-    collect(chain, token, new Map());
+    collect(chain, token, chainDigestCache());
     const entries = new Map([[originalPath, chain.original]]);
     chain.tokens.forEach((t, i) => { entries.set(path(i), t.bytes); });
     return encodeEvidenceArchive(entries);

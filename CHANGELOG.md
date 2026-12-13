@@ -112,6 +112,10 @@ versions and are always listed first below.
   rejected as `InvalidSessionFormat`. A stored per-reading descriptor that
   differs from its measurement makes the reading `InvalidMeasurement`
   (`Verification_UnitDescriptorMismatch`) and its energy unavailable.
+- Reading a time round archive or evidence timestamp chain hashes each entry
+  once per algorithm. Every renewal used to hash all earlier entries again,
+  so a crafted archive cost CPU time quadratic in its size before any
+  signature check.
 
 
 ## [0.22.2] - 2026-12-09

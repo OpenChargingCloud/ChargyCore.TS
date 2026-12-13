@@ -810,8 +810,8 @@
   "id": "CHARGY-LIMITS-001",
   "category": "container",
   "requirement": {
-    "en": "Enforce nesting, byte and entry limits before accepting imported evidence.",
-    "de": "Verschachtelung, Datenmenge und Eintragszahl beim Import begrenzen."
+    "en": "Enforce nesting, byte and entry limits before accepting imported evidence. Hash each evidence chain entry at most once per algorithm.",
+    "de": "Verschachtelung, Datenmenge und Eintragszahl beim Import begrenzen. Jeden Eintrag einer Nachweiskette höchstens einmal je Algorithmus hashen."
   },
   "threats": [
     "T-01"
@@ -819,7 +819,9 @@
   "implementation": [
     "src/ResourceLimits.ts",
     "src/chargy.ts",
-    "src/EvidenceArchive.ts"
+    "src/EvidenceArchive.ts",
+    "src/EvidenceTimestamps.ts",
+    "src/TimeRounds.ts"
   ],
   "tests": [
     {
@@ -828,6 +830,13 @@
         "stops extracting nested archives beyond MAX_ARCHIVE_NESTING_DEPTH",
         "aborts gzip streams exceeding MAX_DECOMPRESSED_BYTES",
         "rejects ZIP archives declaring more than MAX_ARCHIVE_ENTRIES entries"
+      ]
+    },
+    {
+      "file": "tests/TimeRoundHashing.tests.ts",
+      "cases": [
+        "a time round request hashes each earlier round once",
+        "an evidence timestamp request hashes each earlier timestamp once"
       ]
     }
   ]

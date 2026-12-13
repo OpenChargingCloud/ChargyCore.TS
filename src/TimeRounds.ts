@@ -22,7 +22,8 @@ import { jsonToMcbor, mcborToJson } from "@vanaheimr/metrological-cbor";
 import { canonicalJSONBytes } from "./interfaces/CryptoUtils";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
 import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
-import { instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
+import { cachedChainDigests, chainDigestCache, instant, longTermKeyId, readEvidenceChain,
+         type EvidenceHash, type IChainDigestCache } from "./EvidenceTimestamps";
 import type { ILongTermVerificationReportV2 } from "./LongTermVerification";
 
 const context = "https://open.charging.cloud/contexts/evqi/timeRound/v1";
@@ -99,11 +100,10 @@ function checkedTargets(input: readonly ITimeTarget[]): ITimeTarget[] {
     });
 }
 
-function request(archive: TimeArchive, targets: readonly ITimeTarget[], hash: EvidenceHash, cache: Map<EvidenceHash, string>): ITimeRoundRequest {
+function request(archive: TimeArchive, targets: readonly ITimeTarget[], hash: EvidenceHash, cache: IChainDigestCache): ITimeRoundRequest {
     if (archive.rounds.length >= maxRounds) throw new Error("Too many time rounds");
-    const baseDigest = cache.get(hash) ?? digest(hash, archive.base);
-    cache.set(hash, baseDigest);
-    return { hash, baseDigest, previousDigests: archive.rounds.map(r => digest(hash, r.raw)), targets: checkedTargets(targets) };
+    const digests = cachedChainDigests(cache, hash, archive.base, archive.rounds.map(r => r.raw), data => digest(hash, data));
+    return { hash, baseDigest: digests.original, previousDigests: digests.entries, targets: checkedTargets(targets) };
 }
 
 /** RFC 3161 messageImprint covers these bytes. COSE signs their digest and the time interval. */
@@ -152,7 +152,7 @@ export function readTimeArchive(bytes: Uint8Array): TimeArchive {
     if (!base) return { base: Uint8Array.from(bytes), rounds: [] };
     if (entries.size < 2 || entries.size > maxRounds + 1) throw new Error("Invalid time round count");
     const archive: TimeArchive = { base, rounds: [] };
-    const cache = new Map<EvidenceHash, string>();
+    const cache = chainDigestCache();
     for (let i = 0; i < entries.size - 1; i++) {
         const raw = entries.get(path(i));
         if (!raw || raw.length > 8 * 1024 * 1024) throw new Error("Invalid time round inventory");
@@ -174,14 +174,14 @@ export function readTimeArchive(bytes: Uint8Array): TimeArchive {
 export function createTimeRoundRequest(bytes: Uint8Array, targets: readonly ITimeTarget[] = [], hash: EvidenceHash = "SHA-384"): ITimeRoundRequest {
     const archive = readTimeArchive(bytes);
     readEvidenceChain(archive.base);
-    return request(archive, targets, hash, new Map());
+    return request(archive, targets, hash, chainDigestCache());
 }
 
 /** Assembly performs structural checks. Only verifyLongTermEvidence authenticates the result. */
 export function appendTimeRound(bytes: Uint8Array, req: ITimeRoundRequest, tokens: readonly ITimeToken[]): Uint8Array {
     const archive = readTimeArchive(bytes);
     readEvidenceChain(archive.base);
-    const expected = request(archive, req.targets, req.hash, new Map());
+    const expected = request(archive, req.targets, req.hash, chainDigestCache());
     if (!bytesEqual(timeRoundBytes(req), timeRoundBytes(expected))) throw new Error("Time round request mismatch");
     const entries = new Map([[basePath, archive.base]]);
     archive.rounds.forEach((r, i) => { entries.set(path(i), r.raw); });

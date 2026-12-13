@@ -8,7 +8,7 @@ Mit `npm run audit:verify` werden die [Matrix](audit-matrix.json), das [Schema](
 
 Mit `npm run audit:impact -- src/OCPI.ts` erhältst du direkte Zuordnungen und transitiv abhängige Laufzeitmodule. Ohne Argumente vergleicht der Befehl die Arbeitskopie mit HEAD. Nicht zugeordnete Änderungen erfordern eine manuelle Prüfung.
 
-Das Inventar erfasst 81 Quelldateien und 62 Node-Testsuiten. Siehe [Modulregeln](software-boundaries.json) und [Prüfverfahren](SoftwareAudit.md). Die Zuordnung einer Suite gilt nur für die in der Matrix benannten Testfälle.
+Das Inventar erfasst 81 Quelldateien und 63 Node-Testsuiten. Siehe [Modulregeln](software-boundaries.json) und [Prüfverfahren](SoftwareAudit.md). Die Zuordnung einer Suite gilt nur für die in der Matrix benannten Testfälle.
 
 ## Vertrauensgrenzen
 
@@ -59,7 +59,7 @@ Das Inventar erfasst 81 Quelldateien und 62 Node-Testsuiten. Siehe [Modulregeln]
 | CHARGY-KEYIO-001 | Vertrauen | Schlüsselidentitäten bei COSE, PEM und SPKI erhalten und nicht dekodierbare Schlüssel melden. | T-03, T-04 | [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts), [IPublicKeyInfo.ts](../src/interfaces/IPublicKeyInfo.ts), [chargy.ts](../src/chargy.ts) | [LiveLinkPublicKeys.tests.ts](../tests/LiveLinkPublicKeys.tests.ts), [PublicKeyFiles.tests.ts](../tests/PublicKeyFiles.tests.ts) |
 | CHARGY-SHAPE-001 | Hülle | Dateidaten, CTR-Container und öffentliche Schlüssel an der öffentlichen API prüfen. | T-01, T-09 | [chargyInterfaces.ts](../src/interfaces/chargyInterfaces.ts), [IChargeTransparencyRecord.ts](../src/interfaces/IChargeTransparencyRecord.ts), [IPublicKeyInfo.ts](../src/interfaces/IPublicKeyInfo.ts), [index.ts](../src/index.ts) | [chargyInterfaces.tests.ts](../tests/chargyInterfaces.tests.ts), [data-structures.test.ts](../tests/data-structures.test.ts) |
 | CHARGY-NETWORK-001 | Transport | Erkannte URLs standardmäßig nicht abrufen. Eine explizite Auflösung durch die Anwendung zulassen. | T-01, T-08 | [Network.ts](../src/Network.ts), [IURL.ts](../src/interfaces/IURL.ts), [chargy.ts](../src/chargy.ts) | [SimpleURLs.tests.ts](../tests/SimpleURLs.tests.ts) |
-| CHARGY-LIMITS-001 | Hülle | Verschachtelung, Datenmenge und Eintragszahl beim Import begrenzen. | T-01 | [ResourceLimits.ts](../src/ResourceLimits.ts), [chargy.ts](../src/chargy.ts), [EvidenceArchive.ts](../src/EvidenceArchive.ts) | [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts) |
+| CHARGY-LIMITS-001 | Hülle | Verschachtelung, Datenmenge und Eintragszahl beim Import begrenzen. Jeden Eintrag einer Nachweiskette höchstens einmal je Algorithmus hashen. | T-01 | [ResourceLimits.ts](../src/ResourceLimits.ts), [chargy.ts](../src/chargy.ts), [EvidenceArchive.ts](../src/EvidenceArchive.ts), [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts), [TimeRounds.ts](../src/TimeRounds.ts) | [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts), [TimeRoundHashing.tests.ts](../tests/TimeRoundHashing.tests.ts) |
 | CHARGY-ADAPTER-001 | Transport | PDF- und Bilddaten über Plattformadapter verarbeiten. Medienprüfung im gepackten Browserpaket wiederholen. | T-01 | [qrCodeReader.ts](../src/qrCodeReader.ts), [node.ts](../src/qrcode/node.ts), [browser.ts](../src/qrcode/browser.ts), [runtime.ts](../src/qrcode/runtime.ts), [types.ts](../src/qrcode/types.ts), [browser.ts](../src/pdfjs/browser.ts), [node.ts](../src/pdfjs/node.ts), [runtime.ts](../src/pdfjs/runtime.ts) | [SAFE.tests.ts](../tests/SAFE.tests.ts), [ALFEN.tests.ts](../tests/ALFEN.tests.ts) |
 | CHARGY-DETAILS-001 | Audit | Prüfdetails strukturiert und unabhängig von der HTML-Darstellung bereitstellen. | T-09 | [MeasurementDetails.ts](../src/MeasurementDetails.ts), [ACrypt.ts](../src/ACrypt.ts), [OCMF.ts](../src/OCMF.ts), [chargy.ts](../src/chargy.ts) | [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts), [OCMFDiagnostics.tests.ts](../tests/OCMFDiagnostics.tests.ts), [OCMFErrorPropagation.tests.ts](../tests/OCMFErrorPropagation.tests.ts) |
 | CHARGY-LINK-001 | Transport | Zeitstempel und Transportheader von Live-Links prüfen und unsignierte oder veränderte Logmeldungen unterscheiden. | T-08, T-09 | [IChargeTransparencyLiveLink.ts](../src/interfaces/IChargeTransparencyLiveLink.ts), [LiveSessionContinuity.ts](../src/LiveSessionContinuity.ts), [chargy.ts](../src/chargy.ts) | [ChargeTransparencyLiveLink.tests.ts](../tests/ChargeTransparencyLiveLink.tests.ts) |
@@ -148,7 +148,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [EnergyQuantities.ts](../src/EnergyQuantities.ts) | metrology | CHARGY-INV-006, CHARGY-ENERGY-001 |
 | [EvidenceArchive.ts](../src/EvidenceArchive.ts) | preservation | CHARGY-LIMITS-001, CHARGY-VEP-001 |
 | [EvidenceCose.ts](../src/EvidenceCose.ts) | primitives | CHARGY-INV-009, CHARGY-INV-011, CHARGY-REPORTIO-001 |
-| [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts) | preservation | CHARGY-VEPL-001 |
+| [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts) | preservation | CHARGY-LIMITS-001, CHARGY-VEPL-001 |
 | [GDFCrypt01.ts](../src/GDFCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-GDF-001 |
 | [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts) | signatures | CHARGY-DOCUMENT-001, CHARGY-KEYIO-001, CHARGY-LIVE-001 |
 | [LiveSessionContinuity.ts](../src/LiveSessionContinuity.ts) | trust | CHARGY-LINK-001, CHARGY-LIVE-001 |
@@ -180,7 +180,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [SignatureCrypto.ts](../src/SignatureCrypto.ts) | primitives | CHARGY-SUITES-001, CHARGY-OCMF-001, CHARGY-HYBRID-001 |
 | [SignatureHistory.ts](../src/SignatureHistory.ts) | preservation | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
 | [TimeQuorum.ts](../src/TimeQuorum.ts) | preservation | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
-| [TimeRounds.ts](../src/TimeRounds.ts) | preservation | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
+| [TimeRounds.ts](../src/TimeRounds.ts) | preservation | CHARGY-LIMITS-001, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
 | [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | reports | CHARGY-REPORT-001 |
 | [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | replay | CHARGY-VEP-001 |
 | [VerificationReport.ts](../src/VerificationReport.ts) | reports | CHARGY-INV-009, CHARGY-REPORTIO-001, CHARGY-REPORT-001 |
@@ -268,6 +268,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [SignatureHistory.tests.ts](../tests/SignatureHistory.tests.ts) | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
 | [SimpleURLs.tests.ts](../tests/SimpleURLs.tests.ts) | CHARGY-NETWORK-001 |
 | [TimeQuorum.tests.ts](../tests/TimeQuorum.tests.ts) | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
+| [TimeRoundHashing.tests.ts](../tests/TimeRoundHashing.tests.ts) | CHARGY-LIMITS-001 |
 | [Timestamps.tests.ts](../tests/Timestamps.tests.ts) | CHARGY-CLOCK-001 |
 | [VerificationDecisionLog.tests.ts](../tests/VerificationDecisionLog.tests.ts) | CHARGY-REPORT-001 |
 | [VerificationEvidencePackage.tests.ts](../tests/VerificationEvidencePackage.tests.ts) | CHARGY-VEP-001 |
