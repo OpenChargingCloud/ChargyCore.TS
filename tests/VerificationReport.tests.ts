@@ -171,7 +171,8 @@ describe("Verification report v1 interoperability", () => {
         expect(sha256(cose)).toBe("9fb1c29973fde3849920fc73a7b1b2538652c63cfdd0639261c16e4acaa5beda");
         expect(signer.isPrivate).toBe(false);
         const envelope = CoseSign1.parse(cose);
-        expect(envelope.payload).toEqual(mcbor);
+        // COSE 0.17 hands out a copied Uint8Array, not a view of the Buffer.
+        expect(envelope.payload).toEqual(new Uint8Array(mcbor));
         const sigStructure = encode(cbor.array([
             cbor.text("Signature1"), cbor.bytes(envelope.protectedHeaderBytes), cbor.bytes(new Uint8Array()), cbor.bytes(mcbor)
         ]));

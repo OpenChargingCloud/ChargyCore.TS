@@ -148,6 +148,25 @@ versions and are always listed first below.
   and no longer store it in the checkout. Lifecycle scripts of installed
   packages and the floating-dependency job can no longer use it.
 
+### Internal dependencies
+
+- `@vanaheimr/cose` 0.16.1 → 0.17.0 and `@vanaheimr/metrological-cbor`
+  0.12.0 → 0.13.0, together because COSE re-exports the codec.
+  - COSE now copies byte arrays on input and on every public read, freezes
+    messages, keys and certificates, enforces `key_ops` and `alg`, checks
+    X.509 path length, name constraints and critical extensions, applies
+    parse limits and wraps codec failures in `CoseError`. ChargyCore catches
+    no `CborError`, changes no parsed message in place and sets no `key_ops`.
+    Only one test compared a payload with a Node `Buffer` view and now
+    compares bytes.
+  - The codec refuses JavaScript numbers that are not safe integers and
+    leaves a coverage factor of one out of the text. CBOR bytes, and with
+    them signed records, are unchanged.
+  - The published `@open-charging-cloud/wwcp-poi` 0.7.0 still asks for COSE
+    0.16.1, so npm installs a second copy of COSE and the codec beneath it.
+    All suites pass with it. WWCP/POI 0.8.0 uses the same versions as
+    ChargyCore.
+
 
 ## [0.22.2] - 2026-12-09
 
