@@ -11,13 +11,19 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.22.2 is prepared for release.** This patch release is a security fix: a
-charge transparency record read as JSON no longer shows a forged EDL40, PCDF or
-BSM reading as validly signed. EDL40, PCDF and OCMF readings in such a record
-are verified again from the signed data they carry, and the reading shown must
-be one that data signs. Only 0.22.2 and later receive security updates (see
-[`SECURITY.md`](SECURITY.md) and the
-[changelog](CHANGELOG.md#0222---2026-12-09)).
+**0.23.0 is prepared for release.** This minor release is a security fix with
+two breaking changes: EV reconciliation no longer uses the station reading
+uncertainty or declared loss estimates, which no signature covers, so an edited
+charge transparency record can no longer set its verdict. Only a reference meter
+still yields a residual; other measuring points report the signed difference
+with the verdict `unknown`. The optional `@open-charging-cloud/wwcp-poi`
+provider must now be `^0.8.0`. Only 0.23.0 and later receive security updates
+(see [`SECURITY.md`](SECURITY.md) and the
+[changelog](CHANGELOG.md#0230---2026-12-14) for details and migration notes).
+
+0.22.2 was released on npm on 2026-12-09. It stopped a charge transparency
+record read as JSON from showing a forged EDL40, PCDF or BSM reading as validly
+signed (see the [changelog](CHANGELOG.md#0222---2026-12-09)).
 
 0.22.1 was released on npm on 2026-12-09. It moved to `@vanaheimr/cose` 0.16.1,
 which verifies Ed25519 strictly by RFC 8032.
@@ -244,7 +250,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.22.2 is prepared for npm release. The commands below record the release
+Version 0.23.0 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -267,10 +273,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.22.2 -m "v0.22.2"
-git push origin master v0.22.2
-git push git1 master v0.22.2
-git push git2 master v0.22.2
+git tag -s v0.23.0 -m "v0.23.0"
+git push origin master v0.23.0
+git push git1 master v0.23.0
+git push git2 master v0.23.0
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -278,13 +284,13 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.22.2.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.23.0.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.22.2` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.23.0` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
-refresh their lockfile and verify a clean install. The new proof verifier
-loads `@open-charging-cloud/wwcp-poi` on demand as an optional dependency.
+refresh their lockfile and verify a clean install. The proof verifier loads
+`@open-charging-cloud/wwcp-poi` `^0.8.0` on demand as an optional dependency.
 
 
 ## Funding

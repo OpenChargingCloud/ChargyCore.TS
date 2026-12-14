@@ -9,6 +9,18 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.23.0] - 2026-12-14
+
+### Security
+
+- **Only 0.23.0 and later are supported for security updates** (`SECURITY.md`).
+  Earlier versions take the station reading uncertainty and the declared cable
+  and OBC loss estimates for EV reconciliation from the unsigned charge
+  transparency record. An edited record can therefore set the reconciliation
+  verdict to `withinTolerance` or `deviation` (the two breaking changes below).
+  Earlier versions get no backport.
+
 ### Changed
 
 - **BREAKING — EV reconciliation ignores the station reading uncertainty

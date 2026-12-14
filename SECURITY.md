@@ -8,16 +8,19 @@ The following versions are actively supported for security updates:
 
 | Version   | Supported          |
 | --------- | ------------------ |
-| >= 0.22.2 | :white_check_mark: |
-| < 0.22.2  | :x:                |
+| >= 0.23.0 | :white_check_mark: |
+| < 0.23.0  | :x:                |
 
-Versions before 0.22.2 take the verification status an EDL40 or PCDF document
-carries in a charge transparency record read as JSON at face value, and do not
-compare a BSM reading's displayed value with its signed RCR in such a record.
-A forged record can therefore show a changed meter value as validly signed.
-Versions before 0.21.1 do the same for OCMF sessions, even without any
-signature. See [`CHANGELOG.md`](CHANGELOG.md), 0.22.2 and 0.21.1. Please
-upgrade to 0.22.2 or later.
+Versions before 0.23.0 take the station reading uncertainty and the declared
+cable and OBC loss estimates for EV reconciliation from the unsigned charge
+transparency record, so an edited record can set the reconciliation verdict.
+Versions before 0.22.2 also take the verification status an EDL40 or PCDF
+document carries in a charge transparency record read as JSON at face value,
+and do not compare a BSM reading's displayed value with its signed RCR in such
+a record. A forged record can therefore show a changed meter value as validly
+signed. Versions before 0.21.1 do the same for OCMF sessions, even without any
+signature. See [`CHANGELOG.md`](CHANGELOG.md), 0.23.0, 0.22.2 and 0.21.1.
+Please upgrade to 0.23.0 or later.
 
 ## Reporting a Vulnerability
 
