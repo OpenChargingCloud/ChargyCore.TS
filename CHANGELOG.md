@@ -175,6 +175,10 @@ versions and are always listed first below.
     them signed records, are unchanged.
   - WWCP/POI 0.8.0 uses the same COSE and codec versions, so the tree
     holds one copy of each.
+- Build-time: `@oozcitak/dom` 5.2.1, `@types/node` 26.6.12, `eslint` 10.17.0,
+  `playwright` 1.66.0, `rimraf` 6.1.5, `vite` 8.4.3. TypeScript stays on 6.0:
+  TypeScript 7 has no compiler API in its main export, and `typescript-eslint`
+  8.75 supports TypeScript below 6.1 only.
 
 
 ## [0.22.2] - 2026-12-09
