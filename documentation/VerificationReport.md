@@ -263,9 +263,8 @@ of the meter SPKI revocation list and the operator quorum.
 
 WWCP/POI 0.8.0 verifies both current and historical proofs for the
 [five OCMF composite profiles](OCMF/README.md#hybrid-ocmf-signatures).
-Use `spki-der` (the default). With WWCP/POI 0.7.x the same signed readings
-can have `signature: "valid"` and `keyTrust: "invalid-evidence"` because that
-provider cannot verify composite assignments.
+Use `spki-der` (the default). Chargy Core requires WWCP/POI `^0.8.0`; the
+0.7.x provider could not verify composite assignments.
 
 ```ts
 const verifier = createWWCPPOIEvidenceVerifier({
@@ -290,24 +289,17 @@ composite ID separately.
 
 The [fixture manifest](../tests/fixtures/POISession/composite/manifest.json),
 external test policy and five PTB containers are byte copies from
-[WWCP_POI.TS commit 9a34ab3](https://github.com/OpenChargingCloud/WWCP_POI.TS/tree/9a34ab33e8a0ef15217d4a175f8189a243b9451b/tests/vectors/composite).
+[WWCP_POI.TS v0.8.0](https://github.com/OpenChargingCloud/WWCP_POI.TS/tree/20fdabe290f28de873733608017d7a7d95504f7c/tests/vectors/composite)
+(commit `20fdabe`), unchanged since commit `9a34ab3`.
 Each file represents an independent test history with public test keys.
 Use only the external policy for trust. The input's bootstrap anchor is
 never an authority.
 
-The lockfile currently installs 0.7.0. To reproduce the additional CI
-checks, build the pinned WWCP checkout in a separate directory and install
-its packed artifact in a clean ChargyCore checkout after `npm ci`.
+The lockfile installs the published WWCP/POI 0.8.0, so these checks run in
+every CI leg as part of the regular suites. To run only them after `npm ci`:
 
 ```sh
-# In WWCP_POI.TS at 9a34ab33e8a0ef15217d4a175f8189a243b9451b
-npm ci --ignore-scripts
-npm run build
-npm pack --ignore-scripts
-
-# In the adjacent ChargyCore.TS checkout
-npm install --no-save --ignore-scripts ../WWCP_POI.TS/open-charging-cloud-wwcp-poi-0.8.0.tgz
-npm run test:node -- tests/WWCPComposite.tests.ts tests/PublicKeyEvidence.tests.ts
+npm run test:node -- tests/WWCPComposite.tests.ts tests/PublicKeyEvidence.tests.ts tests/SignatureHistory.tests.ts
 npm run test:browser -- -t 'witnessed composite'
 ```
 

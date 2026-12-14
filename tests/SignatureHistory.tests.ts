@@ -29,7 +29,6 @@ import vector from "./fixtures/format-audit/gdf.json";
 import ev from "./fixtures/CTR-EV/full-session-ctr-ev.json";
 import local from "./fixtures/VerificationReport/poi-trust.json";
 import composite from "./fixtures/POISession/composite/policy.json";
-import provider from "@open-charging-cloud/wwcp-poi/package.json";
 
 function must<T>(value: T | null | undefined): T {
     if (value == null) throw new Error("Missing test fixture data");
@@ -139,11 +138,6 @@ test("a required WWCP witness cannot be replaced by a checkpoint operator", asyn
     const bytes = await archive("POISession/composite/MLDSA65-ECDSA-P384-SHA512.chargy", { meterKeyTrust });
     const options = { ...base, verification: { meterKeyTrust }, history: { bindings: [] } };
     const report = await verifyLongTermEvidence(bytes, { ...options, policy: policy() });
-    if (provider.version.startsWith("0.7.")) {
-        expect(report.publications).toHaveLength(0);
-        expect(report.measurements.some(m => m.historicalStatus === "supported")).toBe(false);
-        return;
-    }
     const candidates = report.publications.flatMap(p => p.candidates);
     const witness = candidates.find(s => s.role === "witness");
     expect(witness).toBeDefined();

@@ -25,13 +25,11 @@ import {
     verificationReportContextV3, verifyPublicKeyEvidence, type IWWCPPOIEvidencePolicy, type IEmbeddedEvidencePolicy,
     type PublicKeyEvidenceResult, type IVerificationReport
 } from "@open-charging-cloud/chargy-core";
-import provider from "@open-charging-cloud/wwcp-poi/package.json";
 import manifest from "./fixtures/POISession/composite/manifest.json";
 import local from "./fixtures/POISession/composite/policy.json";
 
 type Vector = typeof manifest.vectors[number];
 const evaluatedAt = Date.parse(manifest.evaluatedAt);
-const legacy = provider.version.startsWith("0.7.");
 function input(vector: Vector): { name: string; data: Buffer } {
     return { name: vector.file, data: readFileSync(new URL("./fixtures/POISession/composite/" + vector.file, import.meta.url)) };
 }
@@ -58,10 +56,6 @@ describe("WWCP/POI composite meter assignments", () => {
         expect(report.sessions).toHaveLength(1);
         const session = report.sessions[0];
         if (!session) throw new Error("Missing session");
-        if (legacy) {
-            expect(session.dimensions).toMatchObject({ signature: "valid", keyTrust: "invalid-evidence" });
-            return;
-        }
         expect(session.dimensions).toMatchObject({
             signature: "valid", keyTrust: "verified", proofChecks: [{
                 status: "verified", verifierPolicySha256: meterKeyTrust.verifiers[0]?.policySha256,
@@ -79,7 +73,7 @@ describe("WWCP/POI composite meter assignments", () => {
         expect(await reproduceVerificationReport(decoded, [file], { meterKeyTrust })).toBe(true);
     });
 
-    test.skipIf(legacy)("checks current station evidence against the exact local profile", async () => {
+    test("checks current station evidence against the exact local profile", async () => {
         const vector = manifest.vectors[0];
         if (!vector) throw new Error("Missing vector");
         const container = JSON.parse(input(vector).data.toString()) as {
@@ -103,7 +97,7 @@ describe("WWCP/POI composite meter assignments", () => {
         expect(await check(vector.algorithm.toLowerCase())).toMatchObject({ status: "invalid" });
     });
 
-    test.skipIf(legacy)("keeps the proof and the two signature components independent", async () => {
+    test("keeps the proof and the two signature components independent", async () => {
         const vector = manifest.vectors[0];
         if (!vector) throw new Error("Missing vector");
         const file = input(vector);
@@ -132,7 +126,7 @@ describe("WWCP/POI composite meter assignments", () => {
             .toMatchObject({ signature: "valid", keyTrust: "invalid-evidence" });
     });
 
-    test.skipIf(legacy)("rejects a wrong profile, an insufficient quorum and revocation at the final reading", async () => {
+    test("rejects a wrong profile, an insufficient quorum and revocation at the final reading", async () => {
         const [vector, other] = manifest.vectors;
         const end = manifest.measurementTimes[1];
         if (!vector || !other || end === undefined) throw new Error("Incomplete manifest");

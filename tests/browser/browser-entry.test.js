@@ -45,7 +45,6 @@ import legacyChargeIT from "../fixtures/chargeIT/chargeIT-Testdata-02.chargy?raw
 import historical from "../fixtures/POISession/historical-session.chargy?raw";
 import compositeSession from "../fixtures/POISession/composite/MLDSA65-ECDSA-P384-SHA512.chargy?raw";
 import compositeTrust from "../fixtures/POISession/composite/policy.json";
-import poiPackage from "@open-charging-cloud/wwcp-poi/package.json";
 import meterKeyTrust from "../fixtures/VerificationReport/historical.key-policy.json";
 import localTrust from "../fixtures/VerificationReport/poi-trust.json";
 
@@ -186,10 +185,8 @@ describe("browser package entry", () => {
       association: "historical-attestation", evaluatedAt: 1793492181000,
       verifiers: [createWWCPPOIEvidenceVerifier({ ...compositeTrust, keyAlgorithm: "MLDSA65-ECDSA-P384-SHA512" })]
     } });
-    const legacy = poiPackage.version.startsWith("0.7.");
     expect(report.sessions[0].dimensions).toMatchObject({
-      signature: "valid", keyTrust: legacy ? "invalid-evidence" : "verified",
-      proofChecks: [{ status: legacy ? "invalid" : "verified" }]
+      signature: "valid", keyTrust: "verified", proofChecks: [{ status: "verified" }]
     });
   });
 

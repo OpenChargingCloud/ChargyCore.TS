@@ -36,6 +36,17 @@ versions and are always listed first below.
   with loss or auxiliary terms.
   - *Why:* the summary carries no signature. A declared loss could absorb any
     overbilling, and its stated uncertainty could widen the tolerance.
+- **The optional `@open-charging-cloud/wwcp-poi` provider must be `^0.8.0`**
+  (was `^0.7.0 || ^0.8.0`), and the lockfile installs the published 0.8.0.
+  0.7.x cannot verify composite meter-key assignments, so hybrid OCMF keys
+  would end as `keyTrust: "invalid-evidence"`. An application that pins
+  0.7.x gets a second copy of the provider for Chargy Core.
+  - The tests no longer branch on the provider version. The composite,
+    witness and Chromium checks run in every CI leg instead of a separate
+    step that built WWCP_POI.TS at commit `9a34ab3` and installed it with
+    `--no-save`.
+  - The composite fixtures are byte-identical to the vectors of WWCP_POI.TS
+    v0.8.0 (`20fdabe`).
 
 ### Added
 
@@ -162,10 +173,8 @@ versions and are always listed first below.
   - The codec refuses JavaScript numbers that are not safe integers and
     leaves a coverage factor of one out of the text. CBOR bytes, and with
     them signed records, are unchanged.
-  - The published `@open-charging-cloud/wwcp-poi` 0.7.0 still asks for COSE
-    0.16.1, so npm installs a second copy of COSE and the codec beneath it.
-    All suites pass with it. WWCP/POI 0.8.0 uses the same versions as
-    ChargyCore.
+  - WWCP/POI 0.8.0 uses the same COSE and codec versions, so the tree
+    holds one copy of each.
 
 
 ## [0.22.2] - 2026-12-09

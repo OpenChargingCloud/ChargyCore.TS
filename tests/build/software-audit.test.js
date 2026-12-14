@@ -9,12 +9,12 @@ const files = new Map([["source/README.md", Buffer.from("abc")], ["evidence/resu
 const pair = generateKeyPairSync("ed25519");
 
 test("a release needs a clean version tag, locked provider and matching manifest", () => {
-    const id = { ...identity, mode: "release", modified: false, provider: "0.7.0", locked: "0.7.0" };
+    const id = { ...identity, mode: "release", modified: false, provider: "0.8.0", locked: "0.8.0" };
     checkRelease(id, id.revision);
     const zip = packAudit(id, files);
     expect(verifyAudit(zip, signAudit(zip, id, pair.privateKey), pair.publicKey, id)).toBe(true);
     expect(() => checkRelease(id, "b".repeat(40))).toThrow();
-    for (const invalid of [{...id, modified: true}, {...id, provider: "0.8.0"}, identity]) {
+    for (const invalid of [{...id, modified: true}, {...id, provider: "0.7.0"}, identity]) {
         expect(() => checkRelease(invalid, id.revision)).toThrow();
         expect(() => signAudit(packAudit(invalid, files), id, pair.privateKey)).toThrow();
     }

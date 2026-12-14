@@ -312,13 +312,14 @@ With an explicit `meterKeyTrust` policy, [MeterKeyTrust](../src/MeterKeyTrust.ts
 For [v3](VerificationReport.md#embedded-proofs-in-v3), run `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts`. Compare `proofChecks` in the [reference report](../tests/fixtures/VerificationReport/historical.embedded.report.json) against the original proof and local test policy. Check that changing the anchor or commit prevents authorization. For each [hybrid OCMF profile](OCMF/README.md#hybrid-ocmf-signatures), altering either component must invalidate the signature. The fixture keys are for tests only.
 
 For [composite meter keys](VerificationReport.md#hybrid-meter-key-evidence), run
-`npm run test:node -- tests/WWCPComposite.tests.ts` with WWCP/POI 0.8.0.
+`npm run test:node -- tests/WWCPComposite.tests.ts` with the locked WWCP/POI 0.8.0.
 For each of the five profiles, compare the SHA-256 digest of the complete DER SPKI
 at both readings with the `canonicalId` in the [fixture manifest](../tests/fixtures/POISession/composite/manifest.json).
 The published checkpoint must identify the independently authorized witness.
 A mismatched `keyAlgorithm`, insufficient witness quorum or revocation effective
 at the last reading must prevent authorization. The unmodified measurement
-signatures remain valid. WWCP/POI 0.7.x cannot verify these assignments.
+signatures remain valid. Chargy Core requires WWCP/POI `^0.8.0`, because 0.7.x
+cannot verify these assignments.
 
 Run `npm run test:node -- tests/MeterKeyTrust.tests.ts` to repeat the [reference check](../tests/MeterKeyTrust.tests.ts). The [test bindings](../tests/fixtures/VerificationReport/historical.key-policy.json) cover both readings. Compare document hashes, key fingerprints, historical statements and validity times in the [v2 report](../tests/fixtures/VerificationReport/historical.report.json) with the authorized sources. Replay with an independently supplied evaluation time and revocation list.
 

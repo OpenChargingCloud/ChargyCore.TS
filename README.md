@@ -419,9 +419,8 @@ See [diagnostics and replay](documentation/VerificationReport.md#source-isolatio
 
 To check inclusion proofs embedded in a CTR or PTB container, supply an
 independently provisioned trust anchor and authorized identity key IDs.
-Chargy loads the optional `@open-charging-cloud/wwcp-poi` package on demand.
-Version 0.8.0 adds [proofs for hybrid OCMF keys](documentation/VerificationReport.md#hybrid-meter-key-evidence).
-The 0.7.x provider can verify individual key assignments only.
+Chargy loads the optional `@open-charging-cloud/wwcp-poi` package (`^0.8.0`)
+on demand. It also verifies [proofs for hybrid OCMF keys](documentation/VerificationReport.md#hybrid-meter-key-evidence).
 
 ```ts
 import { createVerificationReport, createWWCPPOIEvidenceVerifier } from "@open-charging-cloud/chargy-core";
