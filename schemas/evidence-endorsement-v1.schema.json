@@ -1,0 +1,176 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Chargy evidence endorsement v1",
+  "description": "Payload of an endorsement: a COSE_Sign1 document over the SHA-512 of an unchanged Verification Evidence Package. Every field is a claim of the signer and is authenticated only by a locally selected key for the stated role. An endorsement never makes the package more valid. The decoder also requires reproduced to equal reportMatches and policyMatches, and reportMatches to equal the equality of the two report digests.",
+  "type": "object",
+  "properties": {
+    "@context": {
+      "const": "https://open.charging.cloud/contexts/evqi/evidenceEndorsement/v1"
+    },
+    "packageSha512": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "role": {
+      "enum": [
+        "application",
+        "officer"
+      ]
+    },
+    "statement": {
+      "enum": [
+        "replayed",
+        "acknowledged"
+      ]
+    },
+    "replay": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reproduced": {
+              "type": "boolean"
+            },
+            "reportMatches": {
+              "type": "boolean"
+            },
+            "policyMatches": {
+              "type": "boolean"
+            },
+            "originalReportSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "actualReportSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "core": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+            },
+            "application": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                    },
+                    "version": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                    },
+                    "identitySha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version",
+                    "identitySha256"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "reproduced",
+            "reportMatches",
+            "policyMatches",
+            "originalReportSha256",
+            "actualReportSha256",
+            "core",
+            "application"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "authority": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reference": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "claimedAt": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8640000000000000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "@context",
+    "packageSha512",
+    "role",
+    "statement",
+    "replay",
+    "authority",
+    "reference",
+    "claimedAt"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "statement": {
+        "const": "replayed"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "replay": {
+        "type": "object"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "replay": {
+        "type": "null"
+      }
+    }
+  }
+}

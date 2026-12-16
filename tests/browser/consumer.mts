@@ -6,12 +6,14 @@ import schemaV4 from "@open-charging-cloud/chargy-core/verification-report-v4.sc
 import manifestSchema from "@open-charging-cloud/chargy-core/verification-evidence-package.schema.json" with { type: "json" };
 import manifestSchemaV2 from "@open-charging-cloud/chargy-core/verification-evidence-package-v2.schema.json" with { type: "json" };
 import applicationSchema from "@open-charging-cloud/chargy-core/application-identity.schema.json" with { type: "json" };
+import endorsementSchema from "@open-charging-cloud/chargy-core/evidence-endorsement.schema.json" with { type: "json" };
 import longTermSchema from "@open-charging-cloud/chargy-core/long-term-verification.schema.json" with { type: "json" };
 import historySchema from "@open-charging-cloud/chargy-core/long-term-verification-v2.schema.json" with { type: "json" };
 import quorumSchema from "@open-charging-cloud/chargy-core/long-term-verification-v3.schema.json" with { type: "json" };
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
-         applicationArtifact, applicationIdentityContext, evidencePackageContextV2,
+         applicationArtifact, applicationIdentityContext, evidencePackageContextV2, evidenceEndorsementContext,
+         createEvidenceEndorsement, verifyEvidenceEndorsements,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";
 import { Chargy, IsAChargeTransparencyRecord, parseMetrologicalEnergyToKWh, SessionVerificationResult } from "@open-charging-cloud/chargy-core";
 import type { IChargeTransparencyRecord, ISessionVerificationDimensions } from "@open-charging-cloud/chargy-core";
@@ -45,3 +47,6 @@ if (manifestSchemaV2.properties["@context"].const !== evidencePackageContextV2 |
     applicationSchema.properties["@context"].const !== applicationIdentityContext ||
     applicationArtifact("bundle.js", data).bytes !== data.length)
     throw new Error("Missing packaged application identity schema or API");
+if (endorsementSchema.properties["@context"].const !== evidenceEndorsementContext ||
+    typeof createEvidenceEndorsement !== "function" || typeof verifyEvidenceEndorsements !== "function")
+    throw new Error("Missing packaged evidence endorsement schema or API");

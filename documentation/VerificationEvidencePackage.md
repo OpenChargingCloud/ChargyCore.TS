@@ -184,6 +184,9 @@ opened.application;  // normalized claims, or null for manifest v1
 - **Privacy.** `origin` and `runtime.description` are free text. Do not
   include user agents, device names, user names or local paths.
 
+To sign a statement about a finished package, for example after replaying it,
+use a separate [endorsement](EvidenceEndorsements.md). It leaves the package unchanged.
+
 ## Decision log v1
 
 `createVerificationDecisionLog(report)` derives a deterministic index of the

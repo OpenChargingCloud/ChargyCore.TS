@@ -1,0 +1,164 @@
+/*
+ * Copyright (c) 2018-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of ChargyCore <https://github.com/OpenChargingCloud/ChargyCore.TS>
+ *
+ * Licensed under the Affero GPL license, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.gnu.org/licenses/agpl.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import type { CoseKey } from "@vanaheimr/cose";
+import { normalizeApplicationIdentity, serializeApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
+import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
+import {
+    checkEndorsement, encodeEndorsement, endorsementRoles, evidenceEndorsementContentType, evidenceEndorsementContext,
+    type EndorsementRole, type IEvidenceEndorsement
+} from "./EvidenceEndorsementFormat";
+import { longTermKeyId, readEvidenceChain } from "./EvidenceTimestamps";
+import { readTimeArchive } from "./TimeRounds";
+import { verificationSoftware } from "./VerificationReport";
+import { replayRecordOf, type IEvidenceReproduction } from "./VerificationEvidencePackage";
+
+interface IEndorsementCommon {
+    readonly role: EndorsementRole;
+    /** e.g. the calibration authority. */
+    readonly authority?: string;
+    /** e.g. a file number. */
+    readonly reference?: string;
+    /** Signing time claimed by the signer, UTC Unix milliseconds. Not independent evidence of time. */
+    readonly claimedAt?: number;
+}
+
+export type IEvidenceEndorsementInput = IEndorsementCommon & ({
+    /** No local replay took place. The endorsement says so explicitly. */
+    readonly statement: "acknowledged";
+    readonly reproduction?: never;
+    readonly application?: never;
+} | {
+    readonly statement: "replayed";
+    /** The object returned by `reproduceEvidencePackage` for exactly this package, also a negative one. Copies are rejected. */
+    readonly reproduction: IEvidenceReproduction;
+    /** Self-description of the application that performed the replay. */
+    readonly application?: IApplicationIdentityInput;
+});
+
+/**
+ * Sign an endorsement of the unchanged evidence package contained in `evidence`,
+ * a VEP, a timestamp chain or a time-round archive. Returns a detached
+ * COSE_Sign1 document. Add it with `appendEvidenceEndorsement`.
+ */
+export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidenceEndorsementInput, key: CoseKey): Uint8Array {
+    const original = readEvidenceChain(readTimeArchive(evidence).base).original;
+    const packageSha512 = bytesToHex(sha512(original));
+    let replay: IEvidenceEndorsement["replay"] = null;
+    if (input.statement === "replayed") {
+        const record = replayRecordOf(input.reproduction);
+        if (record?.packageSha512 !== packageSha512)
+            throw new Error("Replay this exact evidence package locally before endorsing it as replayed");
+        const identity = input.application === undefined ? null
+            : normalizeApplicationIdentity(input.application, verificationSoftware.version);
+        replay = {
+            reproduced: record.reproduced, reportMatches: record.reportMatches, policyMatches: record.policyMatches,
+            originalReportSha256: record.originalReportSha256, actualReportSha256: record.actualReportSha256,
+            core: verificationSoftware.version,
+            application: identity === null ? null : {
+                name: identity.application.name, version: identity.application.version,
+                identitySha256: bytesToHex(sha256(serializeApplicationIdentity(identity)))
+            }
+        };
+    } else {
+        // Also for callers without type checks.
+        const loose: Record<string, unknown> = { ...input };
+        if (loose['statement'] !== "acknowledged" || loose['reproduction'] !== undefined || loose['application'] !== undefined)
+            throw new Error("Invalid evidence endorsement: only replayed endorsements carry a reproduction");
+    }
+    const endorsement = checkEndorsement({
+        "@context": evidenceEndorsementContext, packageSha512, role: input.role, statement: input.statement, replay,
+        authority: input.authority ?? null, reference: input.reference ?? null, claimedAt: input.claimedAt ?? null
+    });
+    return signEvidencePayload(encodeEndorsement(endorsement), key, evidenceEndorsementContentType);
+}
+
+export interface IEndorsementTrust {
+    /** Locally selected keys per role. Never taken from the archive or the endorsement. */
+    readonly endorsers: readonly { readonly role: EndorsementRole; readonly key: CoseKey }[];
+}
+
+export type EndorsementSignature = "verified" | "unknownSigner" | "invalidSignature" | "roleMismatch";
+
+export interface IEndorsementAssessment {
+    /** Zero-based position among all entries of the timestamp chain. */
+    readonly position: number;
+    readonly keyId: string;
+    /** `verified` only if a locally trusted key for the claimed role signed it. */
+    readonly signature: EndorsementSignature;
+    readonly algorithm: string | null;
+    /** Claims of the signer. Authenticated only when `signature` is `verified`. */
+    readonly claim: IEvidenceEndorsement;
+    /** Indices into the serial timestamps that come after this endorsement. */
+    readonly coveringTimestamps: readonly number[];
+    /** Indices into the parallel time rounds. Each round covers the whole chain. */
+    readonly coveringTimeRounds: readonly number[];
+}
+
+export interface IEndorsementsAssessment {
+    readonly packageSha512: string;
+    readonly endorsements: readonly IEndorsementAssessment[];
+}
+
+function deepFreeze<T>(value: T): T {
+    if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+        for (const child of Object.values(value)) deepFreeze(child);
+        Object.freeze(value);
+    }
+    return value;
+}
+
+/**
+ * Check each endorsement separately against locally selected keys per role.
+ * An endorsement never makes the package more valid: authenticate and replay
+ * it with `reproduceEvidencePackage` or `verifyLongTermEvidence`, and check
+ * the time evidence there. Structurally invalid archives throw.
+ */
+export function verifyEvidenceEndorsements(bytes: Uint8Array, trust: IEndorsementTrust): IEndorsementsAssessment {
+    const trusted = new Map<string, { key: CoseKey; roles: Set<EndorsementRole> }>();
+    for (const { role, key } of trust.endorsers) {
+        if (!(endorsementRoles as readonly string[]).includes(role) || key.algorithm === null)
+            throw new Error("Endorser trust requires a known role and an explicit COSE algorithm");
+        const keyId = longTermKeyId(key);
+        const entry = trusted.get(keyId) ?? { key: key.publicKey(), roles: new Set<EndorsementRole>() };
+        if (entry.roles.has(role)) throw new Error("Repeated endorser trust entry");
+        entry.roles.add(role);
+        trusted.set(keyId, entry);
+    }
+    const archive = readTimeArchive(bytes);
+    const chain = readEvidenceChain(archive.base);
+    const rounds = archive.rounds.map((_, i) => i);
+    const endorsements = chain.endorsements.map(({ endorsement, keyId, bytes: envelope, position }) => {
+        const entry = trusted.get(keyId);
+        let signature: EndorsementSignature = "unknownSigner";
+        let algorithm: string | null = null;
+        if (entry) {
+            const result = verifyEvidencePayload(envelope, entry.key, evidenceEndorsementContentType);
+            if (!result.verified) signature = "invalidSignature";
+            else {
+                algorithm = result.algorithm;
+                signature = entry.roles.has(endorsement.role) ? "verified" : "roleMismatch";
+            }
+        }
+        return { position, keyId, signature, algorithm, claim: endorsement,
+            coveringTimestamps: chain.tokens.flatMap((token, i) => token.position > position ? [i] : []),
+            coveringTimeRounds: rounds };
+    });
+    return deepFreeze({ packageSha512: bytesToHex(sha512(chain.original)), endorsements });
+}

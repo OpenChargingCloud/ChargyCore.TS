@@ -225,6 +225,7 @@
     "files": [
       "src/ApplicationIdentity.ts",
       "src/EvidenceArchive.ts",
+      "src/EvidenceEndorsementFormat.ts",
       "src/EvidenceTimestamps.ts",
       "src/LongTermPolicy.ts",
       "src/RFC3161.ts",
@@ -245,6 +246,7 @@
   },
   "replay": {
     "files": [
+      "src/EvidenceEndorsements.ts",
       "src/LongTermVerification.ts",
       "src/VerificationEvidencePackage.ts"
     ],

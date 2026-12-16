@@ -29,6 +29,25 @@ versions and are always listed first below.
   - The identity is a claim of the producer. It names the build to obtain for
     a replay and proves neither that this build ran nor that it was unmodified.
 - `verificationSoftware`, the name and version this build writes into reports.
+- **Endorsements of a Verification Evidence Package:** `createEvidenceEndorsement`
+  signs a COSE_Sign1 statement over the SHA-512 of an unchanged VEP with the
+  role `application` or `officer` and the statement `replayed` or
+  `acknowledged`, optionally with authority, file reference and a claimed
+  signing time. `replayed` requires the result object of a local
+  `reproduceEvidencePackage` run for exactly this package and records its
+  outcome, also a negative one. `appendEvidenceEndorsement` adds it to the
+  long-term chain as `endorsements/NNNN.cose`, numbered together with the
+  timestamps, so every later timestamp covers it. `verifyEvidenceEndorsements`
+  checks each endorsement against locally selected keys per role and returns
+  `verified`, `unknownSigner`, `invalidSignature` or `roleMismatch` with the
+  covering timestamps and time rounds. New modules `src/EvidenceEndorsementFormat.ts`
+  and `src/EvidenceEndorsements.ts`, schema `evidence-endorsement.schema.json`,
+  documentation `documentation/EvidenceEndorsements.md`, requirement `CHARGY-ENDORSE-001`.
+  - Chains without endorsements are unchanged. Decoders of 0.23.0 and earlier
+    reject chains with endorsements.
+  - An endorsement never changes the decoded package, its replay or the
+    long-term assessment. `verifyLongTermEvidence` rejects a time authority
+    whose key also signed an endorsement in the chain.
 
 
 ## [0.23.0] - 2026-12-14

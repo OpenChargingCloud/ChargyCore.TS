@@ -251,6 +251,10 @@ export async function verifyLongTermEvidence(
     const chain = readEvidenceChain(archive?.base ?? bytes);
     const producers = new Set([longTermKeyId(manifestKey)]);
     if (reportKey) producers.add(longTermKeyId(reportKey));
+    // An endorser can never be the clock for its own endorsement, neither serial nor in a round.
+    const endorsers = new Set(chain.endorsements.map(e => e.keyId));
+    if (options.timeAuthorities.some(key => endorsers.has(longTermKeyId(key))))
+        throw new Error("Ambiguous or non-independent time authority");
     const bindings = options.history === undefined ? undefined : structuredClone(options.history);
     if (archive && !bindings) throw new Error("Time quorum requires a history configuration");
     const extended = archive ? await verifyTimeRounds(archive, timeline, options as LongTermVerificationOptionsV3,

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { sha256, sha384 } from "@noble/hashes/sha2.js";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
@@ -333,6 +333,22 @@ export type EvidenceReplayOptions = { readonly trust: IEvidencePackageTrust } & 
     { readonly approvedPolicySha256: string; readonly verification?: never }
 );
 
+/** Facts of a replay captured when it ran. Later changes to the returned object do not alter them. */
+export interface IReplayRecord {
+    readonly packageSha512: string;
+    readonly reproduced: boolean;
+    readonly reportMatches: boolean;
+    readonly policyMatches: boolean;
+    readonly originalReportSha256: string;
+    readonly actualReportSha256: string;
+}
+const replays = new WeakMap<IEvidenceReproduction, IReplayRecord>();
+
+/** Internal. Only a result returned by a local replay in this process has a record. */
+export function replayRecordOf(reproduction: IEvidenceReproduction): IReplayRecord | undefined {
+    return replays.get(reproduction);
+}
+
 /** Use local options or an independently approved policy digest. Never trust a pin from the package itself. */
 export async function reproduceEvidencePackage(
     bytes: Uint8Array,
@@ -345,6 +361,8 @@ export async function reproduceEvidencePackage(
 export async function replayWithSessions(
     bytes: Uint8Array, options: EvidenceReplayOptions, observe?: Parameters<typeof rerunVerification>[3]
 ): Promise<IEvidenceReproduction> {
+    // Hash before the first await, so the record names exactly the decoded bytes.
+    const packageSha512 = bytesToHex(sha512(bytes));
     const { report: originalReport, files, policyJSON } = decodeVerificationEvidencePackage(bytes, options.trust);
     if (options.approvedPolicySha256 !== undefined && Object.hasOwn(options, "verification"))
         throw new Error("Choose either local verification or an approved archived policy");
@@ -353,9 +371,14 @@ export async function replayWithSessions(
         : restoreApprovedPolicy(policyJSON, options.approvedPolicySha256);
     const policyMatches = text.decode(archivePolicy(verification)) === policyJSON;
     const actualReport = await rerunVerification(originalReport, files, verification, observe);
-    const reportMatches = serializeVerificationReport(originalReport) === serializeVerificationReport(actualReport);
+    const original = serializeVerificationReport(originalReport), actual = serializeVerificationReport(actualReport);
+    const reportMatches = original === actual;
     const differences: string[] = [];
     if (!reportMatches) compare(originalReport, actualReport, "", differences);
-    return { reproduced: policyMatches && reportMatches, policyMatches, reportMatches, originalReport, actualReport,
+    const result = { reproduced: policyMatches && reportMatches, policyMatches, reportMatches, originalReport, actualReport,
         differences: differences.slice(0, 100), truncated: differences.length > 100 };
+    const digest = (json: string): string => bytesToHex(sha256(new TextEncoder().encode(json)));
+    replays.set(result, Object.freeze({ packageSha512, reproduced: result.reproduced,
+        reportMatches, policyMatches, originalReportSha256: digest(original), actualReportSha256: digest(actual) }));
+    return result;
 }

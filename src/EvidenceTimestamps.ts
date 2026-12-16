@@ -21,6 +21,7 @@ import { bytesEqual, CoseSign1, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
 import { signEvidencePayload } from "./EvidenceCose";
+import { parseEndorsementEnvelope, type IEndorsementEnvelope } from "./EvidenceEndorsementFormat";
 
 export const evidenceTimestampContext = "https://open.charging.cloud/contexts/evqi/evidenceTimestamp/v1";
 export const evidenceTimestampContentType = "application/vnd.openchargingcloud.evqi-evidence-timestamp+cbor";
@@ -36,13 +37,20 @@ interface IStamp extends IEvidenceTimeRequest {
 }
 interface IChain {
     readonly original: Uint8Array;
-    readonly tokens: { bytes: Uint8Array; stamp: IStamp; keyId: string }[];
+    /** Every chain entry in order. Each timestamp covers the original and all earlier entries. */
+    readonly entries: Uint8Array[];
+    readonly tokens: { bytes: Uint8Array; stamp: IStamp; keyId: string; position: number }[];
+    readonly endorsements: (IEndorsementEnvelope & { readonly position: number })[];
 }
 
+/** Shared limit for timestamps and endorsements in one chain. */
 const maxTokens = 64;
 const originalPath = "evidence.vep";
 function path(i: number): string {
     return "timestamps/" + String(i + 1).padStart(4, "0") + ".cose";
+}
+function endorsementPath(i: number): string {
+    return "endorsements/" + String(i + 1).padStart(4, "0") + ".cose";
 }
 
 export function instant(time: number): boolean {
@@ -81,7 +89,7 @@ export function cachedChainDigests(cache: IChainDigestCache, hash: EvidenceHash,
 function request(chain: IChain, hash: EvidenceHash, cache: IChainDigestCache): IEvidenceTimeRequest {
     if (!["SHA-384", "SHA-512"].includes(hash)) throw new Error("Unsupported timestamp digest");
     const digest = hash === "SHA-384" ? sha384 : sha512;
-    const digests = cachedChainDigests(cache, hash, chain.original, chain.tokens.map(t => t.bytes), data => bytesToHex(digest(data)));
+    const digests = cachedChainDigests(cache, hash, chain.original, chain.entries, data => bytesToHex(digest(data)));
     return { hash, packageDigest: digests.original, previousDigests: digests.entries };
 }
 
@@ -97,7 +105,7 @@ function encode(req: IEvidenceTimeRequest, issuedAt: number): Uint8Array {
 }
 
 function collect(chain: IChain, bytes: Uint8Array, cache: IChainDigestCache): void {
-    if (!bytes.length || bytes.length > 65536 || chain.tokens.length >= maxTokens)
+    if (!bytes.length || bytes.length > 65536 || chain.entries.length >= maxTokens)
         throw new Error("Timestamp chain limit exceeded");
     const envelope = CoseSign1.parse(bytes);
     const keyId = envelope.keyIdentifier;
@@ -112,7 +120,20 @@ function collect(chain: IChain, bytes: Uint8Array, cache: IChainDigestCache): vo
         throw new Error("Timestamp does not bind this VEP and its complete history");
     if (stamp.issuedAt <= (chain.tokens.at(-1)?.stamp.issuedAt ?? -1))
         throw new Error("Timestamp times must strictly increase");
-    chain.tokens.push({ stamp, keyId: bytesToHex(keyId), bytes });
+    chain.tokens.push({ stamp, keyId: bytesToHex(keyId), bytes, position: chain.entries.length });
+    chain.entries.push(bytes);
+}
+
+// An endorsement binds the original package only, so it stays valid in any chain of
+// that package. Its position decides which later timestamps cover it.
+function endorse(chain: IChain, bytes: Uint8Array, packageSha512: string): void {
+    if (chain.entries.length >= maxTokens) throw new Error("Timestamp chain limit exceeded");
+    const envelope = parseEndorsementEnvelope(bytes);
+    if (envelope.endorsement.packageSha512 !== packageSha512)
+        throw new Error("Endorsement does not bind this evidence package");
+    if (chain.endorsements.some(e => bytesEqual(e.bytes, bytes))) throw new Error("Repeated endorsement");
+    chain.endorsements.push({ ...envelope, position: chain.entries.length });
+    chain.entries.push(bytes);
 }
 
 /** Structural checks only. Authentication is always performed by verifyLongTermEvidence. */
@@ -122,23 +143,33 @@ export function readEvidenceChain(bytes: Uint8Array): IChain {
     if (!original) {
         if (!entries.has("manifest.mcbor") || !entries.has("reports/verification.mcbor"))
             throw new Error("Expected an evidence package");
-        return { original: Uint8Array.from(bytes), tokens: [] };
+        return { original: Uint8Array.from(bytes), entries: [], tokens: [], endorsements: [] };
     }
     if (entries.size < 2 || entries.size > maxTokens + 1) throw new Error("Invalid timestamp count");
-    const chain: IChain = { original, tokens: [] };
+    const chain: IChain = { original, entries: [], tokens: [], endorsements: [] };
     const cache = chainDigestCache();
+    let packageSha512: string | undefined;
     for (let i = 0; i < entries.size - 1; i++) {
         const token = entries.get(path(i));
-        if (!token) throw new Error("Unexpected entry or missing timestamp");
-        collect(chain, token, cache);
+        const endorsement = entries.get(endorsementPath(i));
+        if (token && !endorsement) collect(chain, token, cache);
+        else if (endorsement && !token) endorse(chain, endorsement, packageSha512 ??= bytesToHex(sha512(original)));
+        else throw new Error("Unexpected entry or missing timestamp");
     }
     return chain;
+}
+
+function encodeChain(chain: IChain): Uint8Array {
+    const entries = new Map([[originalPath, chain.original]]);
+    const endorsements = new Set(chain.endorsements.map(e => e.position));
+    chain.entries.forEach((bytes, i) => { entries.set(endorsements.has(i) ? endorsementPath(i) : path(i), bytes); });
+    return encodeEvidenceArchive(entries);
 }
 
 /** Only digests travel to the time authority. A renewal rehashes the original and every previous COSE token. */
 export function createEvidenceTimeRequest(bytes: Uint8Array, hash: EvidenceHash = "SHA-384"): IEvidenceTimeRequest {
     const chain = readEvidenceChain(bytes);
-    if (chain.tokens.length >= maxTokens) throw new Error("Timestamp chain limit exceeded");
+    if (chain.entries.length >= maxTokens) throw new Error("Timestamp chain limit exceeded");
     return request(chain, hash, chainDigestCache());
 }
 
@@ -151,7 +182,16 @@ export function signEvidenceTimeRequest(req: IEvidenceTimeRequest, issuedAt: num
 export function appendEvidenceTimestamp(bytes: Uint8Array, token: Uint8Array): Uint8Array {
     const chain = readEvidenceChain(bytes);
     collect(chain, token, chainDigestCache());
-    const entries = new Map([[originalPath, chain.original]]);
-    chain.tokens.forEach((t, i) => { entries.set(path(i), t.bytes); });
-    return encodeEvidenceArchive(entries);
+    return encodeChain(chain);
+}
+
+/**
+ * Append a signed endorsement to a VEP or to its serial timestamp chain. Every
+ * later timestamp covers it. Parallel time rounds wrap the chain and must be
+ * added afterwards. Structural checks only, see `verifyEvidenceEndorsements`.
+ */
+export function appendEvidenceEndorsement(bytes: Uint8Array, endorsement: Uint8Array): Uint8Array {
+    const chain = readEvidenceChain(bytes);
+    endorse(chain, Uint8Array.from(endorsement), bytesToHex(sha512(chain.original)));
+    return encodeChain(chain);
 }

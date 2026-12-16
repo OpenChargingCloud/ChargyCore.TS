@@ -74,10 +74,12 @@ Umgesetzt am 16. Dezember 2026 in `src/ApplicationIdentity.ts` und `src/Verifica
 
 ## 4. Core: zusätzliche Signaturen über ein fertiges Paket
 
-- [ ] „Endorsement“ als eigenes COSE_Sign1-Dokument: Digest des unveränderten Pakets, Rolle (application, officer), Aussage („selbst nachgerechnet mit Software X“ oder „zur Kenntnis genommen“), optional Name der Behörde und Aktenzeichen.
-- [ ] Mehrere Endorsements nebeneinander zulassen. Hülle so wählen, dass sie mit dem Langzeitarchiv kombinierbar ist und ein Zeitstempel die Endorsements mit abdeckt.
-- [ ] Prüfung: lokal ausgewählter Schlüssel je Rolle, getrennte Ergebnisse je Signatur. Ein Endorsement macht ein Paket nie gültiger.
+- [x] „Endorsement“ als eigenes COSE_Sign1-Dokument: Digest des unveränderten Pakets, Rolle (application, officer), Aussage („selbst nachgerechnet mit Software X“ oder „zur Kenntnis genommen“), optional Name der Behörde und Aktenzeichen.
+- [x] Mehrere Endorsements nebeneinander zulassen. Hülle so wählen, dass sie mit dem Langzeitarchiv kombinierbar ist und ein Zeitstempel die Endorsements mit abdeckt. *Entschieden:* Einträge `endorsements/NNNN.cose` in der Zeitstempelkette des `.vepl`, gemeinsam nummeriert mit den Zeitstempeln.
+- [x] Prüfung: lokal ausgewählter Schlüssel je Rolle, getrennte Ergebnisse je Signatur. Ein Endorsement macht ein Paket nie gültiger.
 - **Abnahme:** Paket mit App- und Personensignatur. Negativtests für falsches Paket, vertauschte Rolle, unbekannten Schlüssel und nachträglich verändertes VEP.
+
+Umgesetzt am 16. Dezember 2026 in `src/EvidenceEndorsementFormat.ts`, `src/EvidenceEndorsements.ts` und `src/EvidenceTimestamps.ts`, Anforderung `CHARGY-ENDORSE-001`, Tests in `tests/EvidenceEndorsements.tests.ts`, Schema `evidence-endorsement-v1.schema.json`, Dokumentation in [EvidenceEndorsements.md](EvidenceEndorsements.md). Die Aussage heißt `replayed` („selbst nachgerechnet“) oder `acknowledged` („zur Kenntnis genommen, nicht nachgerechnet“). `replayed` setzt das Ergebnisobjekt eines lokalen `reproduceEvidencePackage` für genau dieses Paket voraus und hält auch ein negatives Ergebnis fest. Jeder spätere Zeitstempel deckt ein Endorsement mit ab, deshalb kann die Behörde nach dem ersten Zeitstempel signieren. Ein Endorsement-Schlüssel darf nicht zugleich Zeitautorität sein. Ketten ohne Endorsements bleiben unverändert, Decoder bis 0.23.0 lehnen Ketten mit Endorsements ab. Damit ist auch die Grundlage für Paket 7 gelegt: Die Personensignatur setzt eine Nachrechnung voraus oder sagt ausdrücklich, dass keine stattfand.
 
 ## 5. GUI: Bericht erzeugen, ansehen, exportieren
 

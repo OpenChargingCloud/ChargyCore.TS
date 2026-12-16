@@ -112,8 +112,8 @@ profile does not reconstruct the date a revocation first became public.
   policy digest `approvedPolicySha256`. This digest is distinct from the
   long-term policy hash. Check `policyMatches`, `reportMatches` and
   `reproduced` independently of archive preservation.
-- Each timestamp must cover the exact package and all earlier tokens in
-  order. Times must increase strictly and cannot be in the future. Unknown
+- Each timestamp must cover the exact package and all earlier entries in
+  order, including [endorsements](EvidenceEndorsements.md#in-the-timestamp-chain). Times must increase strictly and cannot be in the future. Unknown
   authorities, invalid signatures, malformed archives, wrong imprints or a
   mismatched externally pinned head cause verification to throw.
 - The verifier checks the timestamp signature algorithm, key and imprint

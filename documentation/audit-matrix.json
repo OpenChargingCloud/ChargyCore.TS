@@ -2292,6 +2292,35 @@
       ]
     },
     {
+      "id": "CHARGY-ENDORSE-001",
+      "category": "audit",
+      "requirement": {
+        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role and let later timestamps cover it.",
+        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle prüfen und von späteren Zeitstempeln abdecken lassen."
+      },
+      "threats": [
+        "T-09",
+        "T-10"
+      ],
+      "implementation": [
+        "src/EvidenceEndorsementFormat.ts",
+        "src/EvidenceEndorsements.ts",
+        "src/EvidenceTimestamps.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/EvidenceEndorsements.tests.ts",
+          "cases": [
+            "records application and officer endorsements in the chain and covers them by later timestamps",
+            "rejects an endorsement of another package and a package changed afterwards",
+            "separates unknown signers, swapped roles and damaged signatures per endorsement",
+            "requires a fresh local replay of exactly this package and an independent clock",
+            "validates every claim and requires the canonical payload"
+          ]
+        }
+      ]
+    },
+    {
       "id": "CHARGY-VEPL-001",
       "category": "audit",
       "requirement": {

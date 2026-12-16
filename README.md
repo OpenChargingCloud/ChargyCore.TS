@@ -378,6 +378,9 @@ also works with existing reports v1 through v3.
 Pass `application` to name the checking application, its components and the
 hashes of its delivered files in [manifest v2](documentation/VerificationEvidencePackage.md#application-identity-in-manifest-v2).
 These are claims that tell a reviewer which build to obtain for the replay.
+[Endorsements](documentation/EvidenceEndorsements.md) let the application and,
+for example, a calibration officer sign the unchanged package afterwards,
+stating whether they replayed it. Later timestamps in the long-term chain cover them.
 
 ## Long-term verification
 
