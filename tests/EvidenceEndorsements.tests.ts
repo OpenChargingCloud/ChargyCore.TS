@@ -172,6 +172,38 @@ describe("Endorsements of a Verification Evidence Package", () => {
             .rejects.toThrow("non-independent time authority");
     });
 
+    test("lets only a valid signature of the time authority disqualify it as the clock", async () => {
+        const byClock = createEvidenceEndorsement(vep, { role: "officer", statement: "acknowledged" }, clock);
+        const forged = byClock.slice();
+        forged[forged.length - 1] = (forged.at(-1) ?? 0) ^ 1;
+        // The forgery names the clock in its unauthenticated key ID but carries no valid signature of it.
+        const withForgery = stamp(appendEvidenceEndorsement(first, forged), 2029);
+        expect(verifyEvidenceEndorsements(withForgery, { endorsers: [{ role: "officer", key: clock.publicKey() }] })
+            .endorsements.map(e => [e.keyId, e.signature])).toEqual([
+            [longTermKeyId(app), "unknownSigner"], [longTermKeyId(clock), "invalidSignature"]]);
+        await expect(verifyLongTermEvidence(withForgery, longTerm)).resolves.toMatchObject({ reproduced: true, preservation: "preserved" });
+        await expect(verifyLongTermEvidence(stamp(appendEvidenceEndorsement(first, byClock), 2029), longTerm))
+            .rejects.toThrow("non-independent time authority");
+    });
+
+    test("never makes a package more valid", async () => {
+        const plain = stamp(stamp(vep, 2027), 2029);
+        const relevant = (r: Awaited<ReturnType<typeof verifyLongTermEvidence>>): unknown =>
+            ({ reproduced: r.reproduced, preservation: r.preservation, firstProvenAt: r.firstProvenAt, packageSha512: r.packageSha512 });
+        // The application endorsement claims a successful replay, but without the meter-key trust the replay fails.
+        const options = { ...longTerm, verification: {} };
+        const [without, endorsed] = await Promise.all([verifyLongTermEvidence(plain, options), verifyLongTermEvidence(chain, options)]);
+        expect(verifyEvidenceEndorsements(chain, endorsers).endorsements[0]).toMatchObject({
+            signature: "verified", claim: { replay: { reproduced: true } } });
+        expect(without.reproduced).toBe(false);
+        expect(relevant(endorsed)).toEqual(relevant(without));
+        expect(relevant(await verifyLongTermEvidence(chain, longTerm))).toEqual(relevant(await verifyLongTermEvidence(plain, longTerm)));
+        const original = extractOriginalEvidencePackage(chain);
+        expect(original).toEqual(vep);
+        expect(await reproduceEvidencePackage(original, { trust, verification: {} }))
+            .toEqual(await reproduceEvidencePackage(vep, { trust, verification: {} }));
+    });
+
     test("validates every claim and requires the canonical payload", () => {
         const invalid = [{ authority: "" }, { authority: " Eichamt" }, { reference: "AZ\n4711" }, { authority: "x".repeat(257) },
             { claimedAt: -1 }, { claimedAt: 1.5 }];
@@ -188,7 +220,7 @@ describe("Endorsements of a Verification Evidence Package", () => {
         for (const value of [{ ...claim, extra: 1 }, { ...claim, authority: undefined }, { ...claim, statement: "replayed" },
             { ...claim, "@context": "https://example.org/v2" }, { ...claim, packageSha512: sha512(vep).toUpperCase() }])
             expect(() => appendEvidenceEndorsement(vep, sign(JSON.parse(JSON.stringify(value)) as Record<string, unknown>))).toThrow();
-        expect(() => appendEvidenceEndorsement(vep, signEvidencePayload(jsonToMcbor(claim as JsonValue, { readings: () => false }),
+        expect(() => appendEvidenceEndorsement(vep, signEvidencePayload(jsonToMcbor(claim, { readings: () => false }),
             officer, "application/cbor"))).toThrow();
         expect(new Ajv().validate(schema, { ...claim, statement: "replayed" })).toBe(false);
     });

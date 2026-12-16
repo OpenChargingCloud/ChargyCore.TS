@@ -47,7 +47,13 @@ versions and are always listed first below.
     reject chains with endorsements.
   - An endorsement never changes the decoded package, its replay or the
     long-term assessment. `verifyLongTermEvidence` rejects a time authority
-    whose key also signed an endorsement in the chain.
+    whose key also signed an endorsement in the chain. Only a signature that
+    verifies with that key counts, so a forged endorsement naming the time
+    authority in its unauthenticated key ID cannot block the assessment.
+
+### Internal dependencies
+
+- Build-time: `typescript-eslint` 8.76.0, `vite` 8.4.4.
 
 
 ## [0.23.0] - 2026-12-14

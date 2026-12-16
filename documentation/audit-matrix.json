@@ -2284,6 +2284,7 @@
           "cases": [
             "records the application identity in manifest v2 and replays unchanged",
             "keeps packages without an identity byte-identical to manifest v1",
+            "rejects an unknown manifest version and a version that does not match the artifacts",
             "rejects a changed, removed or added identity and a downgrade to manifest v1",
             "checks format and canonical form even in a consistently rewritten unsigned package",
             "validates caller input before the run and never replaces a claimed core version"
@@ -2295,8 +2296,8 @@
       "id": "CHARGY-ENDORSE-001",
       "category": "audit",
       "requirement": {
-        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role and let later timestamps cover it.",
-        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle prüfen und von späteren Zeitstempeln abdecken lassen."
+        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role and let later timestamps cover it. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority.",
+        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle prüfen und von späteren Zeitstempeln abdecken lassen. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus."
       },
       "threats": [
         "T-09",
@@ -2305,7 +2306,8 @@
       "implementation": [
         "src/EvidenceEndorsementFormat.ts",
         "src/EvidenceEndorsements.ts",
-        "src/EvidenceTimestamps.ts"
+        "src/EvidenceTimestamps.ts",
+        "src/LongTermVerification.ts"
       ],
       "tests": [
         {
@@ -2315,6 +2317,8 @@
             "rejects an endorsement of another package and a package changed afterwards",
             "separates unknown signers, swapped roles and damaged signatures per endorsement",
             "requires a fresh local replay of exactly this package and an independent clock",
+            "lets only a valid signature of the time authority disqualify it as the clock",
+            "never makes a package more valid",
             "validates every claim and requires the canonical payload"
           ]
         }

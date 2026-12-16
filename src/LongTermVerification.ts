@@ -26,6 +26,7 @@ export type { IHistoricalPublication, IHistoricalSignature, IHistoricalBinding, 
 import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
 import type { IVerificationReport } from "./VerificationReportSchema";
 import { evidenceTimestampContentType, instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
+import { evidenceEndorsementContentType } from "./EvidenceEndorsementFormat";
 import { readTimeArchive } from "./TimeRounds";
 import { timeDecisions, verifyTimeRounds, type ITimeEvidence, type ITimeQuorum } from "./TimeQuorum";
 export type { ITimeEvidence, ITimeQuorum, ITimeRoundAssessment, ITimeVote, ITimeDecision } from "./TimeQuorum";
@@ -251,10 +252,14 @@ export async function verifyLongTermEvidence(
     const chain = readEvidenceChain(archive?.base ?? bytes);
     const producers = new Set([longTermKeyId(manifestKey)]);
     if (reportKey) producers.add(longTermKeyId(reportKey));
-    // An endorser can never be the clock for its own endorsement, neither serial nor in a round.
-    const endorsers = new Set(chain.endorsements.map(e => e.keyId));
-    if (options.timeAuthorities.some(key => endorsers.has(longTermKeyId(key))))
-        throw new Error("Ambiguous or non-independent time authority");
+    // A time authority that signed an endorsement can never be the clock for it, neither serial nor in a
+    // round. The key ID in an endorsement is unauthenticated: only a signature by that key counts, so an
+    // appended forgery naming the authority cannot block the assessment.
+    for (const key of options.timeAuthorities) {
+        const keyId = longTermKeyId(key);
+        if (chain.endorsements.some(e => e.keyId === keyId && verifyEvidencePayload(e.bytes, key, evidenceEndorsementContentType).verified))
+            throw new Error("Ambiguous or non-independent time authority");
+    }
     const bindings = options.history === undefined ? undefined : structuredClone(options.history);
     if (archive && !bindings) throw new Error("Time quorum requires a history configuration");
     const extended = archive ? await verifyTimeRounds(archive, timeline, options as LongTermVerificationOptionsV3,

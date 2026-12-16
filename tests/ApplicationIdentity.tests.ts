@@ -95,6 +95,25 @@ describe("Application identity in the Verification Evidence Package", () => {
         expect(decodeEvidenceArchive(bytes).has("software/application.json")).toBe(false);
     });
 
+    test("rejects an unknown manifest version and a version that does not match the artifacts", async () => {
+        const withContext = (bytes: Uint8Array, context: string): Uint8Array => {
+            const entries = decodeEvidenceArchive(bytes);
+            const rewritten = { ...decodeVerificationEvidencePackage(bytes, unsigned).manifest, "@context": context };
+            entries.set("manifest.json", canonicalJSONBytes(rewritten));
+            entries.set("manifest.mcbor", jsonToMcbor(rewritten as unknown as JsonValue, { readings: () => false }));
+            return encodeEvidenceArchive(entries);
+        };
+        const plain = await createVerificationEvidencePackage([file]);
+        const identified = await createVerificationEvidencePackage([file], { application });
+        // The rewrite alone keeps both packages readable.
+        expect(decodeVerificationEvidencePackage(withContext(plain, evidencePackageContext), unsigned).application).toBeNull();
+        expect(decodeVerificationEvidencePackage(withContext(identified, evidencePackageContextV2), unsigned).application).not.toBeNull();
+        const v3 = evidencePackageContextV2.replace(/v2$/, "v3");
+        for (const [bytes, context] of [[plain, v3], [identified, v3], [plain, evidencePackageContextV2],
+                                        [identified, evidencePackageContext]] as const)
+            expect(() => decodeVerificationEvidencePackage(withContext(bytes, context), unsigned), context).toThrow();
+    });
+
     test("rejects a changed, removed or added identity and a downgrade to manifest v1", async () => {
         const bytes = await createVerificationEvidencePackage([file], { signing: { manifestKey }, application });
         const changed = decodeEvidenceArchive(bytes);
