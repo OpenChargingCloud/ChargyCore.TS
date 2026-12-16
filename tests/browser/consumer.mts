@@ -4,11 +4,14 @@ import schemaV2 from "@open-charging-cloud/chargy-core/verification-report-v2.sc
 import schemaV3 from "@open-charging-cloud/chargy-core/verification-report-v3.schema.json" with { type: "json" };
 import schemaV4 from "@open-charging-cloud/chargy-core/verification-report-v4.schema.json" with { type: "json" };
 import manifestSchema from "@open-charging-cloud/chargy-core/verification-evidence-package.schema.json" with { type: "json" };
+import manifestSchemaV2 from "@open-charging-cloud/chargy-core/verification-evidence-package-v2.schema.json" with { type: "json" };
+import applicationSchema from "@open-charging-cloud/chargy-core/application-identity.schema.json" with { type: "json" };
 import longTermSchema from "@open-charging-cloud/chargy-core/long-term-verification.schema.json" with { type: "json" };
 import historySchema from "@open-charging-cloud/chargy-core/long-term-verification-v2.schema.json" with { type: "json" };
 import quorumSchema from "@open-charging-cloud/chargy-core/long-term-verification-v3.schema.json" with { type: "json" };
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
+         applicationArtifact, applicationIdentityContext, evidencePackageContextV2,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";
 import { Chargy, IsAChargeTransparencyRecord, parseMetrologicalEnergyToKWh, SessionVerificationResult } from "@open-charging-cloud/chargy-core";
 import type { IChargeTransparencyRecord, ISessionVerificationDimensions } from "@open-charging-cloud/chargy-core";
@@ -38,3 +41,7 @@ if (!parseMetrologicalEnergyToKWh("1000 Wh")?.equals(1))
 
 if (historySchema.properties.signatures.type !== "array" || quorumSchema.properties.timeRounds.type !== "array")
     throw new Error("Missing signature histories or time rounds");
+if (manifestSchemaV2.properties["@context"].const !== evidencePackageContextV2 ||
+    applicationSchema.properties["@context"].const !== applicationIdentityContext ||
+    applicationArtifact("bundle.js", data).bytes !== data.length)
+    throw new Error("Missing packaged application identity schema or API");

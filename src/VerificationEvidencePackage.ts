@@ -21,6 +21,10 @@ import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
 import defaultRules from "../validationRules.json";
 import { MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
+import {
+    normalizeApplicationIdentity, parseApplicationIdentity, serializeApplicationIdentity,
+    type IApplicationIdentity, type IApplicationIdentityInput
+} from "./ApplicationIdentity";
 import type { IFileInfo } from "./interfaces/chargyInterfaces";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
 import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoUtils";
@@ -28,7 +32,7 @@ import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive"
 import { archiveWWCPPolicy, createWWCPPOIEvidenceVerifier, type IWWCPPOIEvidencePolicy } from "./WWCPPOIEvidence";
 import type { IEmbeddedEvidencePolicy } from "./EmbeddedEvidence";
 import type { IMeterKeyTrustPolicy } from "./MeterKeyTrust";
-import { createVerificationReport, rerunVerification, type IVerificationReportOptions } from "./VerificationReport";
+import { createVerificationReport, rerunVerification, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
 import { serializeVerificationReport, type IVerificationReport } from "./VerificationReportSchema";
 import { createVerificationDecisionLog, type IVerificationDecisionLog } from "./VerificationDecisionLog";
 import {
@@ -37,6 +41,8 @@ import {
 } from "./VerificationReportCose";
 
 export const evidencePackageContext = "https://open.charging.cloud/contexts/evqi/verificationEvidencePackage/v1";
+/** Selected only when the package carries an application identity. Earlier decoders reject it. */
+export const evidencePackageContextV2 = "https://open.charging.cloud/contexts/evqi/verificationEvidencePackage/v2";
 export const evidenceManifestContentType = "application/vnd.openchargingcloud.evqi-evidence-manifest+cbor";
 
 const softwarePaths = {
@@ -48,15 +54,17 @@ type SoftwareRole = keyof typeof softwarePaths;
 const roles = Object.keys(softwarePaths) as SoftwareRole[];
 export type SoftwareEvidence = Partial<Record<SoftwareRole, Uint8Array>>;
 
+const applicationPath = "software/application.json";
+
 export interface IEvidenceArtifact {
-    readonly role: "input" | "policy" | "report" | "reportJSON" | "reportSignature" | "decisionLog" | SoftwareRole;
+    readonly role: "input" | "policy" | "report" | "reportJSON" | "reportSignature" | "decisionLog" | SoftwareRole | "applicationIdentity";
     readonly path: string;
     readonly length: number;
     readonly sha384: string;
 }
 
 export interface IEvidenceManifest {
-    readonly "@context": typeof evidencePackageContext;
+    readonly "@context": typeof evidencePackageContext | typeof evidencePackageContextV2;
     readonly profile: "evidence";
     readonly software: IVerificationReport["software"];
     readonly createdAt: string | null;
@@ -68,6 +76,8 @@ export interface IEvidencePackageOptions {
     readonly verification?: IVerificationReportOptions;
     readonly signing?: { readonly manifestKey: CoseKey; readonly reportKey?: CoseKey };
     readonly softwareEvidence?: SoftwareEvidence;
+    /** Self-description of the checking application. Selects manifest v2. */
+    readonly application?: IApplicationIdentityInput;
 }
 
 export interface IEvidencePackageTrust {
@@ -87,6 +97,8 @@ export interface IOpenedEvidencePackage {
     /** Producer claims for inspection. Never passed to a verifier automatically. */
     readonly policyJSON: string;
     readonly softwareEvidence: SoftwareEvidence;
+    /** Claims of the producing application, format-checked only. Null in manifest v1. */
+    readonly application: IApplicationIdentity | null;
 }
 
 const manifestPath = "manifest.mcbor";
@@ -186,8 +198,11 @@ function manifestFor(entries: ReadonlyMap<string, Uint8Array>, report: IVerifica
     add("decisionLog", logPath);
     if (entries.has(reportSignaturePath)) add("reportSignature", reportSignaturePath);
     for (const role of roles) if (entries.has(softwarePaths[role])) add(role, softwarePaths[role]);
+    const hasApplication = entries.has(applicationPath);
+    if (hasApplication) add("applicationIdentity", applicationPath);
     return {
-        "@context": evidencePackageContext, profile: "evidence", createdAt: report.createdAt, software: report.software,
+        "@context": hasApplication ? evidencePackageContextV2 : evidencePackageContext,
+        profile: "evidence", createdAt: report.createdAt, software: report.software,
         policySha256: bytesToHex(sha256(required(entries, policyPath))), artifacts
     };
 }
@@ -219,6 +234,9 @@ export async function createVerificationEvidencePackage(
         const bytes = options.softwareEvidence?.[role];
         if (bytes) capture(softwarePaths[role], bytes);
     }
+    if (options.application !== undefined)
+        capture(applicationPath, serializeApplicationIdentity(
+            normalizeApplicationIdentity(options.application, verificationSoftware.version)));
     const copies = files.map((file, i) => {
         if (file.data === undefined) throw new Error("VEP requires original input bytes");
         return { name: file.name, type: file.type, data: capture(inputPath(i), file.data) };
@@ -277,10 +295,12 @@ export function decodeVerificationEvidencePackage(
         const content = entries.get(softwarePaths[role]);
         if (content) softwareEvidence[role] = content.slice();
     }
+    const applicationBytes = entries.get(applicationPath);
+    const application = applicationBytes ? parseApplicationIdentity(applicationBytes, report.software.version) : null;
     const files = report.inputs.map((input, i) => ({
         name: input.name, type: input.mediaType ?? undefined, data: required(entries, inputPath(i)).slice()
     }));
-    return { manifest, manifestSignature, reportSignature, report, decisionLog, files, policyJSON, softwareEvidence };
+    return { manifest, manifestSignature, reportSignature, report, decisionLog, files, policyJSON, softwareEvidence, application };
 }
 
 export interface IEvidenceReproduction {

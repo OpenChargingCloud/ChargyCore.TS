@@ -375,6 +375,9 @@ decision log in a single ZIP. Auditors can authenticate its COSE signatures,
 replay with an independently approved policy and compare individual findings.
 The [decision log](documentation/VerificationEvidencePackage.md#decision-log-v1)
 also works with existing reports v1 through v3.
+Pass `application` to name the checking application, its components and the
+hashes of its delivered files in [manifest v2](documentation/VerificationEvidencePackage.md#application-identity-in-manifest-v2).
+These are claims that tell a reviewer which build to obtain for the replay.
 
 ## Long-term verification
 

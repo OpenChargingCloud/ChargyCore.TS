@@ -7,6 +7,8 @@ An auditor can inspect the contents with a ZIP reader, authenticate the package
 and replay it using a separately installed verifier. Reports v1 through v3 keep
 their existing wire formats. Report [v4](VerificationReport.md#energy-balances-in-v4)
 adds an optional energy balance policy and uncertainty budgets.
+A package that names the checking application uses
+[manifest v2](#application-identity-in-manifest-v2).
 
 ## Try a historical key check
 
@@ -93,6 +95,7 @@ order follows this table, independently of ZIP entry order.
 | `software/build.json` | Optional producer build manifest |
 | `software/sbom.cdx.json` | Optional CycloneDX SBOM |
 | `software/sbom.spdx.json` | Optional SPDX SBOM |
+| `software/application.json` | Application identity, manifest v2 only |
 
 The manifest's `policySha256` hashes the complete policy file. The report's
 `policySha256` hashes its smaller report policy projection. The two hashes
@@ -128,6 +131,58 @@ skips identified evidence packages.
 **Privacy:** Original files and policies can reveal identities, locations,
 account data and private trust configuration. Export only approved public
 verification material. Do not include credentials. The package has no encryption.
+
+## Application identity in manifest v2
+
+Chargy Core does not run on its own. A web, desktop or mobile application
+selects the files and rules and displays the result. Pass its self-description
+as `application` to record it in `software/application.json`:
+
+```ts
+import { applicationArtifact, createVerificationEvidencePackage } from "@open-charging-cloud/chargy-core";
+
+const bytes = await createVerificationEvidencePackage(files, {
+    verification, signing: { manifestKey },
+    application: {
+        application: { name: "ChargyWebApp", version: "1.6.0", commit: fullGitCommit },
+        components:  [{ name: "@open-charging-cloud/chargy-gui", version: "0.8.1" }],
+        artifacts:   [applicationArtifact("chargyWebApp-bundle.js", bundleBytes)],
+        runtime:     { kind: "browser", description: null },
+        origin:      "https://chargy.example.org"
+    }
+});
+const opened = decodeVerificationEvidencePackage(bytes, trust);
+opened.application;  // normalized claims, or null for manifest v1
+```
+
+- **Manifest v2.** The identity selects the manifest context
+  `https://open.charging.cloud/contexts/evqi/verificationEvidencePackage/v2`
+  and the artifact role `applicationIdentity`. A package without it stays
+  byte-identical to manifest v1. Decoders before 0.24.0 reject v2 packages as
+  having an unexpected entry. Validate the JSON projection against
+  [`verification-evidence-package-v2.schema.json`](../schemas/verification-evidence-package-v2.schema.json)
+  and the identity against [`application-identity.schema.json`](../schemas/application-identity-v1.schema.json).
+- **Normalization.** Optional `commit`, `description` and `origin` become
+  `null`. Components are sorted by name and artifacts by path, and duplicates
+  are rejected. Chargy Core adds itself with the version that produced the
+  report. A different claimed chargy-core version is rejected, not replaced.
+  Texts are trimmed, non-empty and free of control characters and unpaired
+  surrogates. Artifact paths are relative with forward slashes and without
+  `.` or `..` segments. A commit is 40 or 64 lowercase hexadecimal digits.
+  `applicationArtifact(path, bytes)` computes length, SHA-256 and SHA-512.
+  The caller's input is validated and copied before the first `await`.
+- **Decoding.** The decoder requires the exact canonical JSON of the normalized
+  identity and the chargy-core version of the report. The manifest binds its
+  SHA-384 like every other artifact. Format checks hold even for a consistently
+  rewritten unsigned package. A signed manifest additionally authenticates the
+  producer of the claims.
+- **Meaning.** Every field is a claim of the producing application. A modified
+  build can report the hashes of an original. The identity tells a reviewer
+  which build to obtain independently for `reproduceEvidencePackage` and helps
+  explain a differing replay. It proves neither that the named build ran nor
+  that its files are unmodified. Replay does not consult the identity.
+- **Privacy.** `origin` and `runtime.description` are free text. Do not
+  include user agents, device names, user names or local paths.
 
 ## Decision log v1
 

@@ -86,6 +86,8 @@ function hashDistAndPublishedFiles() {
         "schemas/long-term-verification-v2.schema.json",
         "schemas/long-term-verification-v3.schema.json",
         "schemas/verification-evidence-package-v1.schema.json",
+        "schemas/verification-evidence-package-v2.schema.json",
+        "schemas/application-identity-v1.schema.json",
         "schemas/verification-decision-log-v1.schema.json",
         "schemas/verification-report-v1.schema.json",
         "schemas/verification-report-v2.schema.json",

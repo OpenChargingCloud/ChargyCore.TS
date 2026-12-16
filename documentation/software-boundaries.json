@@ -223,6 +223,7 @@
   },
   "preservation": {
     "files": [
+      "src/ApplicationIdentity.ts",
       "src/EvidenceArchive.ts",
       "src/EvidenceTimestamps.ts",
       "src/LongTermPolicy.ts",

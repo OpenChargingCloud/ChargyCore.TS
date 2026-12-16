@@ -9,6 +9,27 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Added
+
+- **Application identity in Verification Evidence Packages (manifest v2):**
+  the new option `application` of `createVerificationEvidencePackage` records
+  the checking application (name, version, Git commit, components, SHA-256 and
+  SHA-512 of its delivered files, runtime, origin) as `software/application.json`.
+  Such a package uses the manifest context `…/verificationEvidencePackage/v2`
+  (`evidencePackageContextV2`) and the artifact role `applicationIdentity`.
+  `decodeVerificationEvidencePackage` returns it as `application`, or `null`.
+  New module `src/ApplicationIdentity.ts` with `normalizeApplicationIdentity`,
+  `serializeApplicationIdentity`, `parseApplicationIdentity` and
+  `applicationArtifact`; new schemas `verification-evidence-package-v2.schema.json`
+  and `application-identity.schema.json`; requirement `CHARGY-VEP-002`.
+  - Packages without an identity stay byte-identical to manifest v1. Decoders
+    of 0.23.0 and earlier reject v2 packages.
+  - Chargy Core lists itself with the version that produced the report. A
+    contradicting claim for chargy-core is rejected.
+  - The identity is a claim of the producer. It names the build to obtain for
+    a replay and proves neither that this build ran nor that it was unmodified.
+- `verificationSoftware`, the name and version this build writes into reports.
+
 
 ## [0.23.0] - 2026-12-14
 

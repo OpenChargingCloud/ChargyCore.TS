@@ -94,11 +94,17 @@ export * from "./VerificationReportSchema";
 export { verificationReportContentType, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          signVerificationReportCose, verifyVerificationReportCose, type VerificationReportCoseResult } from "./VerificationReportCose";
 export {
-    evidencePackageContext, evidenceManifestContentType, evidencePolicySha256, createVerificationEvidencePackage,
+    evidencePackageContext, evidencePackageContextV2, evidenceManifestContentType, evidencePolicySha256, createVerificationEvidencePackage,
     decodeVerificationEvidencePackage, reproduceEvidencePackage, type SoftwareEvidence, type IEvidenceArtifact,
     type IEvidenceManifest, type IEvidencePackageOptions, type IEvidencePackageTrust, type IOpenedEvidencePackage,
     type IEvidenceReproduction, type EvidenceReplayOptions
 } from "./VerificationEvidencePackage";
+export {
+    applicationIdentityContext, applicationRuntimeKinds, maxApplicationArtifacts, maxApplicationComponents,
+    normalizeApplicationIdentity, serializeApplicationIdentity, parseApplicationIdentity, applicationArtifact,
+    type ApplicationRuntimeKind, type IApplicationComponent, type IApplicationArtifact, type IApplicationIdentity,
+    type IApplicationIdentityInput
+} from "./ApplicationIdentity";
 export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceTimeRequest, signEvidenceTimeRequest,
          appendEvidenceTimestamp, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
 } from "./EvidenceTimestamps";
@@ -109,7 +115,7 @@ export * from "./LongTermVerification";
 export type { ILongTermPolicy, IAlgorithmHistory, IKeyHistory, ICryptoAssessment } from "./LongTermPolicy";
 export * from "./VerificationDecisionLog";
 export * from "./MeasurementUncertainty";
-export { createVerificationReport, reproduceVerificationReport, type IVerificationReportOptions } from "./VerificationReport";
+export { createVerificationReport, reproduceVerificationReport, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
 export * from "./SessionPriceContext";
 export * from "./LiveSessionContinuity";
 export * from "./EVMetrologicalCBOR";

@@ -2265,6 +2265,33 @@
       ]
     },
     {
+      "id": "CHARGY-VEP-002",
+      "category": "audit",
+      "requirement": {
+        "en": "VEP v2. Bind the claimed application identity and reject changed, non-canonical or contradictory claims.",
+        "de": "VEP v2. Behauptete Anwendungsidentität binden und veränderte, nicht kanonische oder widersprüchliche Angaben ablehnen."
+      },
+      "threats": [
+        "T-09"
+      ],
+      "implementation": [
+        "src/ApplicationIdentity.ts",
+        "src/VerificationEvidencePackage.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/ApplicationIdentity.tests.ts",
+          "cases": [
+            "records the application identity in manifest v2 and replays unchanged",
+            "keeps packages without an identity byte-identical to manifest v1",
+            "rejects a changed, removed or added identity and a downgrade to manifest v1",
+            "checks format and canonical form even in a consistently rewritten unsigned package",
+            "validates caller input before the run and never replaces a claimed core version"
+          ]
+        }
+      ]
+    },
+    {
       "id": "CHARGY-VEPL-001",
       "category": "audit",
       "requirement": {

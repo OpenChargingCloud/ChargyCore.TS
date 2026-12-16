@@ -65,10 +65,12 @@ Ort: `D:\Coding\OpenChargingTechnology\Whitepapers`. Kopf wie bei „Chargy in t
 
 ## 3. Core: Identität der prüfenden Anwendung
 
-- [ ] Format für die Anwendungsidentität festlegen: Name, Version, Commit, Hashes der ausgelieferten Dateien (SHA-256 und SHA-512), Versionen von chargy-core, chargy-gui und wwcp-poi, Laufzeitumgebung.
-- [ ] Ablageort entscheiden: neues Artefakt `software/application.json` im VEP (Manifest v2) oder neues Feld im Bericht (v5). *Empfehlung:* Artefakt im VEP, weil die Berichte v1 bis v4 dann unverändert bleiben.
-- [ ] Der Decoder prüft Format und Hash. Er behauptet nicht, dass die Angaben stimmen.
+- [x] Format für die Anwendungsidentität festlegen: Name, Version, Commit, Hashes der ausgelieferten Dateien (SHA-256 und SHA-512), Versionen von chargy-core, chargy-gui und wwcp-poi, Laufzeitumgebung.
+- [x] Ablageort entscheiden: neues Artefakt `software/application.json` im VEP (Manifest v2) oder neues Feld im Bericht (v5). *Entschieden:* Artefakt im VEP mit Manifest v2. Die Berichte v1 bis v4 und Pakete ohne Anwendungsidentität bleiben bytegleich.
+- [x] Der Decoder prüft Format und Hash. Er behauptet nicht, dass die Angaben stimmen.
 - **Abnahme:** VEP mit Anwendungsidentität erzeugen, öffnen, nachrechnen. Negativtests für veränderten Hash, fehlendes Pflichtfeld und unbekannte Manifestversion. Alte VEPs v1 bleiben lesbar.
+
+Umgesetzt am 16. Dezember 2026 in `src/ApplicationIdentity.ts` und `src/VerificationEvidencePackage.ts`, Anforderung `CHARGY-VEP-002`, Tests in `tests/ApplicationIdentity.tests.ts`, Schemas `verification-evidence-package-v2.schema.json` und `application-identity-v1.schema.json`, Dokumentation in [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2). Chargy Core trägt sich selbst mit der Version ein, die den Bericht erzeugt hat, und lehnt eine abweichende Angabe ab. Decoder bis 0.23.0 lehnen v2-Pakete ab.
 
 ## 4. Core: zusätzliche Signaturen über ein fertiges Paket
 

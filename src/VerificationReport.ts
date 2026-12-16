@@ -35,6 +35,10 @@ import {
     type IVerificationReport, type IVerificationReportMeasurement, type IVerificationReportReading, type IVerificationReportSession
 } from "./VerificationReportSchema";
 
+/** Name and version of this chargy-core build as recorded in every report. */
+export const verificationSoftware: { readonly name: string; readonly version: string } =
+    Object.freeze({ name: packageInfo.name, version: packageInfo.version });
+
 export interface IVerificationReportOptions {
     readonly validationRules?: IValidationRules;
     readonly evPublicKeys?: readonly IDocumentPublicKey[];
@@ -172,7 +176,7 @@ async function runVerification(
     const report: IVerificationReport = {
         "@context": balance ? verificationReportContextV4 : keyPolicy === undefined ? verificationReportContext :
             "verifiers" in keyPolicy ? verificationReportContextV3 : verificationReportContextV2,
-        software: { name: packageInfo.name, version: packageInfo.version },
+        software: { name: verificationSoftware.name, version: verificationSoftware.version },
         createdAt, inputs, policy,
         policySha256: digest(canonicalJSONBytes(policy)),
         recordId: stringOrNull(record?.["@id"]),
