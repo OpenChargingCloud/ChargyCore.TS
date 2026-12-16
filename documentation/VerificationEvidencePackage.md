@@ -64,8 +64,9 @@ const replay = await reproduceEvidencePackage(bytes, { trust, approvedPolicySha2
   separately. `reproduced` requires both `reportMatches` and `policyMatches`.
   Even an invalid measurement can reproduce. `differences` lists the first 100
   differing report JSON Pointers, with `truncated` indicating more. A change to
-  the full policy alone can yield an empty report diff. Inspect `originalReport`
-  and `actualReport` to distinguish a changed software version from changed findings.
+  the full policy alone can yield an empty report diff. `findingsMatch` says
+  whether the reports are equal apart from `software`, so it separates a changed
+  software version or another implementation from changed findings.
 - **Authorization** defaults to local verification options, including the usual
   Chargy defaults when omitted. Only an independently obtained SHA-256 pin
   enables restoration of the archived options. **Never copy the pin from

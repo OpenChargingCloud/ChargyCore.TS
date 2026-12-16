@@ -304,9 +304,15 @@ export function decodeVerificationEvidencePackage(
 }
 
 export interface IEvidenceReproduction {
+    /** Both the report, byte for byte, and the archived policy match. */
     readonly reproduced: boolean;
     readonly reportMatches: boolean;
     readonly policyMatches: boolean;
+    /**
+     * The reports are equal apart from `software`, the name and version of the producing
+     * implementation. Another version or implementation can match the findings only.
+     */
+    readonly findingsMatch: boolean;
     readonly originalReport: IVerificationReport;
     readonly actualReport: IVerificationReport;
     /** First 100 differing report paths in JSON Pointer notation. */
@@ -339,8 +345,13 @@ export interface IReplayRecord {
     readonly reproduced: boolean;
     readonly reportMatches: boolean;
     readonly policyMatches: boolean;
+    readonly findingsMatch: boolean;
     readonly originalReportSha256: string;
     readonly actualReportSha256: string;
+    /** SHA-256 of the archived form of the policy the replay used. */
+    readonly policySha256: string;
+    /** Whether the replay authenticated the package manifest with a locally trusted key. */
+    readonly manifestSignature: "verified" | "unsigned";
 }
 const replays = new WeakMap<IEvidenceReproduction, IReplayRecord>();
 
@@ -363,22 +374,27 @@ export async function replayWithSessions(
 ): Promise<IEvidenceReproduction> {
     // Hash before the first await, so the record names exactly the decoded bytes.
     const packageSha512 = bytesToHex(sha512(bytes));
-    const { report: originalReport, files, policyJSON } = decodeVerificationEvidencePackage(bytes, options.trust);
+    const { report: originalReport, files, policyJSON, manifestSignature } = decodeVerificationEvidencePackage(bytes, options.trust);
     if (options.approvedPolicySha256 !== undefined && Object.hasOwn(options, "verification"))
         throw new Error("Choose either local verification or an approved archived policy");
     const verification = options.approvedPolicySha256 === undefined
         ? options.verification ?? {}
         : restoreApprovedPolicy(policyJSON, options.approvedPolicySha256);
-    const policyMatches = text.decode(archivePolicy(verification)) === policyJSON;
+    const replayPolicy = archivePolicy(verification);
+    const policyMatches = text.decode(replayPolicy) === policyJSON;
     const actualReport = await rerunVerification(originalReport, files, verification, observe);
     const original = serializeVerificationReport(originalReport), actual = serializeVerificationReport(actualReport);
     const reportMatches = original === actual;
+    const findings = (report: IVerificationReport): string =>
+        canonicalJSONStringify(Object.fromEntries(Object.entries(report).filter(([key]) => key !== "software")));
+    const findingsMatch = reportMatches || findings(originalReport) === findings(actualReport);
     const differences: string[] = [];
     if (!reportMatches) compare(originalReport, actualReport, "", differences);
-    const result = { reproduced: policyMatches && reportMatches, policyMatches, reportMatches, originalReport, actualReport,
+    const result = { reproduced: policyMatches && reportMatches, policyMatches, reportMatches, findingsMatch, originalReport, actualReport,
         differences: differences.slice(0, 100), truncated: differences.length > 100 };
     const digest = (json: string): string => bytesToHex(sha256(new TextEncoder().encode(json)));
-    replays.set(result, Object.freeze({ packageSha512, reproduced: result.reproduced,
-        reportMatches, policyMatches, originalReportSha256: digest(original), actualReportSha256: digest(actual) }));
+    replays.set(result, Object.freeze({ packageSha512, reproduced: result.reproduced, reportMatches, policyMatches, findingsMatch,
+        originalReportSha256: digest(original), actualReportSha256: digest(actual),
+        policySha256: bytesToHex(sha256(replayPolicy)), manifestSignature }));
     return result;
 }

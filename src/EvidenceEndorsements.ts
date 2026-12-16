@@ -15,13 +15,14 @@
  * limitations under the License.
  */
 
-import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { CoseKey } from "@vanaheimr/cose";
-import { normalizeApplicationIdentity, serializeApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
+import { normalizeApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
 import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
 import {
     checkEndorsement, encodeEndorsement, endorsementRoles, evidenceEndorsementContentType, evidenceEndorsementContext,
+    maxEndorsementBytes,
     type EndorsementRole, type IEvidenceEndorsement
 } from "./EvidenceEndorsementFormat";
 import { longTermKeyId, readEvidenceChain } from "./EvidenceTimestamps";
@@ -65,16 +66,14 @@ export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidence
         const record = replayRecordOf(input.reproduction);
         if (record?.packageSha512 !== packageSha512)
             throw new Error("Replay this exact evidence package locally before endorsing it as replayed");
-        const identity = input.application === undefined ? null
-            : normalizeApplicationIdentity(input.application, verificationSoftware.version);
         replay = {
             reproduced: record.reproduced, reportMatches: record.reportMatches, policyMatches: record.policyMatches,
+            findingsMatch: record.findingsMatch,
             originalReportSha256: record.originalReportSha256, actualReportSha256: record.actualReportSha256,
-            core: verificationSoftware.version,
-            application: identity === null ? null : {
-                name: identity.application.name, version: identity.application.version,
-                identitySha256: bytesToHex(sha256(serializeApplicationIdentity(identity)))
-            }
+            policySha256: record.policySha256, manifestSignature: record.manifestSignature,
+            implementation: { name: verificationSoftware.name, version: verificationSoftware.version },
+            application: input.application === undefined ? null
+                : normalizeApplicationIdentity(input.application, verificationSoftware.version)
         };
     } else {
         // Also for callers without type checks.
@@ -86,7 +85,10 @@ export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidence
         "@context": evidenceEndorsementContext, packageSha512, role: input.role, statement: input.statement, replay,
         authority: input.authority ?? null, reference: input.reference ?? null, claimedAt: input.claimedAt ?? null
     });
-    return signEvidencePayload(encodeEndorsement(endorsement), key, evidenceEndorsementContentType);
+    const signed = signEvidencePayload(encodeEndorsement(endorsement), key, evidenceEndorsementContentType);
+    if (signed.length > maxEndorsementBytes)
+        throw new Error("Evidence endorsement exceeds " + String(maxEndorsementBytes) + " bytes; list fewer application artifacts");
+    return signed;
 }
 
 export interface IEndorsementTrust {

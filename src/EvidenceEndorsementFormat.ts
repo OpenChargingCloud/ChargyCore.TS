@@ -18,36 +18,48 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, CoseSign1 } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson, type JsonValue } from "@vanaheimr/metrological-cbor";
+import { normalizeApplicationIdentityFor, type IApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
 
 export const evidenceEndorsementContext = "https://open.charging.cloud/contexts/evqi/evidenceEndorsement/v1";
 export const evidenceEndorsementContentType = "application/vnd.openchargingcloud.evqi-evidence-endorsement+cbor";
 
-/** `application`: a checking application. `officer`: a person, e.g. at a calibration authority. */
-export const endorsementRoles = ["application", "officer"] as const;
+/**
+ * `application`: a checking application on the signer's own device. `service`: a remote
+ * service that replayed a package submitted to it, signing for its operator. `officer`:
+ * a person, e.g. at a calibration authority.
+ */
+export const endorsementRoles = ["application", "service", "officer"] as const;
 export type EndorsementRole = typeof endorsementRoles[number];
 
 /** `replayed`: the signer reproduced this package locally. `acknowledged`: no local replay took place. */
 export const endorsementStatements = ["replayed", "acknowledged"] as const;
 export type EndorsementStatement = typeof endorsementStatements[number];
 
+/** Name and version of an implementation, e.g. `@open-charging-cloud/chargy-core` or ChargyCore.NET. */
 export interface IEndorsementSoftware {
     readonly name: string;
     readonly version: string;
-    /** SHA-256 of the canonical application identity, see `serializeApplicationIdentity`. */
-    readonly identitySha256: string;
 }
 
-/** Outcome of the signer's local replay. A negative outcome can be endorsed as well. */
+/** Outcome of the signer's own replay. A negative outcome can be endorsed as well. */
 export interface IEndorsementReplay {
+    /** Report byte for byte and archived policy match. */
     readonly reproduced: boolean;
     readonly reportMatches: boolean;
     readonly policyMatches: boolean;
+    /** The reports are equal apart from `software`, so another implementation can match here only. */
+    readonly findingsMatch: boolean;
     /** SHA-256 of the canonical JSON of the packaged and the replayed report. */
     readonly originalReportSha256: string;
     readonly actualReportSha256: string;
-    /** The chargy-core version that performed the replay. */
-    readonly core: string;
-    readonly application: IEndorsementSoftware | null;
+    /** SHA-256 of the archived form of the policy the replay used. Equals the packaged policy when `policyMatches`. */
+    readonly policySha256: string;
+    /** Whether the replay authenticated the package manifest with a locally trusted key. */
+    readonly manifestSignature: "verified" | "unsigned";
+    /** The implementation that performed the replay. */
+    readonly implementation: IEndorsementSoftware;
+    /** Self-description of the replaying application. Lists `implementation` as a component. A claim of the signer. */
+    readonly application: IApplicationIdentity | null;
 }
 
 export interface IEvidenceEndorsement {
@@ -74,7 +86,8 @@ export interface IEndorsementEnvelope {
 }
 
 const maxText = 256;
-const maxEnvelope = 65536;
+/** Size limit of a signed endorsement, the same as for every entry of the timestamp chain. */
+export const maxEndorsementBytes = 65536;
 // eslint-disable-next-line no-control-regex
 const forbiddenCharacters = /[\u0000-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u;
 
@@ -120,31 +133,45 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], where: s
     return value as T;
 }
 
-function software(value: unknown): IEndorsementSoftware | null {
+function software(value: unknown): IEndorsementSoftware {
+    if (!isRecord(value)) fail("replay.implementation must be an object");
+    exactKeys(value, ["name", "version"], "replay.implementation");
+    return { name: text(value['name'], "replay.implementation.name"), version: text(value['version'], "replay.implementation.version") };
+}
+
+function identity(value: unknown, implementation: IEndorsementSoftware): IApplicationIdentity | null {
     if (value === null) return null;
-    if (!isRecord(value)) fail("replay.application must be an object or null");
-    exactKeys(value, ["name", "version", "identitySha256"], "replay.application");
-    return { name: text(value['name'], "replay.application.name"), version: text(value['version'], "replay.application.version"),
-        identitySha256: hex(value['identitySha256'], 64, "replay.application.identitySha256") };
+    try {
+        // The canonical encoding check in parseEndorsementEnvelope rejects any input that normalization would change.
+        return normalizeApplicationIdentityFor(value as IApplicationIdentityInput, implementation);
+    } catch (error) {
+        fail("replay.application: " + (error instanceof Error ? error.message : String(error)));
+    }
 }
 
 function replay(value: unknown): IEndorsementReplay {
     if (!isRecord(value)) fail("replay must be an object");
-    exactKeys(value, ["reproduced", "reportMatches", "policyMatches", "originalReportSha256", "actualReportSha256",
-        "core", "application"], "replay");
+    exactKeys(value, ["reproduced", "reportMatches", "policyMatches", "findingsMatch", "originalReportSha256",
+        "actualReportSha256", "policySha256", "manifestSignature", "implementation", "application"], "replay");
+    const implementation = software(value['implementation']);
     const result = {
         reproduced: flag(value['reproduced'], "replay.reproduced"),
         reportMatches: flag(value['reportMatches'], "replay.reportMatches"),
         policyMatches: flag(value['policyMatches'], "replay.policyMatches"),
+        findingsMatch: flag(value['findingsMatch'], "replay.findingsMatch"),
         originalReportSha256: hex(value['originalReportSha256'], 64, "replay.originalReportSha256"),
         actualReportSha256: hex(value['actualReportSha256'], 64, "replay.actualReportSha256"),
-        core: text(value['core'], "replay.core"),
-        application: software(value['application'])
+        policySha256: hex(value['policySha256'], 64, "replay.policySha256"),
+        manifestSignature: oneOf(value['manifestSignature'], ["verified", "unsigned"] as const, "replay.manifestSignature"),
+        implementation,
+        application: identity(value['application'], implementation)
     };
     if (result.reproduced !== (result.reportMatches && result.policyMatches))
         fail("replay.reproduced must equal reportMatches and policyMatches");
     if (result.reportMatches !== (result.originalReportSha256 === result.actualReportSha256))
         fail("replay.reportMatches contradicts the report digests");
+    if (result.reportMatches && !result.findingsMatch)
+        fail("replay.findingsMatch must hold when the reports match");
     return result;
 }
 
@@ -187,7 +214,7 @@ export function encodeEndorsement(endorsement: IEvidenceEndorsement): Uint8Array
 
 /** Structural checks only. The signature is checked against a locally selected key by `verifyEvidenceEndorsements`. */
 export function parseEndorsementEnvelope(bytes: Uint8Array): IEndorsementEnvelope {
-    if (!bytes.length || bytes.length > maxEnvelope) fail("envelope size");
+    if (!bytes.length || bytes.length > maxEndorsementBytes) fail("envelope size");
     let envelope: CoseSign1;
     try {
         envelope = CoseSign1.parse(bytes);

@@ -103,7 +103,7 @@ Das Inventar erfasst 84 Quelldateien und 65 Node-Testsuiten. Siehe [Modulregeln]
 | CHARGY-REPORT-001 | Audit | Berichte und Entscheidungsprotokolle. Berichtsauthentizität, Signaturgültigkeit und Plausibilität trennen. | T-09 | [VerificationReport.ts](../src/VerificationReport.ts), [VerificationReportCose.ts](../src/VerificationReportCose.ts), [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | [VerificationReport.tests.ts](../tests/VerificationReport.tests.ts), [VerificationDecisionLog.tests.ts](../tests/VerificationDecisionLog.tests.ts) |
 | CHARGY-VEP-001 | Audit | VEP. Bestand authentisieren und anhand lokaler Regeln nachprüfen. | T-09 | [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts), [EvidenceArchive.ts](../src/EvidenceArchive.ts) | [VerificationEvidencePackage.tests.ts](../tests/VerificationEvidencePackage.tests.ts) |
 | CHARGY-VEP-002 | Audit | VEP v2. Behauptete Anwendungsidentität binden und veränderte, nicht kanonische oder widersprüchliche Angaben ablehnen. | T-09 | [ApplicationIdentity.ts](../src/ApplicationIdentity.ts), [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | [ApplicationIdentity.tests.ts](../tests/ApplicationIdentity.tests.ts) |
-| CHARGY-ENDORSE-001 | Audit | Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle prüfen und von späteren Zeitstempeln abdecken lassen. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus. | T-09, T-10 | [EvidenceEndorsementFormat.ts](../src/EvidenceEndorsementFormat.ts), [EvidenceEndorsements.ts](../src/EvidenceEndorsements.ts), [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts), [LongTermVerification.ts](../src/LongTermVerification.ts) | [EvidenceEndorsements.tests.ts](../tests/EvidenceEndorsements.tests.ts) |
+| CHARGY-ENDORSE-001 | Audit | Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle (application, service, officer) prüfen und von späteren Zeitstempeln abdecken lassen. Nachrechnende Implementierung und Anwendung, verwendete Prüfregeln, Manifeststatus und Übereinstimmung von Bericht oder nur Befunden festhalten. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus. | T-09, T-10 | [ApplicationIdentity.ts](../src/ApplicationIdentity.ts), [EvidenceEndorsementFormat.ts](../src/EvidenceEndorsementFormat.ts), [EvidenceEndorsements.ts](../src/EvidenceEndorsements.ts), [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts), [LongTermVerification.ts](../src/LongTermVerification.ts), [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | [EvidenceEndorsements.tests.ts](../tests/EvidenceEndorsements.tests.ts) |
 | CHARGY-VEPL-001 | Audit | VEPL. Unterbrochene Nachweisketten erkennen und Zeit, Erneuerung und Reproduktion getrennt bewerten. | T-10 | [LongTermVerification.ts](../src/LongTermVerification.ts), [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts), [LongTermPolicy.ts](../src/LongTermPolicy.ts) | [LongTermVerification.tests.ts](../tests/LongTermVerification.tests.ts) |
 
 ## Ausführbare Invarianten
@@ -134,7 +134,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [ACrypt.ts](../src/ACrypt.ts) | signatures | CHARGY-LEGACY-001, CHARGY-DETAILS-001 |
 | [ASN1.ts](../src/ASN1.ts) | primitives | CHARGY-INV-012, CHARGY-DER-001, CHARGY-TSA-001 |
 | [Alfen.ts](../src/Alfen.ts) | formats | CHARGY-HISTORY-001, CHARGY-ALFEN-001 |
-| [ApplicationIdentity.ts](../src/ApplicationIdentity.ts) | preservation | CHARGY-VEP-002 |
+| [ApplicationIdentity.ts](../src/ApplicationIdentity.ts) | preservation | CHARGY-VEP-002, CHARGY-ENDORSE-001 |
 | [BSMCrypt01.ts](../src/BSMCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-BSM-001 |
 | [CTRSource.ts](../src/CTRSource.ts) | primitives | CHARGY-INV-003, CHARGY-CTR-001 |
 | [DocumentSignatures.ts](../src/DocumentSignatures.ts) | signatures | CHARGY-INV-001, CHARGY-INV-004, CHARGY-JCS-001, CHARGY-DOCUMENT-001, CHARGY-HISTORY-001, CHARGY-CTR-001, CHARGY-LIVE-001 |
@@ -187,7 +187,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [TimeQuorum.ts](../src/TimeQuorum.ts) | preservation | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
 | [TimeRounds.ts](../src/TimeRounds.ts) | preservation | CHARGY-LIMITS-001, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
 | [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | reports | CHARGY-REPORT-001 |
-| [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | replay | CHARGY-VEP-001, CHARGY-VEP-002 |
+| [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | replay | CHARGY-VEP-001, CHARGY-VEP-002, CHARGY-ENDORSE-001 |
 | [VerificationReport.ts](../src/VerificationReport.ts) | reports | CHARGY-INV-009, CHARGY-REPORTIO-001, CHARGY-REPORT-001 |
 | [VerificationReportCose.ts](../src/VerificationReportCose.ts) | reports | CHARGY-INV-009, CHARGY-INV-011, CHARGY-REPORTIO-001, CHARGY-REPORT-001 |
 | [VerificationReportSchema.ts](../src/VerificationReportSchema.ts) | reports | CHARGY-REPORTIO-001 |

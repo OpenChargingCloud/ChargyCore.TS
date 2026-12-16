@@ -52,7 +52,10 @@ export interface IApplicationIdentity {
         /** Full Git commit, 40 or 64 lowercase hexadecimal digits, or null. */
         readonly commit: string | null;
     };
-    /** Sorted by name, unique. Always contains the chargy-core version that produced the report. */
+    /**
+     * Sorted by name, unique. Always contains the implementation that produced the report,
+     * or, in an endorsement, the implementation that performed the replay.
+     */
     readonly components: readonly IApplicationComponent[];
     /** Sorted by path, unique. May be empty. */
     readonly artifacts: readonly IApplicationArtifact[];
@@ -165,6 +168,15 @@ function deepFreeze<T>(value: T): T {
  * of chargy-core is rejected instead of silently replaced.
  */
 export function normalizeApplicationIdentity(input: IApplicationIdentityInput, coreVersion: string): IApplicationIdentity {
+    return normalizeApplicationIdentityFor(input, { name: chargyCore, version: coreVersion });
+}
+
+/**
+ * Internal. Like `normalizeApplicationIdentity`, but for any implementation,
+ * e.g. ChargyCore.NET that replayed a package for an endorsement. The
+ * component `implementation.name` is set to `implementation.version`.
+ */
+export function normalizeApplicationIdentityFor(input: IApplicationIdentityInput, implementation: IApplicationComponent): IApplicationIdentity {
     const value: unknown = input;
     if (!isRecord(value)) fail("must be an object");
     onlyKeys(value, ["@context", "application", "components", "artifacts", "runtime", "origin"], "identity");
@@ -177,12 +189,13 @@ export function normalizeApplicationIdentity(input: IApplicationIdentityInput, c
     if (typeof runtime['kind'] !== "string" || !(applicationRuntimeKinds as readonly string[]).includes(runtime['kind']))
         fail("runtime['kind'] must be one of " + applicationRuntimeKinds.join(", "));
     const components = list(value['components'], maxApplicationComponents, "components", component, c => c.name);
-    const core = components.find(c => c.name === chargyCore);
-    if (core && core.version !== coreVersion)
-        fail("claims " + chargyCore + " " + core.version + " but the report was produced by " + coreVersion);
+    const core = components.find(c => c.name === implementation.name);
+    if (core && core.version !== implementation.version)
+        fail("claims " + implementation.name + " " + core.version + " but the report was produced by " + implementation.version);
     if (!core) {
         if (components.length >= maxApplicationComponents) fail("too many components");
-        components.push({ name: chargyCore, version: textField(coreVersion, "core version") });
+        components.push({ name: textField(implementation.name, "implementation name"),
+            version: textField(implementation.version, "core version") });
         components.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
     }
     return deepFreeze({

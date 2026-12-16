@@ -2296,18 +2296,20 @@
       "id": "CHARGY-ENDORSE-001",
       "category": "audit",
       "requirement": {
-        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role and let later timestamps cover it. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority.",
-        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle prüfen und von späteren Zeitstempeln abdecken lassen. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus."
+        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role (application, service, officer) and let later timestamps cover it. Record the replaying implementation and application, the policy used, the manifest status and whether report or only findings match. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority.",
+        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle (application, service, officer) prüfen und von späteren Zeitstempeln abdecken lassen. Nachrechnende Implementierung und Anwendung, verwendete Prüfregeln, Manifeststatus und Übereinstimmung von Bericht oder nur Befunden festhalten. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus."
       },
       "threats": [
         "T-09",
         "T-10"
       ],
       "implementation": [
+        "src/ApplicationIdentity.ts",
         "src/EvidenceEndorsementFormat.ts",
         "src/EvidenceEndorsements.ts",
         "src/EvidenceTimestamps.ts",
-        "src/LongTermVerification.ts"
+        "src/LongTermVerification.ts",
+        "src/VerificationEvidencePackage.ts"
       ],
       "tests": [
         {
@@ -2319,6 +2321,9 @@
             "requires a fresh local replay of exactly this package and an independent clock",
             "lets only a valid signature of the time authority disqualify it as the clock",
             "never makes a package more valid",
+            "supports the service flow: an unsigned package of a web application, replayed and endorsed by a service",
+            "separates matching findings from a byte-identical report of the same implementation",
+            "accepts a replay by another implementation that lists itself in the replaying application",
             "validates every claim and requires the canonical payload"
           ]
         }

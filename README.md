@@ -14,9 +14,9 @@ This software is written as a modern ESM TypeScript package with generated decla
 **0.24.0 is prepared for release.** This minor release adds what the Chargy
 apps need for signed verification reports: a Verification Evidence Package can
 record the checking application (manifest v2), and signed endorsements by the
-application or an officer can be appended to its long-term chain. Packages
-without these additions stay byte-identical, but decoders of 0.23.0 and earlier
-reject packages and chains that use them (see the
+application, a verification service or an officer can be appended to its
+long-term chain. Packages without these additions stay byte-identical, but
+decoders of 0.23.0 and earlier reject packages and chains that use them (see the
 [changelog](CHANGELOG.md#0240---2026-12-16)).
 
 0.23.0 was released on npm on 2026-12-14. This minor release is a security fix with

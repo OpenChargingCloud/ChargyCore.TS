@@ -24,7 +24,7 @@ versions and are always listed first below.
   New module `src/ApplicationIdentity.ts` with `normalizeApplicationIdentity`,
   `serializeApplicationIdentity`, `parseApplicationIdentity` and
   `applicationArtifact`; new schemas `verification-evidence-package-v2.schema.json`
-  and `application-identity.schema.json`; requirement `CHARGY-VEP-002`.
+  and `application-identity-v1.schema.json`; requirement `CHARGY-VEP-002`.
   - Packages without an identity stay byte-identical to manifest v1. Decoders
     of 0.23.0 and earlier reject v2 packages.
   - Chargy Core lists itself with the version that produced the report. A
@@ -34,18 +34,26 @@ versions and are always listed first below.
 - `verificationSoftware`, the name and version this build writes into reports.
 - **Endorsements of a Verification Evidence Package:** `createEvidenceEndorsement`
   signs a COSE_Sign1 statement over the SHA-512 of an unchanged VEP with the
-  role `application` or `officer` and the statement `replayed` or
+  role `application`, `service` or `officer` and the statement `replayed` or
   `acknowledged`, optionally with authority, file reference and a claimed
   signing time. `replayed` requires the result object of a local
   `reproduceEvidencePackage` run for exactly this package and records its
-  outcome, also a negative one. `appendEvidenceEndorsement` adds it to the
+  outcome, also a negative one, with the replaying implementation and
+  application identity, the digest of the policy used, whether the manifest
+  was authenticated and whether the report or only the findings match.
+  `service` is for a verification service that replays a package a web
+  application submitted unsigned, see the service flow in
+  `documentation/EvidenceEndorsements.md`. `appendEvidenceEndorsement` adds it to the
   long-term chain as `endorsements/NNNN.cose`, numbered together with the
   timestamps, so every later timestamp covers it. `verifyEvidenceEndorsements`
   checks each endorsement against locally selected keys per role and returns
   `verified`, `unknownSigner`, `invalidSignature` or `roleMismatch` with the
   covering timestamps and time rounds. New modules `src/EvidenceEndorsementFormat.ts`
-  and `src/EvidenceEndorsements.ts`, schema `evidence-endorsement.schema.json`,
+  and `src/EvidenceEndorsements.ts`, schema `evidence-endorsement-v1.schema.json`,
   documentation `documentation/EvidenceEndorsements.md`, requirement `CHARGY-ENDORSE-001`.
+  - `reproduceEvidencePackage` also returns `findingsMatch`: the reports are
+    equal apart from `software`. Another version or implementation, such as
+    ChargyCore.NET, can match the findings, never the report bytes.
   - Chains without endorsements are unchanged. Decoders of 0.23.0 and earlier
     reject chains with endorsements.
   - An endorsement never changes the decoded package, its replay or the

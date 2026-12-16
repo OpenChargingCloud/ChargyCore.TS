@@ -24,21 +24,24 @@ import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
 import schema from "../schemas/evidence-endorsement-v1.schema.json";
 import {
     appendEvidenceEndorsement, appendEvidenceTimestamp, appendTimeRound, createEvidenceEndorsement, createEvidenceTimeRequest,
-    createTimeRoundRequest, createVerificationEvidencePackage, evidenceEndorsementContentType, evidenceEndorsementContext,
-    extractOriginalEvidencePackage, longTermKeyId, normalizeApplicationIdentity, reproduceEvidencePackage,
-    serializeApplicationIdentity, signEvidenceTimeRequest, signTimeRound, verificationSoftware, verifyEvidenceEndorsements,
-    verifyLongTermEvidence, type IApplicationIdentityInput, type ILongTermPolicy, type IMeterKeyTrustPolicy
+    createTimeRoundRequest, createVerificationDecisionLog, createVerificationEvidencePackage, decodeVerificationEvidencePackage,
+    encodeVerificationReportToMcbor, evidenceEndorsementContentType, evidenceEndorsementContext, extractOriginalEvidencePackage,
+    longTermKeyId, normalizeApplicationIdentity, reproduceEvidencePackage, signEvidenceTimeRequest, signTimeRound,
+    verificationSoftware, verifyEvidenceEndorsements, verifyLongTermEvidence, type IApplicationIdentityInput,
+    type IEvidencePackageTrust, type ILongTermPolicy, type IMeterKeyTrustPolicy
 } from "@open-charging-cloud/chargy-core";
 import bindings from "./fixtures/VerificationReport/historical.key-policy.json";
+import { normalizeApplicationIdentityFor } from "../src/ApplicationIdentity";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "../src/EvidenceArchive";
 import { signEvidencePayload } from "../src/EvidenceCose";
+import { canonicalJSONBytes } from "../src/interfaces/CryptoUtils";
 
 const name = "historical-session.chargy";
 const file = { name, data: readFileSync(new URL("./fixtures/POISession/" + name, import.meta.url)) };
 const year = (y: number): number => Date.UTC(y, 0, 1);
 const key = (n: number): CoseKey => CoseKey.fromPrivateScalar(CoseCurves.P384,
     new Uint8Array(48).fill(n), { algorithm: CoseAlgorithms.ES384 });
-const producer = key(3), clock = key(4), app = key(8), officer = key(9);
+const producer = key(3), clock = key(4), app = key(8), officer = key(9), service = key(10);
 const verification = { meterKeyTrust: bindings as IMeterKeyTrustPolicy };
 const meterId = bindings.bindings[0]?.key.id;
 if (meterId === undefined || meterId === "") throw new Error("Missing fixture meter key");
@@ -61,6 +64,9 @@ const application: IApplicationIdentityInput = {
 };
 const endorsers = { endorsers: [{ role: "application" as const, key: app.publicKey() }, { role: "officer" as const, key: officer.publicKey() }] };
 const sha512 = (bytes: Uint8Array): string => createHash("sha512").update(bytes).digest("hex");
+const sha256 = (bytes: Uint8Array | string): string => createHash("sha256").update(bytes).digest("hex");
+const unsigned: IEvidencePackageTrust = { allowUnsigned: true };
+const implementation = { name: verificationSoftware.name, version: verificationSoftware.version };
 
 function stamp(bytes: Uint8Array, y: number): Uint8Array {
     return appendEvidenceTimestamp(bytes, signEvidenceTimeRequest(createEvidenceTimeRequest(bytes), year(y), clock));
@@ -81,15 +87,15 @@ describe("Endorsements of a Verification Evidence Package", () => {
         const result = verifyEvidenceEndorsements(chain, endorsers);
         expect(Object.isFrozen(result.endorsements[0]?.claim)).toBe(true);
         expect(result.packageSha512).toBe(sha512(vep));
-        const identity = serializeApplicationIdentity(normalizeApplicationIdentity(application, verificationSoftware.version));
+        const policySha256 = sha256(decodeVerificationEvidencePackage(vep, trust).policyJSON);
         expect(result.endorsements).toMatchObject([
             { position: 0, keyId: longTermKeyId(app), signature: "verified", algorithm: "ES384",
               coveringTimestamps: [0, 1], coveringTimeRounds: [],
               claim: { "@context": evidenceEndorsementContext, packageSha512: sha512(vep), role: "application",
                        statement: "replayed", authority: null, reference: null, claimedAt: null,
-                       replay: { reproduced: true, reportMatches: true, policyMatches: true, core: verificationSoftware.version,
-                                 application: { name: "ChargyWebApp", version: "1.6.0",
-                                                identitySha256: createHash("sha256").update(identity).digest("hex") } } } },
+                       replay: { reproduced: true, reportMatches: true, policyMatches: true, findingsMatch: true, policySha256,
+                                 manifestSignature: "verified", implementation,
+                                 application: normalizeApplicationIdentity(application, verificationSoftware.version) } } },
             { position: 2, keyId: longTermKeyId(officer), signature: "verified", coveringTimestamps: [1],
               claim: { role: "officer", statement: "acknowledged", replay: null, authority: "Eichamt Musterstadt",
                        reference: "AZ 4711/2026", claimedAt: year(2028) } }
@@ -167,7 +173,7 @@ describe("Endorsements of a Verification Evidence Package", () => {
         const signed = appendEvidenceEndorsement(vep, createEvidenceEndorsement(vep,
             { role: "officer", statement: "replayed", reproduction: negative }, officer));
         expect(verifyEvidenceEndorsements(signed, endorsers).endorsements[0]).toMatchObject({
-            signature: "verified", claim: { replay: { reproduced: false, policyMatches: false, application: null } } });
+            signature: "verified", claim: { replay: { reproduced: false, policyMatches: false, findingsMatch: false, application: null } } });
         await expect(verifyLongTermEvidence(chain, { ...longTerm, timeAuthorities: [clock.publicKey(), officer.publicKey()] }))
             .rejects.toThrow("non-independent time authority");
     });
@@ -202,6 +208,84 @@ describe("Endorsements of a Verification Evidence Package", () => {
         expect(original).toEqual(vep);
         expect(await reproduceEvidencePackage(original, { trust, verification: {} }))
             .toEqual(await reproduceEvidencePackage(vep, { trust, verification: {} }));
+    });
+
+    test("supports the service flow: an unsigned package of a web application, replayed and endorsed by a service", async () => {
+        // The web application holds no key. It packages its local check unsigned and with its identity.
+        const submitted = await createVerificationEvidencePackage([file], { application,
+            verification: { ...verification, createdAt: new Date(year(2025)) } });
+        const replayed = await reproduceEvidencePackage(submitted, { trust: unsigned, verification });
+        expect(replayed).toMatchObject({ reproduced: true, findingsMatch: true });
+        const server: IApplicationIdentityInput = { application: { name: "Chargy Verification Service", version: "1.0.0" },
+            runtime: { kind: "node" }, origin: "https://verify.example.org" };
+        const endorsed = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted, { role: "service",
+            statement: "replayed", reproduction: replayed, application: server, authority: "Example Open Source Services" }, service));
+        const trusted = (role: "service" | "application"): string | undefined =>
+            verifyEvidenceEndorsements(endorsed, { endorsers: [{ role, key: service.publicKey() }] }).endorsements[0]?.signature;
+        expect(trusted("service")).toBe("verified");
+        expect(trusted("application")).toBe("roleMismatch");
+        const [assessment] = verifyEvidenceEndorsements(endorsed, { endorsers: [{ role: "service", key: service.publicKey() }] }).endorsements;
+        expect(assessment?.claim).toMatchObject({ role: "service", authority: "Example Open Source Services",
+            replay: { reproduced: true, manifestSignature: "unsigned", implementation,
+                      application: { application: { name: "Chargy Verification Service" }, origin: "https://verify.example.org",
+                                     components: [{ name: verificationSoftware.name, version: verificationSoftware.version }] } } });
+        expect(new Ajv().validate(schema, assessment?.claim)).toBe(true);
+        // The package identity stays the web application's, unchanged by the endorsement.
+        expect(decodeVerificationEvidencePackage(extractOriginalEvidencePackage(endorsed), unsigned).application?.application.name)
+            .toBe("ChargyWebApp");
+    });
+
+    test("separates matching findings from a byte-identical report of the same implementation", async () => {
+        // A package produced by another version: the report differs in software only.
+        const plain = await createVerificationEvidencePackage([file], { verification: { ...verification, createdAt: new Date(year(2025)) } });
+        const opened = decodeVerificationEvidencePackage(plain, unsigned);
+        const report = { ...opened.report, software: { ...opened.report.software, version: "0.0.1" } };
+        const entries = decodeEvidenceArchive(plain);
+        entries.set("reports/verification.mcbor", encodeVerificationReportToMcbor(report));
+        entries.set("reports/verification.json", canonicalJSONBytes(report));
+        entries.set("reports/decisions.json", canonicalJSONBytes(createVerificationDecisionLog(report)));
+        const manifest = { ...opened.manifest, software: report.software, artifacts: opened.manifest.artifacts.map(artifact => {
+            const bytes = entries.get(artifact.path) ?? new Uint8Array();
+            return { ...artifact, length: bytes.length, sha384: createHash("sha384").update(bytes).digest("hex") };
+        }) };
+        entries.set("manifest.json", canonicalJSONBytes(manifest));
+        entries.set("manifest.mcbor", jsonToMcbor(manifest, { readings: () => false }));
+        const older = encodeEvidenceArchive(entries);
+        const replayed = await reproduceEvidencePackage(older, { trust: unsigned, verification });
+        expect(replayed).toMatchObject({ reproduced: false, reportMatches: false, policyMatches: true, findingsMatch: true,
+            differences: ["/software/version"] });
+        const claim = verifyEvidenceEndorsements(appendEvidenceEndorsement(older, createEvidenceEndorsement(older,
+            { role: "service", statement: "replayed", reproduction: replayed }, service)), { endorsers: [] }).endorsements[0]?.claim;
+        expect(claim?.replay).toMatchObject({ reproduced: false, reportMatches: false, findingsMatch: true });
+        expect(claim?.replay?.originalReportSha256).not.toBe(claim?.replay?.actualReportSha256);
+        // Different findings never match.
+        expect(await reproduceEvidencePackage(older, { trust: unsigned, verification: {} })).toMatchObject({ findingsMatch: false });
+    });
+
+    test("accepts a replay by another implementation that lists itself in the replaying application", () => {
+        const dotnet = { name: "ChargyCore.NET", version: "1.0.0" };
+        const server = JSON.parse(JSON.stringify(normalizeApplicationIdentityFor({
+            application: { name: "Chargy Verification Service", version: "1.0.0" }, runtime: { kind: "other", description: ".NET 10" }
+        }, dotnet))) as Record<string, unknown>;
+        const replay = { reproduced: false, reportMatches: false, policyMatches: true, findingsMatch: true,
+            originalReportSha256: "a".repeat(64), actualReportSha256: "b".repeat(64), policySha256: "c".repeat(64),
+            manifestSignature: "unsigned", implementation: dotnet, application: server };
+        const claim = { "@context": evidenceEndorsementContext, packageSha512: sha512(vep), role: "service",
+            statement: "replayed", replay, authority: null, reference: null, claimedAt: null };
+        const sign = (value: Record<string, unknown>): Uint8Array => signEvidencePayload(
+            jsonToMcbor(value as JsonValue, { readings: () => false }), service, evidenceEndorsementContentType);
+        const [accepted] = verifyEvidenceEndorsements(appendEvidenceEndorsement(vep, sign(claim)),
+            { endorsers: [{ role: "service", key: service.publicKey() }] }).endorsements;
+        expect(accepted).toMatchObject({ signature: "verified", claim: { replay: { implementation: dotnet, findingsMatch: true } } });
+        expect(new Ajv().validate(schema, claim)).toBe(true);
+        const ownCore = JSON.parse(JSON.stringify(normalizeApplicationIdentity(application, verificationSoftware.version))) as unknown;
+        const otherVersion = { ...server, components: [{ ...dotnet, version: "1.0.1" }] };
+        const { implementation: _, ...withoutImplementation } = replay;
+        for (const changed of [{ application: ownCore }, { application: otherVersion }, { reportMatches: true, actualReportSha256: "a".repeat(64),
+            findingsMatch: false }, { manifestSignature: "maybe" }, { implementation: { name: "ChargyCore.NET" } }])
+            expect(() => appendEvidenceEndorsement(vep, sign({ ...claim, replay: { ...replay, ...changed } })), JSON.stringify(changed))
+                .toThrow("Invalid evidence endorsement");
+        expect(() => appendEvidenceEndorsement(vep, sign({ ...claim, replay: withoutImplementation }))).toThrow("Invalid evidence endorsement");
     });
 
     test("validates every claim and requires the canonical payload", () => {
