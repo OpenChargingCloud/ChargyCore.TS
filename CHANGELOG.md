@@ -54,6 +54,14 @@ versions and are always listed first below.
     verifies with that key counts, so a forged endorsement naming the time
     authority in its unauthenticated key ID cannot block the assessment.
 
+### Internal
+
+- The signed software audit workflow signs only when the environment variable
+  `CHARGY_AUDIT_SIGNER_SHA256` of `software-audit-release` is set. Without it,
+  the release tag keeps the checked, unsigned audit candidate as the workflow
+  artifact `unsigned-software-audit-<tag>` instead of failing. A configured
+  signer with a missing or mismatched key still fails the job.
+
 ### Internal dependencies
 
 - Build-time: `typescript-eslint` 8.76.0, `vite` 8.4.4.

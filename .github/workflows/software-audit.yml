@@ -64,7 +64,37 @@ jobs:
         with:
           name: unsigned-candidate
           path: artifacts/audit-candidate/
+      # Signing is opt-in: without the signer variable the release keeps an unsigned candidate.
+      # With it, a missing or mismatched key fails the job and never falls back to unsigned.
+      - name: Check whether release signing is configured
+        id: signing
+        env:
+          CHARGY_AUDIT_SIGNER_SHA256: ${{ vars.CHARGY_AUDIT_SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CHARGY_AUDIT_SIGNER_SHA256" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Software audit not signed::CHARGY_AUDIT_SIGNER_SHA256 is not set in the environment software-audit-release. Keeping the unsigned candidate as unsigned-software-audit-${GITHUB_REF_NAME}."
+          fi
+      - name: Check identity and digest of the unsigned candidate
+        if: steps.signing.outputs.enabled != 'true'
+        env:
+          REVISION: ${{ needs.build.outputs.revision }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test "$REVISION" = "$(git rev-parse HEAD)"
+          echo "$DIGEST  artifacts/audit-candidate/chargy-core-${GITHUB_REF_NAME#v}-${REVISION:0:12}-release.zip" | sha256sum -c -
+      - if: steps.signing.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-software-audit-${{ github.ref_name }}
+          path: artifacts/audit-candidate/*.zip
+          if-no-files-found: error
       - name: Check approved identity and sign without installing dependencies
+        if: steps.signing.outputs.enabled == 'true'
         env:
           REVISION: ${{ needs.build.outputs.revision }}
           DIGEST: ${{ needs.build.outputs.digest }}
@@ -74,7 +104,8 @@ jobs:
           set -euo pipefail
           test "$REVISION" = "$(git rev-parse HEAD)"
           node scripts/sign-software-audit.mjs "$REVISION" "${GITHUB_REF_NAME#v}" "$DIGEST"
-      - uses: actions/upload-artifact@v7
+      - if: steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: signed-software-audit-${{ github.ref_name }}
           path: artifacts/software-audit/

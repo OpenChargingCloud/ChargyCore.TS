@@ -120,19 +120,28 @@ fixed timestamps and stored entries, and the builder compares two encodings with
 different insertion orders. Identical inputs produce identical ZIP bytes. Platform,
 tool versions, test results and local modifications may affect those inputs.
 
-For releases, protect the version tags and the GitHub environment `software-audit-release`.
-Review the tag, workflow and signer code before allowing the environment to expose its secret.
-Configure `CHARGY_AUDIT_SIGNING_KEY` as an Ed25519 PKCS#8 PEM environment secret and
-`CHARGY_AUDIT_SIGNER_SHA256` as the lowercase SHA-256 hex digest of the DER SPKI
-environment variable. Distribute the trusted public key independently. The release key
-is separate from Git commit signing keys.
+Release signing in CI is opt-in. To enable it, protect the version tags and the GitHub
+environment `software-audit-release`, and review the tag, workflow and signer code before
+allowing the environment to expose its secret. Configure `CHARGY_AUDIT_SIGNING_KEY` as an
+Ed25519 PKCS#8 PEM environment secret and `CHARGY_AUDIT_SIGNER_SHA256` as the lowercase
+SHA-256 hex digest of the DER SPKI environment variable. Distribute the trusted public key
+independently. The release key is separate from Git commit signing keys. Tests and previews
+never need it: they sign with keys generated for the run, which prove no origin.
 
 A push of `v<package version>` starts the software audit workflow. A clean tagged build
 using `npm ci` produces an unsigned candidate. A separate job without npm dependencies
-checks the transferred digest and identity, signs, verifies and uploads the complete
-`signed-software-audit-<tag>` workflow artifact. Missing or mismatched credentials fail
-the signing job. Manual dispatch generates only a preview. Retain the signed artifact
-with the release before CI artifact expiry.
+takes over the candidate in the environment `software-audit-release`:
+
+- Without `CHARGY_AUDIT_SIGNER_SHA256` signing is not configured. The job checks the
+  revision and the transferred digest, reports a notice and uploads the candidate as the
+  workflow artifact `unsigned-software-audit-<tag>`. It carries no signature and proves
+  no origin.
+- With `CHARGY_AUDIT_SIGNER_SHA256` the job checks the transferred digest and identity,
+  signs, verifies and uploads the complete `signed-software-audit-<tag>` workflow artifact.
+  A missing or mismatched key fails the job; it never falls back to an unsigned upload.
+
+Manual dispatch generates only a preview. Retain the uploaded artifact with the release
+before CI artifact expiry.
 
 For an offline signing host, run `npm run audit:candidate` on the clean tagged builder.
 Transfer the candidate under `artifacts/audit-candidate/` and approve its SHA-256 by a
