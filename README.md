@@ -11,7 +11,15 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.23.0 was released on npm on 2026-12-14.** This minor release is a security fix with
+**0.24.0 is prepared for release.** This minor release adds what the Chargy
+apps need for signed verification reports: a Verification Evidence Package can
+record the checking application (manifest v2), and signed endorsements by the
+application or an officer can be appended to its long-term chain. Packages
+without these additions stay byte-identical, but decoders of 0.23.0 and earlier
+reject packages and chains that use them (see the
+[changelog](CHANGELOG.md#0240---2026-12-16)).
+
+0.23.0 was released on npm on 2026-12-14. This minor release is a security fix with
 two breaking changes: EV reconciliation no longer uses the station reading
 uncertainty or declared loss estimates, which no signature covers, so an edited
 charge transparency record can no longer set its verdict. Only a reference meter
@@ -250,7 +258,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.23.0 is released on npm. The commands below record the release
+Version 0.24.0 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -273,10 +281,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.23.0 -m "v0.23.0"
-git push origin master v0.23.0
-git push git1 master v0.23.0
-git push git2 master v0.23.0
+git tag -s v0.24.0 -m "v0.24.0"
+git push origin master v0.24.0
+git push git1 master v0.24.0
+git push git2 master v0.24.0
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -284,10 +292,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.23.0.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.24.0.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.23.0` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.24.0` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. The proof verifier loads
 `@open-charging-cloud/wwcp-poi` `^0.8.0` on demand as an optional dependency.

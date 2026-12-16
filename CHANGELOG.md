@@ -9,6 +9,9 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.24.0] - 2026-12-16
+
 ### Added
 
 - **Application identity in Verification Evidence Packages (manifest v2):**
