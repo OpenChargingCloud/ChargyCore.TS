@@ -33,17 +33,19 @@ In ChargyCore.NET:
 Missing on 16 December:
 
 1. **The apps use none of this.** ChargyWebApp, ChargyDesktopApp and ChargyMobileApp never call `VerificationReview`.
-2. **Application identity.** The report only names `software: { name, version }` of chargy-core. It does not record the version and hashes of the app, of the GUI package or of the bundle that was served.
+2. **Application identity.** The report only names `software: { name, version }` of chargy-core. It does not record the version and hashes of the app, of the GUI package or of the bundle that was served. Nor could anyone check such a statement: an app can claim any version and any hashes.
 3. **The app's signing key.** Core signs with a COSE key that the caller passes in. Nobody has defined where an app in the browser would get this key, or what its signature would state.
-4. **Time stamps from the app.** Core deliberately makes no network calls. Nothing connects the app, a time stamp service and the archive.
+4. **Time stamps.** Core deliberately makes no network calls. Nothing connected a time stamp service and the archive.
 5. **The officer's signature.** There is no format for a person's additional signature over a finished package.
 6. **Human-readable record.** There is no printable, archivable document for the case file.
 7. **White paper.** No document describes the use case as a whole.
 
 Status on 17 December:
 
-- Items 2 and 5 are solved in Core (packages 3 and 4).
+- Item 5 is solved in Core (package 4).
+- Item 2 is solved in Core only as a statement (package 3). The app records its identity, but the decoder checks only the format and hash of that file, not whether the statement is true. A manipulated app can enter the hashes of a genuine release, and the verification service would not notice, because it replays the findings, not the app. Checking the statement is planned in packages 6, 8 and 9.
 - Item 3 is decided in D1, and the format is prepared for it.
+- Item 4 is decided in D2: the verification service fetches the time stamp right after it signs, because that is the step in which it signs anyway. The app needs no connection to a time stamp service.
 - Item 7 has a version 0.1.
 
 ## 1. Decisions
@@ -140,6 +142,7 @@ Location: `D:\Coding\OpenChargingTechnology\Whitepapers`. Header as in "Chargy i
   - section 11: PDF/A-3 from D4;
   - section 13: upload as the purpose of the request, notice, storage without automatic deletion, and the signing journal from D6;
   - section 14: the operator as a third party, and an independence check that compares keys only;
+  - section 14: the application identity shows what was served and claimed, not what actually ran. In the browser the running code can differ, for example through extensions or injected scripts. The independent replay by the verification service compensates for this;
   - section 16: mark the decided points as decided.
 - **Caution:** The link to `TSP-over-OCPP.md` points to a paper that is not committed yet. The statements on laws and standards in sections 11 and 12 have not yet been checked against the texts.
 - **Acceptance:** After reading section 10, a reader without Chargy knowledge can retell the flow. After section 4, they can say what the report does not prove. Every "is built" statement links to code or a test.
@@ -153,6 +156,7 @@ Location: `D:\Coding\OpenChargingTechnology\Whitepapers`. Header as in "Chargy i
   - runtime.
 - [x] Decide where it is stored: a new artifact `software/application.json` in the VEP (manifest v2), or a new field in the report (v5). *Decided:* an artifact in the VEP with manifest v2. Reports v1 to v4 and packages without an application identity stay byte-identical.
 - [x] The decoder checks format and hash. It does not claim that the statements are true.
+- [ ] Decide whether the application identity also lists the trust configuration built into the app, such as trust anchors for meter keys and transparency checkpoints. The policy and key trust used for the check are already in the package.
 - **Acceptance:**
   - Create, open and replay a VEP with an application identity.
   - Negative tests for a changed hash, a missing required field and an unknown manifest version.
@@ -252,6 +256,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - RFC 3161 from the PTB.
   - Configurable time services: other TSAs, GraphDefined's own time services, the COSE time authority.
   - Each with a key of its own, separate from the endorsement key.
+- [ ] **Application identity check.** Compare the claimed application identity with the published releases (package 8) and record the result, known release or unknown, in the signing journal. Endorsement format v1 has no field for it; it would come with a later format version.
 - [ ] **Data handling** according to D6: store packages without automatic deletion for now, and keep charging data out of operational logs.
 - [ ] **Signing journal.** It records every request, refusals included. Per request it holds:
   - time of receipt,
@@ -305,6 +310,8 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 ## 8. WebApp: connect the use case
 
 - [ ] The build writes the bundle hashes and the build manifest into the deployment (an SBOM exists already).
+- [ ] Reference hashes per release: a signed release manifest with the hashes of all served files, published with the release and optionally in a transparency log.
+- [ ] A reproducible WebApp build, as Core has with `verify:reproducible`, so that anyone can rebuild a release and get the same hashes.
 - [ ] A "Create verification report" button after a check. The package is created locally and unsigned, with the WebApp's application identity.
 - [ ] Upload to the verification service after the notice and confirmation from D6.
   - Show the returned endorsement with the built-in service key and its fingerprint.
@@ -325,6 +332,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 
 - [ ] Desktop: key access according to D3 in the main process, never in the renderer. Show what will be signed before signing.
 - [ ] Mobile: key in the keystore or the Secure Enclave, released by biometrics.
+- [ ] Bind the application identity to the code signature of the binaries (Authenticode, Apple and Android signing), not only to bundle hashes.
 - [ ] The officer's signature requires a successful local replay, or states explicitly that none took place.
 - **Acceptance:** A package created with the WebApp and signed by the verification service is opened in the Desktop app, replayed and signed, then shown in the WebApp with both signatures.
 
