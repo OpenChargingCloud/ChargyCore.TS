@@ -10,7 +10,7 @@ versions and are always listed first below.
 ## [Unreleased]
 
 
-## [0.24.0] - 2026-12-16
+## [0.24.0] - 2026-12-17
 
 ### Added
 
