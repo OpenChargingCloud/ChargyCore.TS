@@ -30,23 +30,26 @@ In ChargyCore.NET:
 - It verifies charging records, kept in line with ChargyCore.TS up to 0.22.2 and compared through ChargyConformanceTests.
 - It has no reports, evidence packages or endorsements yet.
 
-Missing on 16 December:
+What was missing on 16 December, and where each point stands on 17 December:
 
 1. **The apps use none of this.** ChargyWebApp, ChargyDesktopApp and ChargyMobileApp never call `VerificationReview`.
+   - *Open:* packages 8 (WebApp) and 9 (Desktop and Mobile).
 2. **Application identity.** The report only names `software: { name, version }` of chargy-core. It does not record the version and hashes of the app, of the GUI package or of the bundle that was served. Nor could anyone check such a statement: an app can claim any version and any hashes.
-3. **The app's signing key.** Core signs with a COSE key that the caller passes in. Nobody has defined where an app in the browser would get this key, or what its signature would state.
+   - *Recorded in Core, but only as a statement (package 3).* The app records its identity, but the decoder checks only the format and hash of that file, not whether the statement is true. A manipulated app can enter the hashes of a genuine release, and the verification service would not notice, because it replays the findings, not the app.
+   - *Open:* checking the statement, in packages 6, 8 and 9.
+3. **The app's signing key.** Core signs with a COSE key that the caller passes in. Nobody had defined where an app in the browser would get this key, or what its signature would state.
+   - *Decided in D1:* the WebApp does not sign; the verification service does. The format is prepared for it (role `service`, package 4).
 4. **Time stamps.** Core deliberately makes no network calls. Nothing connected a time stamp service and the archive.
-5. **The officer's signature.** There is no format for a person's additional signature over a finished package.
+   - *Decided in D2:* the verification service fetches the time stamp right after it signs, because that is the step in which it signs anyway. The app needs no connection to a time stamp service.
+5. **The officer's signature.** There was no format for a person's additional signature over a finished package.
+   - *Solved in Core (package 4):* an endorsement with the role `officer`.
+   - *Open:* the key in the apps according to D3 (package 9).
 6. **Human-readable record.** There is no printable, archivable document for the case file.
-7. **White paper.** No document describes the use case as a whole.
-
-Status on 17 December:
-
-- Item 5 is solved in Core (package 4).
-- Item 2 is solved in Core only as a statement (package 3). The app records its identity, but the decoder checks only the format and hash of that file, not whether the statement is true. A manipulated app can enter the hashes of a genuine release, and the verification service would not notice, because it replays the findings, not the app. Checking the statement is planned in packages 6, 8 and 9.
-- Item 3 is decided in D1, and the format is prepared for it.
-- Item 4 is decided in D2: the verification service fetches the time stamp right after it signs, because that is the step in which it signs anyway. The app needs no connection to a time stamp service.
-- Item 7 has a version 0.1.
+   - *Decided in D4:* PDF/A-3 with the package embedded.
+   - *Open:* the export (package 5).
+7. **White paper.** No document described the use case as a whole.
+   - *Version 0.1 is written (package 2).*
+   - *Open:* version 0.2 with the decisions D1 to D6.
 
 ## 1. Decisions
 
