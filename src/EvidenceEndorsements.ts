@@ -59,12 +59,36 @@ export type IEvidenceEndorsementInput = IEndorsementCommon & ({
     readonly application?: IApplicationIdentityInput;
 });
 
+function deepFreeze<T>(value: T): T {
+    if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+        for (const child of Object.values(value)) deepFreeze(child);
+        Object.freeze(value);
+    }
+    return value;
+}
+
+/**
+ * The payload that `createEvidenceEndorsement` would sign for the same
+ * `evidence` and `input`, without signing it. Show it to the signer before
+ * signing. It applies the same checks and throws in the same cases.
+ */
+export function previewEvidenceEndorsement(evidence: Uint8Array, input: IEvidenceEndorsementInput): IEvidenceEndorsement {
+    return deepFreeze(endorsementOf(evidence, input));
+}
+
 /**
  * Sign an endorsement of the unchanged evidence package contained in `evidence`,
  * a VEP, a timestamp chain or a time-round archive. Returns a detached
  * COSE_Sign1 document. Add it with `appendEvidenceEndorsement`.
  */
 export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidenceEndorsementInput, key: CoseKey): Uint8Array {
+    const signed = signEvidencePayload(encodeEndorsement(endorsementOf(evidence, input)), key, evidenceEndorsementContentType);
+    if (signed.length > maxEndorsementBytes)
+        throw new Error("Evidence endorsement exceeds " + String(maxEndorsementBytes) + " bytes; list fewer application artifacts");
+    return signed;
+}
+
+function endorsementOf(evidence: Uint8Array, input: IEvidenceEndorsementInput): IEvidenceEndorsement {
     const original = readEvidenceChain(readTimeArchive(evidence).base).original;
     let replay: IEvidenceEndorsement["replay"] = null;
     if (input.statement === "replayed") {
@@ -96,10 +120,7 @@ export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidence
         authority: input.authority ?? null, reference: input.reference ?? null, claimedAt: input.claimedAt ?? null
     });
     checkEndorsementBinding(endorsement, packageBinding(original));
-    const signed = signEvidencePayload(encodeEndorsement(endorsement), key, evidenceEndorsementContentType);
-    if (signed.length > maxEndorsementBytes)
-        throw new Error("Evidence endorsement exceeds " + String(maxEndorsementBytes) + " bytes; list fewer application artifacts");
-    return signed;
+    return endorsement;
 }
 
 export interface IEndorsementTrust {
@@ -127,14 +148,6 @@ export interface IEndorsementAssessment {
 export interface IEndorsementsAssessment {
     readonly packageSha512: string;
     readonly endorsements: readonly IEndorsementAssessment[];
-}
-
-function deepFreeze<T>(value: T): T {
-    if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
-        for (const child of Object.values(value)) deepFreeze(child);
-        Object.freeze(value);
-    }
-    return value;
 }
 
 /**

@@ -183,7 +183,9 @@ describe("Offline long-term evidence", () => {
 
     test("refuses unsigned packages and invalid limits and reports unsupported readings separately", async () => {
         const plain = await createVerificationEvidencePackage([file]);
-        await expect(verifyLongTermEvidence(plain, { ...options, trust: { allowUnsigned: true } })).rejects.toThrow(/manifest/);
+        await expect(verifyLongTermEvidence(plain, { ...options, trust: {} })).rejects.toThrow(/manifest signer/);
+        // Without a time quorum an unsigned package has no time evidence to assess.
+        await expect(verifyLongTermEvidence(plain, { ...options, trust: { allowUnsigned: true } })).rejects.toThrow(/requires a time quorum/);
         await expect(verifyLongTermEvidence(renewed, { ...options, evaluatedAt: -1 })).rejects.toThrow();
         expect(() => signEvidenceTimeRequest(createEvidenceTimeRequest(vep), -1, clock)).toThrow();
         expect(() => appendEvidenceTimestamp(vep, new Uint8Array(65537))).toThrow();

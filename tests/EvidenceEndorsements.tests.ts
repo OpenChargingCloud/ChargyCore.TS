@@ -22,11 +22,13 @@ import { describe, expect, test } from "vitest";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
 import schema from "../schemas/evidence-endorsement-v1.schema.json";
+import longTermSchemaV3 from "../schemas/long-term-verification-v3.schema.json";
+import longTermSchemaV4 from "../schemas/long-term-verification-v4.schema.json";
 import {
     appendEvidenceEndorsement, appendEvidenceTimestamp, appendTimeRound, createEvidenceEndorsement, createEvidenceTimeRequest,
     createTimeRoundRequest, createVerificationDecisionLog, createVerificationEvidencePackage, decodeVerificationEvidencePackage,
     encodeVerificationReportToMcbor, evidenceEndorsementContentType, evidenceEndorsementContext, extractOriginalEvidencePackage,
-    longTermKeyId, normalizeApplicationIdentity, reproduceEvidencePackage, rfc3161KeyId, signEvidenceTimeRequest, signTimeRound,
+    longTermKeyId, longTermReportContextV4, normalizeApplicationIdentity, previewEvidenceEndorsement, reproduceEvidencePackage, rfc3161KeyId, signEvidenceTimeRequest, signTimeRound,
     verificationSoftware, verifyEvidenceEndorsements, verifyLongTermEvidence, type IApplicationIdentityInput,
     type IEvidencePackageTrust, type ILongTermPolicy, type IMeterKeyTrustPolicy
 } from "@open-charging-cloud/chargy-core";
@@ -429,5 +431,68 @@ describe("Endorsements of a Verification Evidence Package", () => {
         expect(assessment?.claim.replay?.actualReportDigest).toBe("SHA-256:" + sha256(canonicalJSONBytes(refused.actualReport)));
         expect(assessment?.claim.replay?.originalReportDigest).toBe("SHA-256:" +
             sha256(canonicalJSONBytes(decodeVerificationEvidencePackage(submitted, unsigned).report)));
+    });
+
+    test("previews exactly the payload that a signature covers, with the same checks", async () => {
+        const reference = new TextEncoder().encode("published releases");
+        const identified = await createVerificationEvidencePackage([file], { application,
+            verification: { ...verification, createdAt: new Date(year(2025)) } });
+        const replayed = await reproduceEvidencePackage(identified, { trust: unsigned, verification });
+        const inputs = [
+            { role: "officer", statement: "acknowledged", authority: "Eichamt", reference: "AZ 1", claimedAt: year(2026) },
+            { role: "application", statement: "replayed", reproduction: replayed, application,
+              applicationCheck: { result: "knownRelease", reference } }
+        ] as const;
+        for (const input of inputs) {
+            const preview = previewEvidenceEndorsement(identified, input);
+            expect(Object.isFrozen(preview) && (preview.replay === null || Object.isFrozen(preview.replay.application))).toBe(true);
+            const signed = appendEvidenceEndorsement(identified,
+                createEvidenceEndorsement(identified, input, input.role === "officer" ? officer : app));
+            expect(verifyEvidenceEndorsements(signed, endorsers).endorsements[0]?.claim).toEqual(preview);
+            expect(new Ajv().validate(schema, preview)).toBe(true);
+        }
+        // A preview refuses what signing refuses.
+        expect(() => previewEvidenceEndorsement(vep, inputs[1])).toThrow("Replay this exact evidence package");
+        expect(() => previewEvidenceEndorsement(vep, { role: "officer", statement: "acknowledged",
+            applicationCheck: { result: "knownRelease", reference } })).toThrow("applicationCheck requires");
+    });
+
+    test("assesses the time round over a service-endorsed unsigned package as long-term report v4", async () => {
+        const submitted = await createVerificationEvidencePackage([file], { application,
+            verification: { ...verification, createdAt: new Date(year(2025)) } });
+        const replayed = await reproduceEvidencePackage(submitted, { trust: unsigned, verification });
+        const endorsed = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted,
+            { role: "service", statement: "replayed", reproduction: replayed }, service));
+        // The service fetches a time round right after signing, so the round covers its endorsement.
+        const second = key(5);
+        const request = createTimeRoundRequest(endorsed);
+        const archive = appendTimeRound(endorsed, request, [signTimeRound(request, year(2027), 10, clock),
+            signTimeRound(request, year(2027) + 5, 10, second)]);
+        const options = { ...longTerm, trust: { allowUnsigned: true as const }, history: { bindings: [] },
+            timeAuthorities: [clock.publicKey(), second.publicKey()],
+            policy: { ...policy, keys: [...policy.keys, { ...policy.keys[0], keyId: longTermKeyId(second) }] as ILongTermPolicy["keys"] },
+            timeQuorum: { required: 2, maxUncertaintyMs: 2000, authorities: [
+                { keyId: longTermKeyId(clock), holder: "A" }, { keyId: longTermKeyId(second), holder: "B" }] } };
+        const report = await verifyLongTermEvidence(archive, options);
+        expect(report).toMatchObject({ "@context": longTermReportContextV4, manifest: null, reportSignature: null,
+            reproduced: true, preservation: "preserved", firstProvenAt: year(2027) + 15, packageSha512: sha512(submitted) });
+        expect(report.timeDecisions.at(-1)).toMatchObject({ ruleId: "Time.Continuity", result: "preserved", reason: "CONTINUOUS" });
+        const ajv = new Ajv();
+        expect(ajv.validate(longTermSchemaV4, report), JSON.stringify(ajv.errors)).toBe(true);
+        expect(ajv.validate(longTermSchemaV3, report)).toBe(false);
+        expect(verifyEvidenceEndorsements(archive, { endorsers: [{ role: "service", key: service.publicKey() }] }).endorsements[0])
+            .toMatchObject({ signature: "verified", coveringTimeRounds: [0] });
+        // Without a time quorum an unsigned package has no time evidence, and a serial timestamp gives no quorum proof.
+        await expect(verifyLongTermEvidence(stamp(endorsed, 2027), { ...longTerm, trust: unsigned }))
+            .rejects.toThrow("requires a time quorum");
+        await expect(verifyLongTermEvidence(archive, { ...options, trust: {} } as unknown as typeof options))
+            .rejects.toThrow("requires a trusted manifest signer, or allowUnsigned");
+        // A signed manifest still needs its signer, and the service's key is never the clock.
+        const signedRequest = createTimeRoundRequest(vep);
+        const signedRound = appendTimeRound(vep, signedRequest, [signTimeRound(signedRequest, year(2027), 10, clock),
+            signTimeRound(signedRequest, year(2027) + 5, 10, second)]);
+        await expect(verifyLongTermEvidence(signedRound, options)).rejects.toThrow("No trusted signer");
+        await expect(verifyLongTermEvidence(archive, { ...options, timeAuthorities: [clock.publicKey(), second.publicKey(), service.publicKey()] }))
+            .rejects.toThrow("non-independent time authority");
     });
 });

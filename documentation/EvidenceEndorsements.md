@@ -43,6 +43,19 @@ result.endorsements.map(e => e.signature);  // "verified" | "unknownSigner" | "i
 archive and always binds the original VEP. The result is a detached document.
 It can be stored on its own or appended with `appendEvidenceEndorsement`.
 
+Before a person signs, show them what they sign. `previewEvidenceEndorsement`
+takes the same `evidence` and `input` and returns the payload that
+`createEvidenceEndorsement` would sign, without a key. It applies the same
+checks and throws in the same cases. The payload is frozen. The claim that
+`verifyEvidenceEndorsements` later reports for the signed endorsement is equal
+to it.
+
+```ts
+const preview = previewEvidenceEndorsement(chain, input);
+// Show preview.packageDigest, preview.replay, preview.applicationCheck ... and ask.
+const signed = createEvidenceEndorsement(chain, input, officerKey);
+```
+
 ## Service flow
 
 A web application cannot hold a key that identifies the operator of a website.
@@ -59,9 +72,14 @@ In the service flow it therefore signs nothing:
 4. The service replays the package with its own implementation, for example
    ChargyCore.NET, and its own policy. It may also compare the claimed
    application identity with the published releases.
-5. It signs an endorsement with the role `service` and returns the chain, with
-   its own replayed report. The web application checks the endorsement against
-   the service key it knows and shows it.
+5. It signs an endorsement with the role `service` and right after that
+   obtains a [time round](LongTermVerification.md#parallel-time-evidence-in-v3)
+   over the chain, so the round covers the endorsement. It returns the archive
+   with its own replayed report.
+6. The web application checks the endorsement against the service key it
+   knows, and the time round with `verifyLongTermEvidence`, which assesses an
+   unsigned package as [report v4](LongTermVerification.md#unsigned-packages-in-v4).
+   It shows both.
 
 ```ts
 // On the service, with chargy-core:
@@ -72,7 +90,20 @@ const endorsement = createEvidenceEndorsement(submitted, {
     // Only for a package with an application identity.
     applicationCheck: { result: "knownRelease", reference: releaseManifestBytes }
 }, serviceKey);
-return { chain: appendEvidenceEndorsement(submitted, endorsement), report: reproduction.actualReport };
+const chain = appendEvidenceEndorsement(submitted, endorsement);
+// A time round, not a serial timestamp: only a round gives quorum evidence,
+// and only a round can hold an RFC 3161 token, for example the PTB's.
+const request = createTimeRoundRequest(chain);
+const tokens = await fetchFromTimeAuthorities(request);  // RFC 3161 and COSE, by the service's backend
+return { archive: appendTimeRound(chain, request, tokens), report: reproduction.actualReport };
+
+// In the web application:
+const endorsements = verifyEvidenceEndorsements(archive, { endorsers: [{ role: "service", key: knownServiceKey }] });
+const time = await verifyLongTermEvidence(archive, {
+    trust: { allowUnsigned: true }, verification, policy, evaluatedAt: Date.now(),
+    history: { bindings: [] }, timeAuthorities, timeQuorum
+});
+// time["@context"] is longTermReportContextV4, time.manifest is null.
 ```
 
 The service signs a refusal as well. If the findings differ, the endorsement
@@ -83,9 +114,13 @@ report (`actualReportDigest`). Anyone who receives that report can check it
 against the digest and recompute the differences to the packaged report. The
 list of differences itself is not signed.
 
-The service key belongs to the operator of the service. A time authority, for
-example the PTB, then timestamps the chain. It must use a key of its own: a
-key that also signed an endorsement is rejected as time authority. The
+The service key belongs to the operator of the service. Time authorities, for
+example the PTB, then stamp the chain in a time round. Each must use a key of
+its own: a key that also signed an endorsement is rejected as time authority.
+A serial timestamp (`appendEvidenceTimestamp`) is not enough here. It takes
+only Chargy COSE tokens, never an RFC 3161 token, and under a time quorum it
+gives no quorum proof: `Time.Continuity` reports `NO_QUORUM_PROOF`. An
+unsigned package cannot be assessed without a time quorum at all. The
 endorsement states that this operator replayed these exact bytes with the
 named implementation and obtained the same findings. It does not state that
 the package was authenticated: `manifestSignature` is `unsigned` for a package

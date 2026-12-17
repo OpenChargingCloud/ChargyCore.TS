@@ -237,7 +237,8 @@ the completeness of the operator's revocation history.
 ## Parallel time evidence in v3
 
 Use the [v3 assessment](../schemas/long-term-verification-v3.schema.json)
-with `history` and `timeQuorum`. A bare VEP or a serial VEPL under this
+with `history` and `timeQuorum`. For an unsigned package, see
+[v4](#unsigned-packages-in-v4). A bare VEP or a serial VEPL under this
 policy has no quorum and returns `unproven` until a parallel round exists.
 Passing a parallel archive to an earlier verifier fails closed. The original
 VEP, verification report, signatures and decision log stay byte-identical.
@@ -360,6 +361,49 @@ the hash, base digest, ordered previous digests and targets. `timeRoundBytes`
 adds the domain context and emits canonical JSON. A COSE token signs the
 canonical mCBOR representation of context, hash, digest, issuance and
 uncertainty under `application/vnd.openchargingcloud.evqi-time-round+cbor`.
+
+## Unsigned packages in v4
+
+A package that a web application creates is unsigned: a browser holds no key
+that could identify the operator of a website. Its time evidence can still be
+assessed. Pass `trust: { allowUnsigned: true }` without a manifest signer,
+together with `history` and `timeQuorum`. The result is the
+[v4 assessment](../schemas/long-term-verification-v4.schema.json). It has the
+shape of v3, with `@context` `longTermReportContextV4` and `manifest` set to
+`null`.
+
+```ts
+const result = await verifyLongTermEvidence(archive, {
+    trust: { allowUnsigned: true }, verification, policy, evaluatedAt,
+    history: { bindings: [] }, timeAuthorities, timeQuorum
+});
+```
+
+- Only a time quorum can give an unsigned package time evidence. Without
+  `history` and `timeQuorum` the call throws. A package with a signed manifest
+  still requires its trusted signer and yields v1, v2 or v3 as before; with
+  `allowUnsigned` and no signer it is rejected.
+- **What v4 shows.** The bytes of the package, and every endorsement before the
+  round, existed by `firstProvenAt`. The replay and the measurement
+  assessment are the same as in v3.
+- **What v4 does not show.** Who produced the package. The verifier did not
+  authenticate a producer. Signatures over the package, such as the
+  [endorsement of a verification service](EvidenceEndorsements.md#service-flow),
+  are checked separately with `verifyEvidenceEndorsements`.
+- **Independence.** With no producer key, independence is only checked against
+  the report signer, if one is trusted, and against every key that signed an
+  endorsement in the chain.
+
+### Which form a time stamp takes
+
+- **Serial timestamps** (`appendEvidenceTimestamp`) carry only Chargy COSE
+  tokens. Under a time quorum they give no quorum proof: with no round,
+  `Time.Continuity` reports `NO_QUORUM_PROOF` and `firstProvenAt` stays null.
+- **RFC 3161 tokens**, for example from the PTB, enter a chain only inside a
+  time round, pinned by certificate and policy OID in the quorum.
+- A verification service that stamps its endorsement therefore appends a time
+  round, not a serial timestamp. One TSA alone meets a quorum of one; a quorum
+  of two needs a second, independent holder.
 
 ## Serial wire profile
 

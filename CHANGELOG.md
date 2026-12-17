@@ -32,6 +32,21 @@ versions and are always listed first below.
   - The identity is a claim of the producer. It names the build to obtain for
     a replay and proves neither that this build ran nor that it was unmodified.
 - `verificationSoftware`, the name and version this build writes into reports.
+- **Long-term verification of an unsigned package (report v4):**
+  `verifyLongTermEvidence` accepts a package without a manifest signer, such as
+  one a web application created, with `trust: { allowUnsigned: true }`,
+  `history` and `timeQuorum`. It returns the new context
+  `longTermReportContextV4` (`…/longTermVerification/v4`), shaped like v3 with
+  `manifest: null`; new schema `long-term-verification-v4.schema.json`.
+  - Only a time quorum can give such a package time evidence. Without
+    `history` and `timeQuorum` the call throws with its own message. A signed
+    manifest still needs its trusted signer and yields v1 to v3 as before.
+  - Report v4 says the package and every endorsement before the round existed
+    by `firstProvenAt`, not who produced the package.
+  - `LongTermVerification.md` states which form a time stamp takes: a serial
+    timestamp gives no quorum proof, and an RFC 3161 token enters a chain only
+    inside a time round. A verification service therefore appends a time round
+    after signing its endorsement.
 - **Endorsements of a Verification Evidence Package:** `createEvidenceEndorsement`
   signs a COSE_Sign1 statement over a digest of an unchanged VEP with the
   role `application`, `service` or `officer` and the statement `replayed` or
@@ -67,6 +82,9 @@ versions and are always listed first below.
   - `reproduceEvidencePackage` also returns `findingsMatch`: the reports are
     equal apart from `software`. Another version or implementation, such as
     ChargyCore.NET, can match the findings, never the report bytes.
+  - `previewEvidenceEndorsement(evidence, input)` returns the frozen payload
+    that `createEvidenceEndorsement` would sign, with the same checks, so an
+    application can show it before a person signs.
   - Chains without endorsements are unchanged. Decoders of 0.23.0 and earlier
     reject chains with endorsements.
   - An endorsement never changes the decoded package, its replay or the

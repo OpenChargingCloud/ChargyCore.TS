@@ -115,7 +115,7 @@ export {
     type EndorsementDigestAlgorithm, type ApplicationCheckResult, type IApplicationCheck
 } from "./EvidenceEndorsementFormat";
 export {
-    createEvidenceEndorsement, verifyEvidenceEndorsements, type IEvidenceEndorsementInput, type IEndorsementTrust,
+    createEvidenceEndorsement, previewEvidenceEndorsement, verifyEvidenceEndorsements, type IEvidenceEndorsementInput, type IEndorsementTrust,
     type EndorsementSignature, type IEndorsementAssessment, type IEndorsementsAssessment
 } from "./EvidenceEndorsements";
 export { createTimeRoundRequest, timeRoundBytes, signTimeRound, appendTimeRound, extractOriginalEvidencePackage,

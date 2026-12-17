@@ -37,6 +37,7 @@ import { MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
 export const longTermReportContext = "https://open.charging.cloud/contexts/evqi/longTermVerification/v1";
 export const longTermReportContextV2 = "https://open.charging.cloud/contexts/evqi/longTermVerification/v2";
 export const longTermReportContextV3 = "https://open.charging.cloud/contexts/evqi/longTermVerification/v3";
+export const longTermReportContextV4 = "https://open.charging.cloud/contexts/evqi/longTermVerification/v4";
 export const longTermReportContentType = "application/vnd.openchargingcloud.evqi-long-term-verification+cbor";
 
 export type LongTermVerificationOptions = EvidenceReplayOptions & {
@@ -50,6 +51,15 @@ export type LongTermVerificationOptions = EvidenceReplayOptions & {
 export type LongTermVerificationOptionsV2 = LongTermVerificationOptions & { readonly history: ISignatureHistoryOptions };
 
 export type LongTermVerificationOptionsV3 = LongTermVerificationOptionsV2 & { readonly timeQuorum: ITimeQuorum };
+
+/**
+ * An unsigned package, such as one a web application created. Only a time
+ * quorum can give such a package time evidence; the report says nothing about
+ * who produced it.
+ */
+export type LongTermVerificationOptionsV4 = LongTermVerificationOptionsV3 & {
+    readonly trust: { readonly allowUnsigned: true; readonly trustedManifestSigner?: never; readonly trustedReportSigner?: CoseKey };
+};
 
 type Preservation = "unproven" | "preserved" | "renewalRequired" | "broken";
 interface ISignatureHistory {
@@ -112,7 +122,12 @@ export interface ILongTermVerificationReportV2 extends Omit<ILongTermVerificatio
 export interface ILongTermVerificationReportV3 extends Omit<ILongTermVerificationReportV2, "@context">, ITimeEvidence {
     readonly "@context": typeof longTermReportContextV3;
 }
-type Assessment = ILongTermVerificationReport | ILongTermVerificationReportV2 | ILongTermVerificationReportV3;
+/** The assessment of an unsigned package. It has no manifest signer to assess. */
+export interface ILongTermVerificationReportV4 extends Omit<ILongTermVerificationReportV3, "@context" | "manifest"> {
+    readonly "@context": typeof longTermReportContextV4;
+    readonly manifest: null;
+}
+type Assessment = ILongTermVerificationReport | ILongTermVerificationReportV2 | ILongTermVerificationReportV3 | ILongTermVerificationReportV4;
 const fresh = new WeakSet<Assessment>();
 
 function freeze<T>(value: T): T {
@@ -233,7 +248,12 @@ function measurementsOf(report: IVerificationReport, timeline: PolicyTimeline, e
     return { measurements, unassessedReadings: unassessedReadings - (history?.assessedReadings ?? 0) };
 }
 
-/** Verify and replay the original VEP. Evaluate separately under a caller-selected historical policy. */
+/**
+ * Verify and replay the original VEP. Evaluate separately under a caller-selected historical policy.
+ * A package with a signed manifest needs its trusted signer. An unsigned package needs
+ * `trust.allowUnsigned`, a signature history configuration and a time quorum, and yields report v4.
+ */
+export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptionsV4): Promise<ILongTermVerificationReportV4>;
 export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptionsV3): Promise<ILongTermVerificationReportV3>;
 export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptionsV2): Promise<ILongTermVerificationReportV2>;
 export function verifyLongTermEvidence(bytes: Uint8Array, options: LongTermVerificationOptions): Promise<ILongTermVerificationReport>;
@@ -247,12 +267,17 @@ export async function verifyLongTermEvidence(
         throw new Error("Unexpected evidence archive head");
     const manifestKey = trust.trustedManifestSigner;
     const reportKey = trust.trustedReportSigner;
-    if (!manifestKey) throw new Error("Long-term verification requires a trusted manifest signer");
+    // Without a manifest signer, time evidence is all a package can have, and serial timestamps give
+    // no quorum proof. The replay below rejects a signed manifest when no signer is configured.
+    if (!manifestKey && trust.allowUnsigned !== true)
+        throw new Error("Long-term verification requires a trusted manifest signer, or allowUnsigned for an unsigned package");
+    if (!manifestKey && (options.timeQuorum === undefined || options.history === undefined))
+        throw new Error("Long-term verification of an unsigned package requires a time quorum and a history configuration");
     const timeline = new PolicyTimeline(options.policy);
     const archive = options.timeQuorum === undefined ? undefined : readTimeArchive(bytes);
     const chain = readEvidenceChain(archive?.base ?? bytes);
-    const producers = new Set([longTermKeyId(manifestKey)]);
-    if (reportKey) producers.add(longTermKeyId(reportKey));
+    const signers = [manifestKey, reportKey].filter((key): key is CoseKey => key !== undefined);
+    const producers = new Set(signers.map(longTermKeyId));
     // A time authority that signed an endorsement can never be the clock for it, neither serial nor in a
     // round, and neither with a COSE key nor as a pinned RFC 3161 TSA. The key ID in an endorsement is
     // unauthenticated: only a signature by that key counts, so an appended forgery naming the authority
@@ -276,8 +301,7 @@ export async function verifyLongTermEvidence(
         throw new Error("Ambiguous or non-independent time authority");
     const bindings = options.history === undefined ? undefined : structuredClone(options.history);
     if (archive && !bindings) throw new Error("Time quorum requires a history configuration");
-    const extended = archive ? await verifyTimeRounds(archive, timeline, options as LongTermVerificationOptionsV3,
-        reportKey ? [manifestKey, reportKey] : [manifestKey]) : undefined;
+    const extended = archive ? await verifyTimeRounds(archive, timeline, options as LongTermVerificationOptionsV3, signers) : undefined;
     const first = extended?.timeRounds[0];
     const timestamps = checkTimestamps(chain, timeline, options, producers, first?.upper);
     let preservation = preservationOf(timestamps);
@@ -293,7 +317,7 @@ export async function verifyLongTermEvidence(
         return { algorithm, keyId, signature: "valid", atEvaluation: timeline.assess(algorithm, keyId, evaluatedAt),
             atProof: firstProvenAt === null ? null : timeline.assess(algorithm, keyId, firstProvenAt) };
     }
-    const manifest = signerHistory(manifestKey);
+    const manifest = manifestKey ? signerHistory(manifestKey) : null;
     const reportSignature = reportKey ? signerHistory(reportKey) : null;
     const history = bindings === undefined ? undefined : new SignatureHistory(bindings, timeline, evaluatedAt, firstProvenAt);
     const replay = await replayWithSessions(chain.original, options, sessions => history?.collect(sessions));
@@ -302,7 +326,7 @@ export async function verifyLongTermEvidence(
         policy: timeline.policy, policySha256: sha256Json(timeline.policy),
         originalReportSha256: sha256Json(replay.originalReport), replayReportSha256: sha256Json(replay.actualReport),
         reproduced: replay.reproduced, reportMatches: replay.reportMatches, policyMatches: replay.policyMatches,
-        timestamps, firstProvenAt, preservation, manifest, reportSignature,
+        timestamps, firstProvenAt, preservation, reportSignature,
         ...measurementsOf(replay.actualReport, timeline, evaluatedAt, firstProvenAt, history)
     };
     let result: Assessment;
@@ -310,10 +334,13 @@ export async function verifyLongTermEvidence(
         const detailed = { ...common, history: history.options, historySha256: sha256Json(history.options),
             signatures: history.signatures, publications: history.publications };
         if (extended) {
-            result = { "@context": longTermReportContextV3, ...detailed, ...extended,
-                timeDecisions: timeDecisions(extended.timeRounds, preservation, detailed) };
-        } else result = { "@context": longTermReportContextV2, ...detailed };
-    } else result = { "@context": longTermReportContext, ...common };
+            const time = { ...extended, timeDecisions: timeDecisions(extended.timeRounds, preservation, detailed) };
+            result = manifest === null ? { "@context": longTermReportContextV4, ...detailed, ...time, manifest }
+                : { "@context": longTermReportContextV3, ...detailed, ...time, manifest };
+        } else if (manifest) result = { "@context": longTermReportContextV2, ...detailed, manifest };
+        else throw new Error("Unreachable: an unsigned package requires a time quorum");
+    } else if (manifest) result = { "@context": longTermReportContext, ...common, manifest };
+    else throw new Error("Unreachable: an unsigned package requires a history configuration");
     freeze(result);
     fresh.add(result);
     return result;

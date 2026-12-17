@@ -10,6 +10,7 @@ import endorsementSchema from "@open-charging-cloud/chargy-core/evidence-endorse
 import longTermSchema from "@open-charging-cloud/chargy-core/long-term-verification.schema.json" with { type: "json" };
 import historySchema from "@open-charging-cloud/chargy-core/long-term-verification-v2.schema.json" with { type: "json" };
 import quorumSchema from "@open-charging-cloud/chargy-core/long-term-verification-v3.schema.json" with { type: "json" };
+import unsignedSchema from "@open-charging-cloud/chargy-core/long-term-verification-v4.schema.json" with { type: "json" };
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          applicationArtifact, applicationIdentityContext, evidencePackageContextV2, evidenceEndorsementContext,
@@ -41,7 +42,8 @@ if (dimensions?.ev !== "warning" || dimensions.keyTrust !== "not-evaluated")
 if (!parseMetrologicalEnergyToKWh("1000 Wh")?.equals(1))
     throw new Error("Expected 1 kWh");
 
-if (historySchema.properties.signatures.type !== "array" || quorumSchema.properties.timeRounds.type !== "array")
+if (historySchema.properties.signatures.type !== "array" || quorumSchema.properties.timeRounds.type !== "array" ||
+    unsignedSchema.properties.manifest.type !== "null")
     throw new Error("Missing signature histories or time rounds");
 if (manifestSchemaV2.properties["@context"].const !== evidencePackageContextV2 ||
     applicationSchema.properties["@context"].const !== applicationIdentityContext ||

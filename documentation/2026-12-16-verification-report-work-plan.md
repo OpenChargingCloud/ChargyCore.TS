@@ -89,7 +89,7 @@ These decisions shape packages 3 to 9. The white paper (package 2) presents open
   *What this means for the chain (G2, G3, found on 17 December):*
   - Only a time round (`appendTimeRound`) produces quorum votes. A serial time stamp from `appendEvidenceTimestamp` leaves the preservation `unproven`, with `NO_QUORUM_PROOF`.
   - An RFC 3161 token enters the chain only as a time token with `format: "rfc3161"` inside a time round, pinned by certificate and policy OID in the quorum.
-  - With RFC 3161 and the PTB, the service therefore appends a time round, not a serial time stamp. Neither Core nor the white paper says so yet (package 4, G20).
+  - With RFC 3161 and the PTB, the service therefore appends a time round, not a serial time stamp. Core documents this since 17 December (G2, G3). The white paper does not yet (G20).
 
   Each time service needs a key of its own. Core rejects a time authority whose key signed an endorsement in the chain. Since 0.24.0 this also applies to an RFC 3161 TSA.
 
@@ -165,7 +165,7 @@ Location: `D:\Coding\OpenChargingTechnology\Whitepapers`. Header as in "Chargy i
   - section 14: the application identity shows what was served and claimed, not what actually ran. In the browser the running code can differ, for example through extensions or injected scripts. The independent replay by the verification service compensates for this;
   - section 8 (G18): the role `service` and what it does not say. It is a third party's statement that rests on its operator's key management. It says nothing about whether the manifest was signed (`manifestSignature: unsigned`) or whether the app was unmodified;
   - section 14 (G19): a refusal is signed and binds the service's replayed report, but the list of differences itself is not signed; a reader recomputes it from the two reports;
-  - section 7 (G20): the form of the time stamp, once G2 and G3 are written down in Core, and that a serial COSE time stamp alone yields no quorum;
+  - section 7 (G20): the form of the time stamp, as Core documents it since 17 December (G2, G3), and that a serial COSE time stamp alone yields no quorum;
   - section 10 (G21): an authority that does not send the package still gets a complete, replayable report, without a service signature;
   - section 16: mark the decided points as decided.
 - **Caution:** The link to `TSP-over-OCPP.md` points to a paper that is not committed yet. The statements on laws and standards in sections 11 and 12 have not yet been checked against the texts.
@@ -233,20 +233,22 @@ Extended on 16 and 17 December 2026 for the verification service. This happened 
 
 Open, found while building the GUI on 17 December:
 
-- [ ] **G1 Time evidence over an unsigned package.** This blocks the time stamp check in package 8.
-  - `verifyLongTermEvidence` requires a trusted manifest signer ([LongTermVerification.ts](../src/LongTermVerification.ts)), and a package from the WebApp is always unsigned.
-  - So no app can check the service's time stamp on such a package.
-  - Either Core assesses time evidence over an unsigned package, or the flow needs another answer.
+- [x] **G1 Time evidence over an unsigned package.** This blocked the time stamp check in package 8.
+  - `verifyLongTermEvidence` required a trusted manifest signer ([LongTermVerification.ts](../src/LongTermVerification.ts)), and a package from the WebApp is always unsigned.
+  - So no app could check the service's time stamp on such a package.
   - Until then the GUI reports such a time stamp as unchecked, and a test pins that.
-- [ ] **G2, G3 Document the form of the time stamp** in [LongTermVerification.md](LongTermVerification.md) and [EvidenceEndorsements.md](EvidenceEndorsements.md#service-flow):
+  - *Done on 17 December, before 0.24.0 was published:* `verifyLongTermEvidence` accepts an unsigned package with `trust: { allowUnsigned: true }`, `history` and `timeQuorum`. It returns the new long-term report v4: the shape of v3 with `manifest: null` ([LongTermVerification.md](LongTermVerification.md#unsigned-packages-in-v4)). Without a time quorum it throws. Report v4 shows when the bytes existed, not who produced them.
+- [x] **G2, G3 Document the form of the time stamp** in [LongTermVerification.md](LongTermVerification.md) and [EvidenceEndorsements.md](EvidenceEndorsements.md#service-flow):
   - a serial time stamp alone gives no quorum proof,
   - an RFC 3161 token enters the chain only inside a time round (see D2).
+  - *Done on 17 December:* [LongTermVerification.md](LongTermVerification.md#which-form-a-time-stamp-takes) and the service flow in [EvidenceEndorsements.md](EvidenceEndorsements.md#service-flow) say so. The service appends a time round right after signing.
 - [x] **G4 Two digests are called `policySha256`.**
   - The report's and the manifest's differ for the same package (`bc90de…` against `84742f…` in the GUI's test fixture).
   - The endorsement field was the manifest's, but the schema description read like the report's.
   - *Done on 17 December, before 0.24.0 was published:* the field is now `archivedPolicyDigest`. Schema and [EvidenceEndorsements.md](EvidenceEndorsements.md#payload) say that it covers the archived policy file, like the manifest, not the report's policy projection.
   - At the same time, every digest in an endorsement names its algorithm in the value, for crypto agility: `SHA-256:…`, `SHA-384:…` or `SHA-512:…`. The fields are `packageDigest`, `originalReportDigest`, `actualReportDigest` and `archivedPolicyDigest`.
-- [ ] **G5 Preview of an endorsement.** A function such as `previewEvidenceEndorsement(evidence, input)` that returns exactly the payload a signature would cover. Until it exists, the GUI assembles the preview from Core values, and a test compares it field by field with the signed claim.
+- [x] **G5 Preview of an endorsement.** A function such as `previewEvidenceEndorsement(evidence, input)` that returns exactly the payload a signature would cover. Until it exists, the GUI assembles the preview from Core values, and a test compares it field by field with the signed claim.
+  - *Done on 17 December, before 0.24.0 was published:* `previewEvidenceEndorsement(evidence, input)` returns the frozen payload with the same checks as signing. A test compares it with the claim of the signed endorsement.
 - [x] **G6 A field for the application identity check.** Package 6 records whether the claimed identity is a known release.
   - *Done on 17 December, before 0.24.0 was published:* format v1 has a field `applicationCheck`, either null or a result (`knownRelease` or `unknownRelease`) with the digest of the reference document.
   - Only a package with an application identity can carry it.
@@ -271,6 +273,7 @@ Open, found while building the GUI on 17 December:
 
   *Done on 17 December (ChargyGUI.TS `601af41`).* Every endorsement now shows `reproduced`, `reportMatches`, `findingsMatch`, `policyMatches` with `policySha256`, `manifestSignature` and both report digests. `VerificationReview.packageSha512` takes the digest every endorsement binds from Core.
 - [ ] Adapt to the changes of 17 December made before 0.24.0 was published (G4, G6, G8): the digest fields with the algorithm in the value, `archivedPolicyDigest`, a display of `applicationCheck`, and a signed refusal shown as a refusal, not as a confirmation.
+- [ ] Check the service's time round with long-term report v4 instead of reporting it as unchecked (G1), and take the preview from `previewEvidenceEndorsement` instead of assembling it (G5).
 - **Acceptance:** Tests against the fixtures from Core, and a package created in the GUI is replayed with a separately installed Core version. *Open:* that replay, once Core 0.24.0 is published.
 
 Built on 16 December 2026 in ChargyGUI.TS:
@@ -379,10 +382,10 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 - [ ] Upload to the verification service after the notice and confirmation from D6.
   - Show the returned endorsement with the built-in service key and its fingerprint.
   - G13: how the service key and its fingerprint reach the app. Options are building them into the bundle, fetching them from a well-known URL, pinning them in a release manifest, or having the user compare them by hand.
-  - If the user does not send the package, or the findings differ, the report has no service signature and is clearly labelled as such.
+  - If the user does not send the package, the report has no service signature and is clearly labelled as such. If the findings differ, the service signs a refusal (G8), and the app shows it as a refusal.
 - [ ] Time stamp according to D2: it comes with the service's response. The WebApp shows it and checks it against the configured time services.
-  - Blocked by G1.
-  - G14: where the WebApp gets its time service configuration, who updates it, and what the default is. The configuration is a full `LongTermVerificationOptionsV3`: a long-term policy with algorithm and key history, the COSE time authority keys, and a quorum with TSA certificates and policy OIDs.
+  - G1 is settled: `verifyLongTermEvidence` with `allowUnsigned` and a time quorum returns report v4.
+  - G14: where the WebApp gets its time service configuration, who updates it, and what the default is. The configuration is a full `LongTermVerificationOptionsV4`: a long-term policy with algorithm and key history, the COSE time authority keys, and a quorum with TSA certificates and policy OIDs.
 - [ ] **G16 Storage of the result.** Keep the signed chain, replace the local package, or only offer an export.
 - [ ] **G17 Wording of the notice.** D6 lists what the notice names, not the text. The purpose and the storage sentence need a reviewed wording in German and English.
 - [ ] Open an existing report by drag and drop and replay it.
@@ -443,7 +446,7 @@ Done:
 Next:
 
 1. Publish Core 0.24.0, then push the GUI.
-2. Settle G1, G2/G3 and G5 in Core (0.24.x or 0.25), and specify the service API, G7 and G9 to G12, before package 6 starts. G4, G6 and G8 were settled before publishing 0.24.0.
+2. Specify the service API, G7 and G9 to G12, before package 6 starts. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
 3. In parallel: ask the PTB about the time stamp service, settle the open points of D6, and write white paper 0.2.
 4. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
 

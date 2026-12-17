@@ -35,6 +35,7 @@
     "schemas/long-term-verification-v1.schema.json",
     "schemas/long-term-verification-v2.schema.json",
     "schemas/long-term-verification-v3.schema.json",
+    "schemas/long-term-verification-v4.schema.json",
     "schemas/verification-evidence-package-v1.schema.json",
     "schemas/verification-evidence-package-v2.schema.json",
     "schemas/application-identity-v1.schema.json",
@@ -67,6 +68,7 @@
     "./long-term-verification.schema.json": "./schemas/long-term-verification-v1.schema.json",
     "./long-term-verification-v2.schema.json": "./schemas/long-term-verification-v2.schema.json",
     "./long-term-verification-v3.schema.json": "./schemas/long-term-verification-v3.schema.json",
+    "./long-term-verification-v4.schema.json": "./schemas/long-term-verification-v4.schema.json",
     "./verification-decision-log.schema.json": "./schemas/verification-decision-log-v1.schema.json",
     "./package.json": "./package.json"
   },
