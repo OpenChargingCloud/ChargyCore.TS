@@ -21,9 +21,9 @@ import type { CoseKey } from "@vanaheimr/cose";
 import { normalizeApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
 import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
 import {
-    checkEndorsement, encodeEndorsement, endorsementRoles, evidenceEndorsementContentType, evidenceEndorsementContext,
-    maxEndorsementBytes,
-    type EndorsementRole, type IEvidenceEndorsement
+    checkEndorsement, checkEndorsementBinding, encodeEndorsement, endorsementDigest, endorsementRoles, evidenceEndorsementContentType,
+    evidenceEndorsementContext, maxEndorsementBytes, packageBinding,
+    type ApplicationCheckResult, type EndorsementRole, type IEvidenceEndorsement
 } from "./EvidenceEndorsementFormat";
 import { longTermKeyId, readEvidenceChain } from "./EvidenceTimestamps";
 import { readTimeArchive } from "./TimeRounds";
@@ -38,6 +38,12 @@ interface IEndorsementCommon {
     readonly reference?: string;
     /** Signing time claimed by the signer, UTC Unix milliseconds. Not independent evidence of time. */
     readonly claimedAt?: number;
+    /**
+     * Outcome of comparing the application identity claimed in the package with a reference of
+     * published releases. Only for a package with an application identity. The endorsement
+     * records the SHA-512 of `reference`, not the document itself.
+     */
+    readonly applicationCheck?: { readonly result: ApplicationCheckResult; readonly reference: Uint8Array };
 }
 
 export type IEvidenceEndorsementInput = IEndorsementCommon & ({
@@ -60,17 +66,16 @@ export type IEvidenceEndorsementInput = IEndorsementCommon & ({
  */
 export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidenceEndorsementInput, key: CoseKey): Uint8Array {
     const original = readEvidenceChain(readTimeArchive(evidence).base).original;
-    const packageSha512 = bytesToHex(sha512(original));
     let replay: IEvidenceEndorsement["replay"] = null;
     if (input.statement === "replayed") {
         const record = replayRecordOf(input.reproduction);
-        if (record?.packageSha512 !== packageSha512)
+        if (record?.packageSha512 !== bytesToHex(sha512(original)))
             throw new Error("Replay this exact evidence package locally before endorsing it as replayed");
         replay = {
             reproduced: record.reproduced, reportMatches: record.reportMatches, policyMatches: record.policyMatches,
             findingsMatch: record.findingsMatch,
-            originalReportSha256: record.originalReportSha256, actualReportSha256: record.actualReportSha256,
-            policySha256: record.policySha256, manifestSignature: record.manifestSignature,
+            originalReportDigest: "SHA-256:" + record.originalReportSha256, actualReportDigest: "SHA-256:" + record.actualReportSha256,
+            archivedPolicyDigest: "SHA-256:" + record.policySha256, manifestSignature: record.manifestSignature,
             implementation: { name: verificationSoftware.name, version: verificationSoftware.version },
             application: input.application === undefined ? null
                 : normalizeApplicationIdentity(input.application, verificationSoftware.version)
@@ -81,10 +86,16 @@ export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidence
         if (loose['statement'] !== "acknowledged" || loose['reproduction'] !== undefined || loose['application'] !== undefined)
             throw new Error("Invalid evidence endorsement: only replayed endorsements carry a reproduction");
     }
+    const check = input.applicationCheck;
+    if (check !== undefined && !(check.reference instanceof Uint8Array))
+        throw new Error("Invalid evidence endorsement: applicationCheck.reference must be the bytes of the reference document");
     const endorsement = checkEndorsement({
-        "@context": evidenceEndorsementContext, packageSha512, role: input.role, statement: input.statement, replay,
+        "@context": evidenceEndorsementContext, packageDigest: endorsementDigest("SHA-512", original), role: input.role,
+        statement: input.statement, replay,
+        applicationCheck: check === undefined ? null : { result: check.result, reference: endorsementDigest("SHA-512", check.reference) },
         authority: input.authority ?? null, reference: input.reference ?? null, claimedAt: input.claimedAt ?? null
     });
+    checkEndorsementBinding(endorsement, packageBinding(original));
     const signed = signEvidencePayload(encodeEndorsement(endorsement), key, evidenceEndorsementContentType);
     if (signed.length > maxEndorsementBytes)
         throw new Error("Evidence endorsement exceeds " + String(maxEndorsementBytes) + " bytes; list fewer application artifacts");

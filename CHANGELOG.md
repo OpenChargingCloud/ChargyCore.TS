@@ -33,7 +33,7 @@ versions and are always listed first below.
     a replay and proves neither that this build ran nor that it was unmodified.
 - `verificationSoftware`, the name and version this build writes into reports.
 - **Endorsements of a Verification Evidence Package:** `createEvidenceEndorsement`
-  signs a COSE_Sign1 statement over the SHA-512 of an unchanged VEP with the
+  signs a COSE_Sign1 statement over a digest of an unchanged VEP with the
   role `application`, `service` or `officer` and the statement `replayed` or
   `acknowledged`, optionally with authority, file reference and a claimed
   signing time. `replayed` requires the result object of a local
@@ -51,6 +51,19 @@ versions and are always listed first below.
   covering timestamps and time rounds. New modules `src/EvidenceEndorsementFormat.ts`
   and `src/EvidenceEndorsements.ts`, schema `evidence-endorsement-v1.schema.json`,
   documentation `documentation/EvidenceEndorsements.md`, requirement `CHARGY-ENDORSE-001`.
+  - Every digest in an endorsement names its hash algorithm, `SHA-256`,
+    `SHA-384` or `SHA-512`, before a colon: `packageDigest`,
+    `originalReportDigest`, `actualReportDigest` and `archivedPolicyDigest`.
+    A new algorithm needs no new field. `archivedPolicyDigest` covers the
+    archived policy file, like the manifest's `policySha256`, not the report's
+    smaller policy projection.
+  - `applicationCheck` records that the signer compared the application
+    identity claimed in the package with a reference of published releases:
+    `knownRelease` or `unknownRelease`, with the digest of the reference. Only
+    a package with an application identity can carry it.
+  - A verification service also signs a refusal. The endorsement then records
+    `findingsMatch: false` and binds the digest of the service's replayed
+    report, so its differences can be recomputed.
   - `reproduceEvidencePackage` also returns `findingsMatch`: the reports are
     equal apart from `software`. Another version or implementation, such as
     ChargyCore.NET, can match the findings, never the report bytes.

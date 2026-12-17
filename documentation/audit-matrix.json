@@ -2297,8 +2297,8 @@
       "id": "CHARGY-ENDORSE-001",
       "category": "audit",
       "requirement": {
-        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role (application, service, officer) and let later timestamps cover it. Record the replaying implementation and application, the policy used, the manifest status and whether report or only findings match. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority.",
-        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle (application, service, officer) prüfen und von späteren Zeitstempeln abdecken lassen. Nachrechnende Implementierung und Anwendung, verwendete Prüfregeln, Manifeststatus und Übereinstimmung von Bericht oder nur Befunden festhalten. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus."
+        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role (application, service, officer) and let later timestamps cover it. Record the replaying implementation and application, the policy used, the manifest status, whether report or only findings match, and an optional check of the claimed application identity. Every digest names its hash algorithm. A service signs refusals as well. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority.",
+        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle (application, service, officer) prüfen und von späteren Zeitstempeln abdecken lassen. Nachrechnende Implementierung und Anwendung, verwendete Prüfregeln, Manifeststatus, Übereinstimmung von Bericht oder nur Befunden und eine optionale Prüfung der behaupteten Anwendungsidentität festhalten. Jeder Hash nennt seinen Algorithmus. Ein Prüfdienst signiert auch Ablehnungen. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus."
       },
       "threats": [
         "T-09",
@@ -2327,7 +2327,10 @@
             "supports the service flow: an unsigned package of a web application, replayed and endorsed by a service",
             "separates matching findings from a byte-identical report of the same implementation",
             "accepts a replay by another implementation that lists itself in the replaying application",
-            "validates every claim and requires the canonical payload"
+            "validates every claim and requires the canonical payload",
+    "names the hash algorithm in every digest and accepts any listed algorithm",
+    "records an application identity check only for a package that has an identity",
+    "lets a service sign a refusal whose report anyone can check against the signed digest"
           ]
         }
       ]

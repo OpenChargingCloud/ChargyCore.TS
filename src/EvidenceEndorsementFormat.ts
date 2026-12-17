@@ -15,10 +15,12 @@
  * limitations under the License.
  */
 
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, CoseSign1 } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { normalizeApplicationIdentityFor, type IApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
+import { decodeEvidenceArchive } from "./EvidenceArchive";
 
 export const evidenceEndorsementContext = "https://open.charging.cloud/contexts/evqi/evidenceEndorsement/v1";
 export const evidenceEndorsementContentType = "application/vnd.openchargingcloud.evqi-evidence-endorsement+cbor";
@@ -35,6 +37,44 @@ export type EndorsementRole = typeof endorsementRoles[number];
 export const endorsementStatements = ["replayed", "acknowledged"] as const;
 export type EndorsementStatement = typeof endorsementStatements[number];
 
+/**
+ * Hash algorithms a digest in an endorsement may name. Every digest is written as
+ * `ALGORITHM:hex`, e.g. `SHA-512:…`, so a new algorithm needs a new name, not a new field.
+ */
+export const endorsementDigestAlgorithms = ["SHA-256", "SHA-384", "SHA-512"] as const;
+export type EndorsementDigestAlgorithm = typeof endorsementDigestAlgorithms[number];
+const digestFunctions: Record<EndorsementDigestAlgorithm, (data: Uint8Array) => Uint8Array> =
+    { "SHA-256": sha256, "SHA-384": sha384, "SHA-512": sha512 };
+const digestLengths: Record<EndorsementDigestAlgorithm, number> = { "SHA-256": 64, "SHA-384": 96, "SHA-512": 128 };
+
+/** `ALGORITHM:hex` of `data`. */
+export function endorsementDigest(algorithm: EndorsementDigestAlgorithm, data: Uint8Array): string {
+    return algorithm + ":" + bytesToHex(digestFunctions[algorithm](data));
+}
+
+/** The algorithm a checked digest names. */
+export function endorsementDigestAlgorithm(value: string): EndorsementDigestAlgorithm {
+    return value.slice(0, value.indexOf(":")) as EndorsementDigestAlgorithm;
+}
+
+/** Path of the application identity in a VEP, see `VerificationEvidencePackage`. */
+const applicationIdentityPath = "software/application.json";
+
+/** `knownRelease`: the identity the package claims belongs to a release in the reference. `unknownRelease`: it does not. */
+export const applicationCheckResults = ["knownRelease", "unknownRelease"] as const;
+export type ApplicationCheckResult = typeof applicationCheckResults[number];
+
+/**
+ * The signer compared the application identity claimed in the package with a reference
+ * of published releases, e.g. a signed release manifest. A claim of the signer; the
+ * reference document itself is not part of the endorsement.
+ */
+export interface IApplicationCheck {
+    readonly result: ApplicationCheckResult;
+    /** Digest of the reference document the signer compared against. */
+    readonly reference: string;
+}
+
 /** Name and version of an implementation, e.g. `@open-charging-cloud/chargy-core` or ChargyCore.NET. */
 export interface IEndorsementSoftware {
     readonly name: string;
@@ -49,11 +89,15 @@ export interface IEndorsementReplay {
     readonly policyMatches: boolean;
     /** The reports are equal apart from `software`, so another implementation can match here only. */
     readonly findingsMatch: boolean;
-    /** SHA-256 of the canonical JSON of the packaged and the replayed report. */
-    readonly originalReportSha256: string;
-    readonly actualReportSha256: string;
-    /** SHA-256 of the archived form of the policy the replay used. Equals the packaged policy when `policyMatches`. */
-    readonly policySha256: string;
+    /** Digests of the canonical JSON of the packaged and the replayed report, with the same algorithm. */
+    readonly originalReportDigest: string;
+    readonly actualReportDigest: string;
+    /**
+     * Digest of the archived policy file the replay used, `policies/verification.json`. With
+     * SHA-256 it equals the manifest's `policySha256` when `policyMatches`. Not the report's
+     * `policySha256`, which covers only the report's smaller policy projection.
+     */
+    readonly archivedPolicyDigest: string;
     /** Whether the replay authenticated the package manifest with a locally trusted key. */
     readonly manifestSignature: "verified" | "unsigned";
     /** The implementation that performed the replay. */
@@ -64,12 +108,14 @@ export interface IEndorsementReplay {
 
 export interface IEvidenceEndorsement {
     readonly "@context": typeof evidenceEndorsementContext;
-    /** SHA-512 of the unchanged Verification Evidence Package. */
-    readonly packageSha512: string;
+    /** Digest of the unchanged Verification Evidence Package. */
+    readonly packageDigest: string;
     readonly role: EndorsementRole;
     readonly statement: EndorsementStatement;
     /** Present exactly for `replayed`. */
     readonly replay: IEndorsementReplay | null;
+    /** Only for a package with an application identity. `null`: not checked. */
+    readonly applicationCheck: IApplicationCheck | null;
     /** e.g. the calibration authority. */
     readonly authority: string | null;
     /** e.g. a file number. */
@@ -116,9 +162,13 @@ function optionalText(value: unknown, where: string): string | null {
     return value === null ? null : text(value, where);
 }
 
-function hex(value: unknown, length: number, where: string): string {
-    if (typeof value !== "string" || value.length !== length || !/^[0-9a-f]+$/.test(value))
-        fail(where + " must be lowercase hexadecimal with " + String(length) + " digits");
+function digest(value: unknown, where: string): string {
+    const algorithm = typeof value === "string" ? value.slice(0, Math.max(0, value.indexOf(":"))) : "";
+    const length = (endorsementDigestAlgorithms as readonly string[]).includes(algorithm)
+        ? digestLengths[algorithm as EndorsementDigestAlgorithm] : 0;
+    if (typeof value !== "string" || !length || value.length !== algorithm.length + 1 + length ||
+        !/^[0-9a-f]+$/.test(value.slice(algorithm.length + 1)))
+        fail(where + " must be one of " + endorsementDigestAlgorithms.join(", ") + ", a colon and the lowercase hexadecimal digest");
     return value;
 }
 
@@ -151,28 +201,38 @@ function identity(value: unknown, implementation: IEndorsementSoftware): IApplic
 
 function replay(value: unknown): IEndorsementReplay {
     if (!isRecord(value)) fail("replay must be an object");
-    exactKeys(value, ["reproduced", "reportMatches", "policyMatches", "findingsMatch", "originalReportSha256",
-        "actualReportSha256", "policySha256", "manifestSignature", "implementation", "application"], "replay");
+    exactKeys(value, ["reproduced", "reportMatches", "policyMatches", "findingsMatch", "originalReportDigest",
+        "actualReportDigest", "archivedPolicyDigest", "manifestSignature", "implementation", "application"], "replay");
     const implementation = software(value['implementation']);
     const result = {
         reproduced: flag(value['reproduced'], "replay.reproduced"),
         reportMatches: flag(value['reportMatches'], "replay.reportMatches"),
         policyMatches: flag(value['policyMatches'], "replay.policyMatches"),
         findingsMatch: flag(value['findingsMatch'], "replay.findingsMatch"),
-        originalReportSha256: hex(value['originalReportSha256'], 64, "replay.originalReportSha256"),
-        actualReportSha256: hex(value['actualReportSha256'], 64, "replay.actualReportSha256"),
-        policySha256: hex(value['policySha256'], 64, "replay.policySha256"),
+        originalReportDigest: digest(value['originalReportDigest'], "replay.originalReportDigest"),
+        actualReportDigest: digest(value['actualReportDigest'], "replay.actualReportDigest"),
+        archivedPolicyDigest: digest(value['archivedPolicyDigest'], "replay.archivedPolicyDigest"),
         manifestSignature: oneOf(value['manifestSignature'], ["verified", "unsigned"] as const, "replay.manifestSignature"),
         implementation,
         application: identity(value['application'], implementation)
     };
     if (result.reproduced !== (result.reportMatches && result.policyMatches))
         fail("replay.reproduced must equal reportMatches and policyMatches");
-    if (result.reportMatches !== (result.originalReportSha256 === result.actualReportSha256))
+    if (endorsementDigestAlgorithm(result.originalReportDigest) !== endorsementDigestAlgorithm(result.actualReportDigest))
+        fail("replay.originalReportDigest and replay.actualReportDigest must use the same algorithm");
+    if (result.reportMatches !== (result.originalReportDigest === result.actualReportDigest))
         fail("replay.reportMatches contradicts the report digests");
     if (result.reportMatches && !result.findingsMatch)
         fail("replay.findingsMatch must hold when the reports match");
     return result;
+}
+
+function applicationCheck(value: unknown): IApplicationCheck | null {
+    if (value === null) return null;
+    if (!isRecord(value)) fail("applicationCheck must be an object or null");
+    exactKeys(value, ["result", "reference"], "applicationCheck");
+    return { result: oneOf(value['result'], applicationCheckResults, "applicationCheck.result"),
+             reference: digest(value['reference'], "applicationCheck.reference") };
 }
 
 function deepFreeze<T>(value: T): T {
@@ -186,7 +246,8 @@ function deepFreeze<T>(value: T): T {
 /** Validate every field. All fields are required, optional values are explicit nulls. */
 export function checkEndorsement(value: unknown): IEvidenceEndorsement {
     if (!isRecord(value)) fail("must be an object");
-    exactKeys(value, ["@context", "packageSha512", "role", "statement", "replay", "authority", "reference", "claimedAt"], "endorsement");
+    exactKeys(value, ["@context", "packageDigest", "role", "statement", "replay", "applicationCheck", "authority", "reference",
+        "claimedAt"], "endorsement");
     if (value["@context"] !== evidenceEndorsementContext) fail("unknown @context");
     const statement = oneOf(value['statement'], endorsementStatements, "statement");
     if ((statement === "replayed") !== (value['replay'] !== null))
@@ -197,14 +258,37 @@ export function checkEndorsement(value: unknown): IEvidenceEndorsement {
         fail("claimedAt must be UTC Unix milliseconds or null");
     return deepFreeze({
         "@context": evidenceEndorsementContext,
-        packageSha512: hex(value['packageSha512'], 128, "packageSha512"),
+        packageDigest: digest(value['packageDigest'], "packageDigest"),
         role: oneOf(value['role'], endorsementRoles, "role"),
         statement,
         replay: statement === "replayed" ? replay(value['replay']) : null,
+        applicationCheck: applicationCheck(value['applicationCheck']),
         authority: optionalText(value['authority'], "authority"),
         reference: optionalText(value['reference'], "reference"),
         claimedAt
     });
+}
+
+/** Digests of one original package, computed once per algorithm. */
+export interface IPackageBinding {
+    readonly original: Uint8Array;
+    readonly digests: Map<EndorsementDigestAlgorithm, string>;
+    hasApplicationIdentity?: boolean;
+}
+
+export function packageBinding(original: Uint8Array): IPackageBinding {
+    return { original, digests: new Map() };
+}
+
+/** The endorsement names this package, and checks an application identity only if the package has one. */
+export function checkEndorsementBinding(endorsement: IEvidenceEndorsement, binding: IPackageBinding): void {
+    const algorithm = endorsementDigestAlgorithm(endorsement.packageDigest);
+    let expected = binding.digests.get(algorithm);
+    if (expected === undefined) binding.digests.set(algorithm, expected = endorsementDigest(algorithm, binding.original));
+    if (endorsement.packageDigest !== expected) throw new Error("Endorsement does not bind this evidence package");
+    if (endorsement.applicationCheck !== null &&
+        !(binding.hasApplicationIdentity ??= decodeEvidenceArchive(binding.original).has(applicationIdentityPath)))
+        fail("applicationCheck requires a package with an application identity");
 }
 
 /** Deterministic Metrological CBOR of a checked endorsement. */

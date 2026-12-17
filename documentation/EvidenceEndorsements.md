@@ -5,7 +5,7 @@ one application checked and found. Further parties can sign a statement about
 the unchanged package afterwards: the checking application itself, a service
 that replays packages submitted to it, or a person, for example at a
 calibration authority. Each such endorsement is a separate
-COSE_Sign1 document over the SHA-512 of the package. It is stored as an entry
+COSE_Sign1 document over a digest of the package. It is stored as an entry
 of the [long-term timestamp chain](LongTermVerification.md), so every later
 timestamp covers it. The package itself stays byte-identical.
 
@@ -51,26 +51,37 @@ In the service flow it therefore signs nothing:
 1. The calibration authority checks a record in the web application.
 2. On request, the web application creates the VEP locally, unsigned and with
    its [application identity](VerificationEvidencePackage.md#application-identity-in-manifest-v2).
-3. After explicit consent it sends the package to a verification service. The
-   package contains the original records, not only digests: the consent text
-   names the operator and how long the service keeps the data.
+3. It sends the package to a verification service. The package contains the
+   original records, not only digests. Sending it is the purpose of the request,
+   so the web application shows a notice first and the user confirms the
+   request: what is sent, to whom, for what purpose and how long the service
+   keeps it.
 4. The service replays the package with its own implementation, for example
-   ChargyCore.NET, and its own policy.
-5. If the findings match, it signs an endorsement with the role `service` and
-   returns the chain. The web application checks it against the service key it
-   knows and shows it.
+   ChargyCore.NET, and its own policy. It may also compare the claimed
+   application identity with the published releases.
+5. It signs an endorsement with the role `service` and returns the chain, with
+   its own replayed report. The web application checks the endorsement against
+   the service key it knows and shows it.
 
 ```ts
 // On the service, with chargy-core:
 const reproduction = await reproduceEvidencePackage(submitted, { trust: { allowUnsigned: true }, verification });
-if (reproduction.findingsMatch && reproduction.policyMatches) {
-    const endorsement = createEvidenceEndorsement(submitted, {
-        role: "service", statement: "replayed", reproduction, application: serviceIdentity,
-        authority: "Operator of the service"
-    }, serviceKey);
-    return appendEvidenceEndorsement(submitted, endorsement);
-}
+const endorsement = createEvidenceEndorsement(submitted, {
+    role: "service", statement: "replayed", reproduction, application: serviceIdentity,
+    authority: "Operator of the service",
+    // Only for a package with an application identity.
+    applicationCheck: { result: "knownRelease", reference: releaseManifestBytes }
+}, serviceKey);
+return { chain: appendEvidenceEndorsement(submitted, endorsement), report: reproduction.actualReport };
 ```
+
+The service signs a refusal as well. If the findings differ, the endorsement
+records `findingsMatch: false`, and nothing else in it reads as a
+confirmation. A refusal is therefore no longer an unauthenticated claim of
+whoever answered: the signature binds the digest of the service's replayed
+report (`actualReportDigest`). Anyone who receives that report can check it
+against the digest and recompute the differences to the packaged report. The
+list of differences itself is not signed.
 
 The service key belongs to the operator of the service. A time authority, for
 example the PTB, then timestamps the chain. It must use a key of its own: a
@@ -87,13 +98,21 @@ The COSE payload is deterministic Metrological CBOR with the content type
 projection follows [`evidence-endorsement-v1.schema.json`](../schemas/evidence-endorsement-v1.schema.json).
 All fields are required. Optional values are explicit nulls.
 
+Every digest names its hash algorithm: `SHA-256`, `SHA-384` or `SHA-512`, a
+colon and the lowercase hexadecimal value, for example `SHA-512:9216…`. A
+decoder accepts any of the three and computes the package digest with the
+algorithm it names. A new algorithm needs a new name, not a new field. Core
+currently writes SHA-512 for the package and the reference of an application
+check, and SHA-256 for reports and policy.
+
 | Field | Meaning |
 | --- | --- |
 | `@context` | `https://open.charging.cloud/contexts/evqi/evidenceEndorsement/v1` |
-| `packageSha512` | SHA-512 of the unchanged VEP |
+| `packageDigest` | Digest of the unchanged VEP |
 | `role` | `application`, `service` or `officer` |
 | `statement` | `replayed` or `acknowledged` |
 | `replay` | Outcome of the signer's local replay for `replayed`, otherwise null |
+| `applicationCheck` | Outcome of comparing the package's application identity with published releases, or null |
 | `authority` | e.g. the calibration authority, or null |
 | `reference` | e.g. a file number, or null |
 | `claimedAt` | Signing time claimed by the signer in UTC milliseconds, or null |
@@ -112,8 +131,8 @@ All fields are required. Optional values are explicit nulls.
   | `reportMatches` | The replayed report equals the packaged one byte for byte |
   | `policyMatches` | The replay used the packaged policy |
   | `findingsMatch` | The reports are equal apart from `software`. Holds whenever `reportMatches` holds |
-  | `originalReportSha256`, `actualReportSha256` | SHA-256 of the canonical JSON of the packaged and the replayed report |
-  | `policySha256` | SHA-256 of the archived form of the policy the replay used |
+  | `originalReportDigest`, `actualReportDigest` | Digests of the canonical JSON of the packaged and the replayed report, with the same algorithm |
+  | `archivedPolicyDigest` | Digest of the archived policy file the replay used, `policies/verification.json`. With SHA-256 it equals the manifest's `policySha256` when `policyMatches` holds. It is not the report's `policySha256`, which covers only the report's smaller policy projection |
   | `manifestSignature` | `verified` if the replay authenticated the package manifest with a locally trusted key, otherwise `unsigned` |
   | `implementation` | Name and version of the implementation that replayed |
   | `application` | The replaying [application identity](VerificationEvidencePackage.md#application-identity-in-manifest-v2), or null. It lists `implementation` as a component with the same version instead of chargy-core |
@@ -124,6 +143,15 @@ All fields are required. Optional values are explicit nulls.
   everything else, every decision included, is equal.
 - **`acknowledged`** states explicitly that the signer did not replay the
   package. It cannot carry a replay.
+- **`applicationCheck`** records that the signer compared the application
+  identity claimed in the package with a reference of published releases, for
+  example a signed release manifest: `result` is `knownRelease` or
+  `unknownRelease`, `reference` the digest of the reference document. The
+  document itself is not part of the endorsement. Both a statement and
+  an application check are claims of the signer. A package without an
+  application identity cannot carry a check; the decoder rejects it.
+  `knownRelease` says that the claim matches a release, not that this release
+  actually ran.
 - Texts are trimmed, non-empty, at most 256 characters and free of control
   characters and unpaired surrogates. A signed endorsement has at most
   65536 bytes, like every entry of the chain, so list only the main artifacts
@@ -173,6 +201,8 @@ breaking the chain, and the next timestamp covers it.
 - **Service.** A `service` endorsement is the statement of the operator of the
   service. Its value rests on an independent implementation and on the
   operator's key management. The verifier obtains the service key through a
-  separate channel.
+  separate channel. Read `findingsMatch` and `policyMatches` before showing a
+  service endorsement as a confirmation: a signed refusal is a valid
+  endorsement too.
 - **Personal data.** `authority` and `reference` are free text. Do not include
   names of drivers or other personal data.

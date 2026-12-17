@@ -110,7 +110,9 @@ export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceT
 } from "./EvidenceTimestamps";
 export {
     evidenceEndorsementContext, evidenceEndorsementContentType, endorsementRoles, endorsementStatements,
-    type EndorsementRole, type EndorsementStatement, type IEndorsementSoftware, type IEndorsementReplay, type IEvidenceEndorsement
+    endorsementDigestAlgorithms, endorsementDigest, applicationCheckResults,
+    type EndorsementRole, type EndorsementStatement, type IEndorsementSoftware, type IEndorsementReplay, type IEvidenceEndorsement,
+    type EndorsementDigestAlgorithm, type ApplicationCheckResult, type IApplicationCheck
 } from "./EvidenceEndorsementFormat";
 export {
     createEvidenceEndorsement, verifyEvidenceEndorsements, type IEvidenceEndorsementInput, type IEndorsementTrust,

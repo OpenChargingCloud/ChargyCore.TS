@@ -21,7 +21,8 @@ import { bytesEqual, CoseSign1, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
 import { signEvidencePayload } from "./EvidenceCose";
-import { parseEndorsementEnvelope, type IEndorsementEnvelope } from "./EvidenceEndorsementFormat";
+import { checkEndorsementBinding, packageBinding, parseEndorsementEnvelope, type IEndorsementEnvelope, type IPackageBinding }
+    from "./EvidenceEndorsementFormat";
 
 export const evidenceTimestampContext = "https://open.charging.cloud/contexts/evqi/evidenceTimestamp/v1";
 export const evidenceTimestampContentType = "application/vnd.openchargingcloud.evqi-evidence-timestamp+cbor";
@@ -126,11 +127,10 @@ function collect(chain: IChain, bytes: Uint8Array, cache: IChainDigestCache): vo
 
 // An endorsement binds the original package only, so it stays valid in any chain of
 // that package. Its position decides which later timestamps cover it.
-function endorse(chain: IChain, bytes: Uint8Array, packageSha512: string): void {
+function endorse(chain: IChain, bytes: Uint8Array, binding: IPackageBinding): void {
     if (chain.entries.length >= maxTokens) throw new Error("Timestamp chain limit exceeded");
     const envelope = parseEndorsementEnvelope(bytes);
-    if (envelope.endorsement.packageSha512 !== packageSha512)
-        throw new Error("Endorsement does not bind this evidence package");
+    checkEndorsementBinding(envelope.endorsement, binding);
     if (chain.endorsements.some(e => bytesEqual(e.bytes, bytes))) throw new Error("Repeated endorsement");
     chain.endorsements.push({ ...envelope, position: chain.entries.length });
     chain.entries.push(bytes);
@@ -148,12 +148,12 @@ export function readEvidenceChain(bytes: Uint8Array): IChain {
     if (entries.size < 2 || entries.size > maxTokens + 1) throw new Error("Invalid timestamp count");
     const chain: IChain = { original, entries: [], tokens: [], endorsements: [] };
     const cache = chainDigestCache();
-    let packageSha512: string | undefined;
+    const binding = packageBinding(original);
     for (let i = 0; i < entries.size - 1; i++) {
         const token = entries.get(path(i));
         const endorsement = entries.get(endorsementPath(i));
         if (token && !endorsement) collect(chain, token, cache);
-        else if (endorsement && !token) endorse(chain, endorsement, packageSha512 ??= bytesToHex(sha512(original)));
+        else if (endorsement && !token) endorse(chain, endorsement, binding);
         else throw new Error("Unexpected entry or missing timestamp");
     }
     return chain;
@@ -192,6 +192,6 @@ export function appendEvidenceTimestamp(bytes: Uint8Array, token: Uint8Array): U
  */
 export function appendEvidenceEndorsement(bytes: Uint8Array, endorsement: Uint8Array): Uint8Array {
     const chain = readEvidenceChain(bytes);
-    endorse(chain, Uint8Array.from(endorsement), bytesToHex(sha512(chain.original)));
+    endorse(chain, Uint8Array.from(endorsement), packageBinding(chain.original));
     return encodeChain(chain);
 }

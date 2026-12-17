@@ -1,15 +1,16 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Chargy evidence endorsement v1",
-  "description": "Payload of an endorsement: a COSE_Sign1 document over the SHA-512 of an unchanged Verification Evidence Package. Every field is a claim of the signer and is authenticated only by a locally selected key for the stated role. An endorsement never makes the package more valid. The decoder also requires reproduced to equal reportMatches and policyMatches, reportMatches to equal the equality of the two report digests, findingsMatch to hold when reportMatches holds, and replay.application to list replay.implementation as a component with the same version. Text limits count UTF-16 code units as in JavaScript and .NET, JSON Schema counts code points; the decoder therefore also rejects texts that exceed the limit only by characters outside the Basic Multilingual Plane.",
+  "description": "Payload of an endorsement: a COSE_Sign1 document over the digest of an unchanged Verification Evidence Package. Every digest names its hash algorithm, a colon and the lowercase hexadecimal value, e.g. SHA-512:…, so that new algorithms need no new fields. Every field is a claim of the signer and is authenticated only by a locally selected key for the stated role. An endorsement never makes the package more valid. The decoder also requires reproduced to equal reportMatches and policyMatches, both report digests to use the same algorithm, reportMatches to equal the equality of the two report digests, findingsMatch to hold when reportMatches holds, and replay.application to list replay.implementation as a component with the same version, and applicationCheck to be null for a package without an application identity. Text limits count UTF-16 code units as in JavaScript and .NET, JSON Schema counts code points; the decoder therefore also rejects texts that exceed the limit only by characters outside the Basic Multilingual Plane.",
   "type": "object",
   "properties": {
     "@context": {
       "const": "https://open.charging.cloud/contexts/evqi/evidenceEndorsement/v1"
     },
-    "packageSha512": {
+    "packageDigest": {
+      "description": "Digest of the unchanged Verification Evidence Package, the archive entry evidence.vep of a chain.",
       "type": "string",
-      "pattern": "^[0-9a-f]{128}$"
+      "pattern": "^(SHA-256:[0-9a-f]{64}|SHA-384:[0-9a-f]{96}|SHA-512:[0-9a-f]{128})$"
     },
     "role": {
       "enum": [
@@ -44,17 +45,20 @@
             "findingsMatch": {
               "type": "boolean"
             },
-            "originalReportSha256": {
+            "originalReportDigest": {
+              "description": "Digest of the canonical JSON of the packaged report.",
               "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
+              "pattern": "^(SHA-256:[0-9a-f]{64}|SHA-384:[0-9a-f]{96}|SHA-512:[0-9a-f]{128})$"
             },
-            "actualReportSha256": {
+            "actualReportDigest": {
+              "description": "Digest of the canonical JSON of the replayed report, with the same algorithm as originalReportDigest.",
               "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
+              "pattern": "^(SHA-256:[0-9a-f]{64}|SHA-384:[0-9a-f]{96}|SHA-512:[0-9a-f]{128})$"
             },
-            "policySha256": {
+            "archivedPolicyDigest": {
+              "description": "Digest of the archived policy file the replay used, policies/verification.json. With SHA-256 it equals the manifest's policySha256 when policyMatches holds. It is not the report's policySha256, which covers only the report's smaller policy projection.",
               "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
+              "pattern": "^(SHA-256:[0-9a-f]{64}|SHA-384:[0-9a-f]{96}|SHA-512:[0-9a-f]{128})$"
             },
             "manifestSignature": {
               "enum": [
@@ -257,12 +261,42 @@
             "reportMatches",
             "policyMatches",
             "findingsMatch",
-            "originalReportSha256",
-            "actualReportSha256",
-            "policySha256",
+            "originalReportDigest",
+            "actualReportDigest",
+            "archivedPolicyDigest",
             "manifestSignature",
             "implementation",
             "application"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "applicationCheck": {
+      "description": "The signer compared the application identity claimed in the package with a reference of published releases, e.g. a signed release manifest. A claim of the signer. Null when not checked; only allowed for a package with an application identity.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "description": "knownRelease: the claimed identity belongs to a release in the reference. unknownRelease: it does not.",
+              "enum": [
+                "knownRelease",
+                "unknownRelease"
+              ]
+            },
+            "reference": {
+              "description": "Digest of the reference document the signer compared against.",
+              "type": "string",
+              "pattern": "^(SHA-256:[0-9a-f]{64}|SHA-384:[0-9a-f]{96}|SHA-512:[0-9a-f]{128})$"
+            }
+          },
+          "required": [
+            "result",
+            "reference"
           ],
           "additionalProperties": false
         }
@@ -309,10 +343,11 @@
   },
   "required": [
     "@context",
-    "packageSha512",
+    "packageDigest",
     "role",
     "statement",
     "replay",
+    "applicationCheck",
     "authority",
     "reference",
     "claimedAt"

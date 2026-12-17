@@ -88,13 +88,13 @@ describe("Endorsements of a Verification Evidence Package", () => {
         const result = verifyEvidenceEndorsements(chain, endorsers);
         expect(Object.isFrozen(result.endorsements[0]?.claim)).toBe(true);
         expect(result.packageSha512).toBe(sha512(vep));
-        const policySha256 = sha256(decodeVerificationEvidencePackage(vep, trust).policyJSON);
+        const archivedPolicyDigest = "SHA-256:" + sha256(decodeVerificationEvidencePackage(vep, trust).policyJSON);
         expect(result.endorsements).toMatchObject([
             { position: 0, keyId: longTermKeyId(app), signature: "verified", algorithm: "ES384",
               coveringTimestamps: [0, 1], coveringTimeRounds: [],
-              claim: { "@context": evidenceEndorsementContext, packageSha512: sha512(vep), role: "application",
-                       statement: "replayed", authority: null, reference: null, claimedAt: null,
-                       replay: { reproduced: true, reportMatches: true, policyMatches: true, findingsMatch: true, policySha256,
+              claim: { "@context": evidenceEndorsementContext, packageDigest: "SHA-512:" + sha512(vep), role: "application",
+                       statement: "replayed", applicationCheck: null, authority: null, reference: null, claimedAt: null,
+                       replay: { reproduced: true, reportMatches: true, policyMatches: true, findingsMatch: true, archivedPolicyDigest,
                                  manifestSignature: "verified", implementation,
                                  application: normalizeApplicationIdentity(application, verificationSoftware.version) } } },
             { position: 2, keyId: longTermKeyId(officer), signature: "verified", coveringTimestamps: [1],
@@ -102,7 +102,11 @@ describe("Endorsements of a Verification Evidence Package", () => {
                        reference: "AZ 4711/2026", claimedAt: year(2028) } }
         ]);
         const replay = result.endorsements[0]?.claim.replay;
-        expect(replay?.originalReportSha256).toBe(replay?.actualReportSha256);
+        expect(replay?.originalReportDigest).toBe(replay?.actualReportDigest);
+        // The archived policy digest is the manifest's, not the report's digest of its policy projection.
+        const opened = decodeVerificationEvidencePackage(vep, trust);
+        expect(replay?.archivedPolicyDigest).toBe("SHA-256:" + opened.manifest.policySha256);
+        expect(replay?.archivedPolicyDigest).not.toBe("SHA-256:" + opened.report.policySha256);
         for (const endorsement of result.endorsements) expect(new Ajv().validate(schema, endorsement.claim)).toBe(true);
         const report = await verifyLongTermEvidence(chain, longTerm);
         expect(report).toMatchObject({ reproduced: true, preservation: "preserved", firstProvenAt: year(2027),
@@ -292,7 +296,7 @@ describe("Endorsements of a Verification Evidence Package", () => {
         const claim = verifyEvidenceEndorsements(appendEvidenceEndorsement(older, createEvidenceEndorsement(older,
             { role: "service", statement: "replayed", reproduction: replayed }, service)), { endorsers: [] }).endorsements[0]?.claim;
         expect(claim?.replay).toMatchObject({ reproduced: false, reportMatches: false, findingsMatch: true });
-        expect(claim?.replay?.originalReportSha256).not.toBe(claim?.replay?.actualReportSha256);
+        expect(claim?.replay?.originalReportDigest).not.toBe(claim?.replay?.actualReportDigest);
         // Different findings never match.
         expect(await reproduceEvidencePackage(older, { trust: unsigned, verification: {} })).toMatchObject({ findingsMatch: false });
     });
@@ -303,10 +307,10 @@ describe("Endorsements of a Verification Evidence Package", () => {
             application: { name: "Chargy Verification Service", version: "1.0.0" }, runtime: { kind: "other", description: ".NET 10" }
         }, dotnet))) as Record<string, unknown>;
         const replay = { reproduced: false, reportMatches: false, policyMatches: true, findingsMatch: true,
-            originalReportSha256: "a".repeat(64), actualReportSha256: "b".repeat(64), policySha256: "c".repeat(64),
-            manifestSignature: "unsigned", implementation: dotnet, application: server };
-        const claim = { "@context": evidenceEndorsementContext, packageSha512: sha512(vep), role: "service",
-            statement: "replayed", replay, authority: null, reference: null, claimedAt: null };
+            originalReportDigest: "SHA-256:" + "a".repeat(64), actualReportDigest: "SHA-256:" + "b".repeat(64),
+            archivedPolicyDigest: "SHA-256:" + "c".repeat(64), manifestSignature: "unsigned", implementation: dotnet, application: server };
+        const claim = { "@context": evidenceEndorsementContext, packageDigest: "SHA-512:" + sha512(vep), role: "service",
+            statement: "replayed", replay, applicationCheck: null, authority: null, reference: null, claimedAt: null };
         const sign = (value: Record<string, unknown>): Uint8Array => signEvidencePayload(
             jsonToMcbor(value as JsonValue, { readings: () => false }), service, evidenceEndorsementContentType);
         const [accepted] = verifyEvidenceEndorsements(appendEvidenceEndorsement(vep, sign(claim)),
@@ -316,8 +320,8 @@ describe("Endorsements of a Verification Evidence Package", () => {
         const ownCore = JSON.parse(JSON.stringify(normalizeApplicationIdentity(application, verificationSoftware.version))) as unknown;
         const otherVersion = { ...server, components: [{ ...dotnet, version: "1.0.1" }] };
         const { implementation: _, ...withoutImplementation } = replay;
-        for (const changed of [{ application: ownCore }, { application: otherVersion }, { reportMatches: true, actualReportSha256: "a".repeat(64),
-            findingsMatch: false }, { manifestSignature: "maybe" }, { implementation: { name: "ChargyCore.NET" } }])
+        for (const changed of [{ application: ownCore }, { application: otherVersion }, { reportMatches: true,
+            actualReportDigest: "SHA-256:" + "a".repeat(64), findingsMatch: false }, { manifestSignature: "maybe" }, { implementation: { name: "ChargyCore.NET" } }])
             expect(() => appendEvidenceEndorsement(vep, sign({ ...claim, replay: { ...replay, ...changed } })), JSON.stringify(changed))
                 .toThrow("Invalid evidence endorsement");
         expect(() => appendEvidenceEndorsement(vep, sign({ ...claim, replay: withoutImplementation }))).toThrow("Invalid evidence endorsement");
@@ -330,17 +334,100 @@ describe("Endorsements of a Verification Evidence Package", () => {
             expect(() => createEvidenceEndorsement(vep, { role: "officer", statement: "acknowledged", ...extra }, officer))
                 .toThrow("Invalid evidence endorsement");
         expect(() => createEvidenceEndorsement(vep, { role: "auditor" as "officer", statement: "acknowledged" }, officer)).toThrow();
-        const claim = { "@context": evidenceEndorsementContext, packageSha512: sha512(vep), role: "officer",
-            statement: "acknowledged", replay: null, authority: null, reference: null, claimedAt: null };
+        const claim = { "@context": evidenceEndorsementContext, packageDigest: "SHA-512:" + sha512(vep), role: "officer",
+            statement: "acknowledged", replay: null, applicationCheck: null, authority: null, reference: null, claimedAt: null };
         const sign = (value: Record<string, unknown>): Uint8Array => signEvidencePayload(
             jsonToMcbor(value as JsonValue, { readings: () => false }), officer, evidenceEndorsementContentType);
         expect(verifyEvidenceEndorsements(appendEvidenceEndorsement(vep, sign(claim)), endorsers).endorsements[0]?.signature)
             .toBe("verified");
         for (const value of [{ ...claim, extra: 1 }, { ...claim, authority: undefined }, { ...claim, statement: "replayed" },
-            { ...claim, "@context": "https://example.org/v2" }, { ...claim, packageSha512: sha512(vep).toUpperCase() }])
+            { ...claim, "@context": "https://example.org/v2" }, { ...claim, packageDigest: "SHA-512:" + sha512(vep).toUpperCase() }, { ...claim, applicationCheck: undefined }])
             expect(() => appendEvidenceEndorsement(vep, sign(JSON.parse(JSON.stringify(value)) as Record<string, unknown>))).toThrow();
         expect(() => appendEvidenceEndorsement(vep, signEvidencePayload(jsonToMcbor(claim, { readings: () => false }),
             officer, "application/cbor"))).toThrow();
         expect(new Ajv().validate(schema, { ...claim, statement: "replayed" })).toBe(false);
+    });
+
+    test("names the hash algorithm in every digest and accepts any listed algorithm", () => {
+        const digestOf = (algorithm: string, bytes: Uint8Array | string): string =>
+            algorithm.toUpperCase().replace("SHA", "SHA-") + ":" + createHash(algorithm).update(bytes).digest("hex");
+        const sign = (value: Record<string, unknown>): Uint8Array => signEvidencePayload(
+            jsonToMcbor(value as JsonValue, { readings: () => false }), service, evidenceEndorsementContentType);
+        const claim = { "@context": evidenceEndorsementContext, packageDigest: digestOf("sha384", vep), role: "service",
+            statement: "replayed", applicationCheck: null, authority: null, reference: null, claimedAt: null,
+            replay: { reproduced: false, reportMatches: false, policyMatches: true, findingsMatch: true,
+                originalReportDigest: digestOf("sha512", "a"), actualReportDigest: digestOf("sha512", "b"),
+                archivedPolicyDigest: digestOf("sha256", "c"), manifestSignature: "unsigned", implementation, application: null } };
+        for (const algorithm of ["sha256", "sha384", "sha512"]) {
+            const value = { ...claim, packageDigest: digestOf(algorithm, vep) };
+            expect(verifyEvidenceEndorsements(appendEvidenceEndorsement(vep, sign(value)), { endorsers: [] }).endorsements[0]?.claim
+                .packageDigest, algorithm).toBe(value.packageDigest);
+            expect(new Ajv().validate(schema, value), algorithm).toBe(true);
+        }
+        expect(() => appendEvidenceEndorsement(vep, sign({ ...claim, packageDigest: digestOf("sha384", other) })))
+            .toThrow("does not bind this evidence package");
+        const hex512 = sha512(vep);
+        for (const packageDigest of ["SHA-1:" + "a".repeat(40), "MD5:" + "a".repeat(32), "sha-512:" + hex512, "SHA512:" + hex512,
+            "SHA-512:" + hex512.slice(1), "SHA-512:" + hex512.toUpperCase(), "SHA-512 " + hex512, hex512, "SHA-512:", ":" + hex512]) {
+            expect(() => appendEvidenceEndorsement(vep, sign({ ...claim, packageDigest })), packageDigest).toThrow("Invalid evidence endorsement");
+            expect(new Ajv().validate(schema, { ...claim, packageDigest }), packageDigest).toBe(false);
+        }
+        // Both report digests use one algorithm, so equal reports always give equal digests.
+        const mixed = { ...claim, replay: { ...claim.replay, actualReportDigest: digestOf("sha256", "b") } };
+        expect(() => appendEvidenceEndorsement(vep, sign(mixed))).toThrow("must use the same algorithm");
+    });
+
+    test("records an application identity check only for a package that has an identity", async () => {
+        const submitted = await createVerificationEvidencePackage([file], { application,
+            verification: { ...verification, createdAt: new Date(year(2025)) } });
+        const releases = new TextEncoder().encode('{"releases":["ChargyWebApp 1.6.0"]}');
+        for (const result of ["knownRelease", "unknownRelease"] as const) {
+            const endorsed = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted,
+                { role: "service", statement: "acknowledged", applicationCheck: { result, reference: releases } }, service));
+            const [assessment] = verifyEvidenceEndorsements(endorsed, { endorsers: [{ role: "service", key: service.publicKey() }] }).endorsements;
+            expect(assessment).toMatchObject({ signature: "verified",
+                claim: { applicationCheck: { result, reference: "SHA-512:" + sha512(releases) } } });
+            expect(new Ajv().validate(schema, assessment?.claim)).toBe(true);
+        }
+        // A package without an application identity has nothing to check.
+        expect(() => createEvidenceEndorsement(vep, { role: "service", statement: "acknowledged",
+            applicationCheck: { result: "unknownRelease", reference: releases } }, service))
+            .toThrow("applicationCheck requires a package with an application identity");
+        const sign = (value: Record<string, unknown>): Uint8Array => signEvidencePayload(
+            jsonToMcbor(value as JsonValue, { readings: () => false }), service, evidenceEndorsementContentType);
+        const claim = { "@context": evidenceEndorsementContext, packageDigest: "SHA-512:" + sha512(vep), role: "service",
+            statement: "acknowledged", replay: null, authority: null, reference: null, claimedAt: null,
+            applicationCheck: { result: "knownRelease", reference: "SHA-512:" + sha512(releases) } };
+        expect(() => appendEvidenceEndorsement(vep, sign(claim))).toThrow("applicationCheck requires a package with an application identity");
+        const forSubmitted = { ...claim, packageDigest: "SHA-512:" + sha512(submitted) };
+        expect(verifyEvidenceEndorsements(appendEvidenceEndorsement(submitted, sign(forSubmitted)), { endorsers: [] })
+            .endorsements[0]?.claim.applicationCheck).toEqual(claim.applicationCheck);
+        for (const applicationCheck of [{ result: "maybe", reference: claim.applicationCheck.reference }, { result: "knownRelease" },
+            { ...claim.applicationCheck, extra: 1 }, { result: "knownRelease", reference: sha512(releases) }, "knownRelease"]) {
+            const value = { ...forSubmitted, applicationCheck };
+            expect(() => appendEvidenceEndorsement(submitted, sign(value)), JSON.stringify(applicationCheck)).toThrow("Invalid evidence endorsement");
+            expect(new Ajv().validate(schema, value), JSON.stringify(applicationCheck)).toBe(false);
+        }
+        expect(() => createEvidenceEndorsement(submitted, { role: "service", statement: "acknowledged",
+            applicationCheck: { result: "knownRelease", reference: "SHA-512:" + sha512(releases) as unknown as Uint8Array } }, service))
+            .toThrow("must be the bytes of the reference document");
+    });
+
+    test("lets a service sign a refusal whose report anyone can check against the signed digest", async () => {
+        const submitted = await createVerificationEvidencePackage([file], { application,
+            verification: { ...verification, createdAt: new Date(year(2025)) } });
+        // The service replays without the meter-key trust the package was checked with, so its findings differ.
+        const refused = await reproduceEvidencePackage(submitted, { trust: unsigned, verification: {} });
+        expect(refused).toMatchObject({ reproduced: false, findingsMatch: false });
+        expect(refused.differences.length).toBeGreaterThan(0);
+        const endorsed = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted,
+            { role: "service", statement: "replayed", reproduction: refused }, service));
+        const [assessment] = verifyEvidenceEndorsements(endorsed, { endorsers: [{ role: "service", key: service.publicKey() }] }).endorsements;
+        expect(assessment).toMatchObject({ signature: "verified", claim: { role: "service",
+            replay: { reproduced: false, findingsMatch: false, policyMatches: false } } });
+        // The service returns its own report. The signed digest binds it, so the differences can be recomputed by anyone.
+        expect(assessment?.claim.replay?.actualReportDigest).toBe("SHA-256:" + sha256(canonicalJSONBytes(refused.actualReport)));
+        expect(assessment?.claim.replay?.originalReportDigest).toBe("SHA-256:" +
+            sha256(canonicalJSONBytes(decodeVerificationEvidencePackage(submitted, unsigned).report)));
     });
 });
