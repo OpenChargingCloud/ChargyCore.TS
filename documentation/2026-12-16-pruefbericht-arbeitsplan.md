@@ -41,11 +41,11 @@ Diese Punkte bestimmen die Pakete 3 bis 9. Das Whitepaper (Paket 2) stellt offen
   5. Stimmen die Befunde überein (`findingsMatch` und `policyMatches`), signiert er ein Endorsement mit der Rolle `service`. Bei Abweichung signiert er nicht und gibt die Unterschiede zurück.
 
   Betreiber des Prüfdienstes ist GraphDefined als Open-Source-Dienstleister. Die Signatur ist damit die Aussage eines Dritten, nicht der Behörde. Der öffentliche Schlüssel des Dienstes muss über einen getrennten Kanal bekannt sein. Die frühere Variante (a), ein Installationsschlüssel im Browser, belegt nur „dieselbe Installation“ und entfällt für die WebApp. Rolle `application` bleibt für Desktop und Mobile möglich.
-- [ ] **E2 Zeitstempeldienst.** *Teilweise entschieden am 17. Dezember:* Zeitinstanz ist die PTB. Offen: Protokoll (RFC 3161 oder COSE-Zeitautorität aus Core), ob der Prüfdienst den Zeitstempel nach dem Signieren holt oder die WebApp, und wie Langzeiterneuerung organisiert wird. Die PTB muss einen eigenen Schlüssel verwenden. Core lehnt eine Zeitinstanz ab, deren Schlüssel ein Endorsement in der Kette signiert hat, seit 0.24.0 auch eine RFC-3161-TSA. Holt der Prüfdienst den Zeitstempel, deckt die Einwilligung nach E6 auch diesen Schritt ab; holt ihn die WebApp, geht nur ein Hash hinaus und die Zustimmung bleibt eigens nötig.
-- [ ] **E3 Personensignatur.** Format: Endorsement mit der Rolle `officer` (Paket 4). Offen ist der Schlüssel: Smartcard oder PKCS#11 im Desktop, Keystore oder Secure Enclave mobil, wahlweise qualifizierte Signatur (PAdES) über das PDF.
-- [ ] **E4 Lesbare Fassung.** PDF/A-3 mit eingebettetem `.vep` (`D:\Coding\PDF-A3` als Grundlage) oder eine Druckansicht aus HTML. *Empfehlung:* PDF/A-3, weil Akte und maschinenlesbarer Beleg eine Datei bleiben.
-- [ ] **E5 Titel und Ort des Whitepapers.** Vorschlag: Ordner `ChargyVerificationReports/` im Whitepapers-Repo, Titel „Signed Verification Reports: Reproducible Evidence for Market Surveillance with Chargy“, im Index unter „2.2 EVQI End-to-End Security“ mit dem Zusatz (EU MID).
-- [ ] **E6 Einwilligung und Datenhaltung beim Prüfdienst.** Anders als beim Zeitstempel verlässt das ganze Paket mit den Originaldatensätzen den Rechner der Behörde. Festzulegen: Text der Einwilligung mit Betreiber und Zweck, Löschung nach dem Signieren oder eine bestimmte Frist, keine personenbezogenen Daten in Logs, Rechtsgrundlage und Auftragsverarbeitung gegenüber der Behörde, Standort der Server. Ohne Einwilligung entsteht ein Bericht ohne Dienstsignatur, klar so beschriftet.
+- [x] **E2 Zeitstempeldienst.** *Entschieden am 17. Dezember:* Protokoll ist RFC 3161. Der Prüfdienst holt den Zeitstempel direkt nach dem Signieren, damit deckt er das Endorsement mit ab und die Einwilligung nach E6 auch diesen Schritt. Zeitinstanz ist die PTB. Der Zeitdienst ist nicht fest verdrahtet: Andere RFC-3161-TSAs und eigene Zeitdienste von GraphDefined bleiben nutzbar, auch die COSE-Zeitautorität aus Core, mehrere davon zusammen über ein Zeitquorum. Jeder Zeitdienst braucht einen eigenen Schlüssel. Core lehnt eine Zeitinstanz ab, deren Schlüssel ein Endorsement in der Kette signiert hat, seit 0.24.0 auch eine RFC-3161-TSA. Die Prüfung vergleicht Schlüssel, keine Organisationen: Ein Zeitstempel von GraphDefined über ein Endorsement von GraphDefined ist technisch zulässig, aber keine unabhängige Aussage. Dafür braucht es die PTB oder einen anderen Dritten. *Noch offen:* ob und wie die PTB den Dienst anbietet, und wer die Langzeiterneuerung übernimmt.
+- [x] **E3 Personensignatur.** *Entschieden am 17. Dezember:* Format ist ein Endorsement mit der Rolle `officer` (Paket 4). Der Schlüssel liegt im Desktop auf einer Smartcard oder einem Token über PKCS#11, mobil im Keystore oder in der Secure Enclave. Eine qualifizierte Signatur (PAdES) über das PDF wird nicht vorab gebaut, sondern als Frage an Eichbehörden und PTB gestellt (Paket 10).
+- [x] **E4 Lesbare Fassung.** *Entschieden am 17. Dezember:* PDF/A-3 mit eingebettetem `.vep` bzw. `.vepl` (`D:\Coding\PDF-A3` als Grundlage), weil Akte und maschinenlesbarer Beleg eine Datei bleiben.
+- [x] **E5 Titel und Ort des Whitepapers.** *Erledigt mit Fassung 0.1:* Ordner `ChargyVerificationReports/` im Whitepapers-Repo, Titel „Signed Verification Reports: Reproducible Evidence for Market Surveillance with Chargy“, im Index unter „2.2 EVQI End-to-End Security“ mit dem Zusatz (EU MID).
+- [ ] **E6 Einwilligung und Datenhaltung beim Prüfdienst.** Anders als beim Zeitstempel verlässt das ganze Paket mit den Originaldatensätzen den Rechner der Behörde. *Teilweise entschieden am 17. Dezember:* Vor dem Upload holt die WebApp eine Einwilligung ein, deren Text Betreiber und Zweck nennt. Keine Ladedaten in Logs. Vorerst gibt es keine automatische Löschung; der Einwilligungstext muss deshalb sagen, dass die Pakete beim Dienst gespeichert bleiben. Ohne Einwilligung entsteht ein Bericht ohne Dienstsignatur, klar so beschriftet. *Noch offen:* Aufbewahrungsfrist und Löschweg, Rechtsgrundlage und Auftragsverarbeitung gegenüber der Behörde, Standort der Server.
 
 ## 2. Whitepaper (englisch, Concept paper)
 
@@ -69,7 +69,7 @@ Ort: `D:\Coding\OpenChargingTechnology\Whitepapers`. Kopf wie bei „Chargy in t
 - [x] Fassung 0.1 schreiben (16. Dezember 2026, `ChargyVerificationReports/README.md`, Whitepapers `66c7407`). Gebautes und Geplantes strikt trennen, wie in den anderen Papieren.
 - [x] Rechtliche Aussagen (Beweiswert, eIDAS-Stufen, Aufbewahrung) als Fragen an Eichbehörden und PTB kennzeichnen, nicht als Feststellungen (Abschnitt 12).
 - [x] Eintrag im `README.md` des Repos (unter 2.2, Whitepapers `66c7407`).
-- [ ] Fassung 0.2: Prüfdienst nach E1 in den Abschnitten 3, 8 und 10, Rolle `service` und unabhängige Implementierung in Abschnitt 9, PTB als Zeitinstanz in Abschnitt 7, Upload und Einwilligung nach E6 in Abschnitt 12, Betreiber als Dritter und nur schlüsselbezogene Unabhängigkeitsprüfung in Abschnitt 13.
+- [ ] Fassung 0.2: Prüfdienst nach E1 in den Abschnitten 3, 8 und 10, Rolle `service` und unabhängige Implementierung in Abschnitt 9, PTB per RFC 3161 und weitere Zeitdienste nach E2 in Abschnitt 7, Smartcard und Keystore für die Personensignatur nach E3 in Abschnitt 8, PDF/A-3 nach E4 in Abschnitt 11, Upload, Einwilligung und Speicherung ohne automatische Löschung nach E6 in Abschnitt 13, Betreiber als Dritter und nur schlüsselbezogene Unabhängigkeitsprüfung in Abschnitt 14, entschiedene Punkte in Abschnitt 16 als entschieden markieren.
 - **Achtung:** Der Link auf `TSP-over-OCPP.md` zeigt auf ein noch nicht committetes Papier. Die Aussagen zu Gesetzen und Normen in den Abschnitten 11 und 12 sind noch nicht gegen die Texte geprüft.
 - **Abnahme:** Ein Leser ohne Chargy-Kenntnis kann nach Abschnitt 10 den Ablauf nacherzählen und nach Abschnitt 4 sagen, was der Bericht nicht belegt. Jede Aussage „ist gebaut“ verweist auf Code oder Test.
 
@@ -104,7 +104,7 @@ Erweitert am 16. und 17. Dezember 2026 für den Prüfdienst, vor der Veröffentl
 
 - [x] Vorhandenes `VerificationReview` um Anwendungsidentität, Endorsements und Zeitstempelanforderung erweitern.
 - [x] Ansicht „Prüfbericht“: Eingaben mit Hashes, Entscheidungen je Messwert, Softwareidentität, Zeiten, Signaturen mit ihrer jeweiligen Aussage, Grenzen des Berichts.
-- [ ] Export: `.vep`, `.vepl`, Bericht als JSON und lesbare Fassung nach E4. *Stand:* `.vep`, `.vepl`, JSON, mCBOR und Entscheidungsprotokoll umgesetzt. Die lesbare Fassung wartet auf E4.
+- [ ] Export: `.vep`, `.vepl`, Bericht als JSON und lesbare Fassung nach E4. *Stand:* `.vep`, `.vepl`, JSON, mCBOR und Entscheidungsprotokoll umgesetzt. Die lesbare Fassung als PDF/A-3 nach E4 fehlt noch.
 - [x] Texte in Deutsch und Englisch.
 - [ ] An das endgültige Format von 0.24.0 anpassen: `replay.core` → `replay.implementation`, `replay.application.name` → `replay.application.application.name`, eigene Beschriftung für die Rolle `service`, `findingsMatch` und `manifestSignature` anzeigen.
 - **Abnahme:** Tests gegen die Fixtures aus Core. Ein in der GUI erzeugtes Paket wird mit einer getrennt installierten Core-Version nachgerechnet. *Offen:* die Nachrechnung mit einer getrennt installierten Core-Version, sobald Core 0.24.0 veröffentlicht ist.
@@ -119,24 +119,25 @@ Betrieb durch GraphDefined nach E1. Code als Open Source, Ort noch festzulegen.
 - [ ] Nachrechnung mit ChargyCore.NET (Paket 7). Bis dahin ist ChargyCore.TS als Übergang möglich; die Signatur belegt dann nur, dass der Browser nicht manipuliert war, nicht die Unabhängigkeit der Implementierung. Das Endorsement nennt die Implementierung in jedem Fall.
 - [ ] Eigene Prüfregeln und Schlüsselvertrauen des Dienstes, unabhängig vom Paket. `policyMatches` muss gelten.
 - [ ] Signaturschlüssel in einem HSM, Veröffentlichung des öffentlichen Schlüssels und seines Fingerprints über einen getrennten Kanal, Schlüsselwechsel und Widerruf.
-- [ ] Zeitstempel der PTB nach E2, mit eigenem Schlüssel der PTB.
-- [ ] Datenhaltung nach E6.
+- [ ] Zeitstempel nach E2 direkt nach dem Signieren: RFC 3161 bei der PTB, Zeitdienste konfigurierbar (weitere TSAs, eigene Zeitdienste von GraphDefined, COSE-Zeitautorität), jeder mit eigenem Schlüssel, getrennt vom Endorsement-Schlüssel.
+- [ ] Datenhaltung nach E6: Pakete vorerst ohne automatische Löschung speichern, keine Ladedaten in Logs.
 - **Abnahme:** Ein unsigniertes Paket aus der WebApp wird angenommen, nachgerechnet und mit Rolle `service` signiert zurückgegeben. Ein Paket mit veränderten Befunden wird nicht signiert. Die WebApp prüft das Endorsement mit dem bekannten Dienstschlüssel.
 
 ## 7. ChargyCore.NET: unabhängige Nachrechnung
 
 - [ ] Bericht v4 in kanonischer Form erzeugen, so dass er bis auf `software` bytegleich zu ChargyCore.TS ist.
 - [ ] VEP v1 und v2 lesen, Prüfregeln aus dem archivierten Policy-JSON übernehmen, nachrechnen und `reportMatches`, `policyMatches` und `findingsMatch` wie Core bestimmen.
+- [ ] Beim Lesen und Erzeugen von Berichten die Regeln des Decoders übernehmen, nicht nur die JSON Schemas. Die Berichtsschemas v1 bis v4 prüfen nur die Form. `parseVerificationReport` in `src/VerificationReportSchema.ts` lehnt zusätzlich ab: doppelte JSON-Felder, einzelne Surrogate in Texten, ungültige Zeitpunkte, falschen `policySha256`, Sitzungen ohne Datensatz, unstimmige Zählerstände sowie widersprüchliche Schlüsselnachweise, Energiebilanzen und OCMF-Angaben. Für Anwendungsidentität und Endorsement gilt dasselbe: Kanonische Form, Sortierung, Eindeutigkeit, die Komponente der Implementierung und Textlängen in UTF-16-Einheiten prüft nur der Decoder.
 - [ ] Endorsement im Format v1 erzeugen (COSE_Sign1, kanonisches Metrological CBOR) und an die Kette anhängen.
-- [ ] Gemeinsame Testvektoren in ChargyConformanceTests: dieselben Pakete in TS und .NET nachrechnen, kanonische Berichte ohne `software` vergleichen, von .NET erzeugte Endorsements mit ChargyCore.TS prüfen.
-- **Abnahme:** Für jedes Paket des Korpus liefert ChargyCore.NET `findingsMatch` gleich ChargyCore.TS, und `verifyEvidenceEndorsements` in ChargyCore.TS akzeptiert die von .NET signierten Endorsements.
+- [ ] Gemeinsame Testvektoren in ChargyConformanceTests: dieselben Pakete in TS und .NET nachrechnen, kanonische Berichte ohne `software` vergleichen, von .NET erzeugte Endorsements mit ChargyCore.TS prüfen. Dazu Negativvektoren: schemagültige Berichte, Identitäten und Endorsements, die gegen eine Decoder-Regel verstoßen.
+- **Abnahme:** Für jedes Paket des Korpus liefert ChargyCore.NET `findingsMatch` gleich ChargyCore.TS, und `verifyEvidenceEndorsements` in ChargyCore.TS akzeptiert die von .NET signierten Endorsements. Beide Implementierungen lehnen jeden Negativvektor ab.
 
 ## 8. WebApp: Use Case anbinden
 
 - [ ] Build schreibt die Hashes des Bundles und das Build-Manifest in die Auslieferung (SBOM gibt es schon).
 - [ ] Knopf „Prüfbericht erstellen“ nach einer Prüfung. Das Paket entsteht lokal und unsigniert mit der Anwendungsidentität der WebApp.
 - [ ] Upload an den Prüfdienst nach E6 mit Einwilligung. Anzeige des zurückgegebenen Endorsements mit dem fest hinterlegten Dienstschlüssel und seinem Fingerprint. Ohne Einwilligung oder bei Abweichung entsteht ein Bericht ohne Dienstsignatur, klar so beschriftet.
-- [ ] Zeitstempel nach E2.
+- [ ] Zeitstempel nach E2: kommt mit der Antwort des Prüfdienstes. Die WebApp zeigt ihn an und prüft ihn gegen die hinterlegten Zeitdienste.
 - [ ] Vorhandenen Bericht per Drag & Drop öffnen und nachrechnen.
 - [ ] Neue Screenshot-Suite `docs:screenshots:verification-report` nach den Regeln in `AGENTS.md`: echte App, öffentliche Testschlüssel, feste Uhr, keine injizierten Ergebnisse.
 - **Abnahme:** Durchgängiger Playwright-Lauf: Datei laden, Bericht erzeugen, an einen Test-Prüfdienst senden, signiert zurückerhalten, exportieren, in frischem Profil öffnen und nachrechnen. Der Fall „Prüfung ungültig“ erzeugt ebenfalls einen Bericht.
@@ -153,8 +154,8 @@ Betrieb durch GraphDefined nach E1. Code als Open Source, Ort noch festzulegen.
 - [ ] Dokumentation in Core (`VerificationEvidencePackage.md`, neue Seite zum Use Case), GUI und WebApp nachziehen. Der Ablauf des Prüfdienstes steht schon in [EvidenceEndorsements.md](EvidenceEndorsements.md#service-flow).
 - [ ] Whitepaper auf den gebauten Stand bringen, Status und Version anheben.
 - [ ] Releases in der Reihenfolge Core → GUI → ChargyCore.NET → Prüfdienst → WebApp → Desktop → Mobile. Core 0.24.0 ist getaggt.
-- [ ] Rückmeldung einer Eichbehörde und der PTB zum Ablauf, zum Prüfdienst und zur lesbaren Fassung einholen.
+- [ ] Rückmeldung einer Eichbehörde und der PTB zum Ablauf, zum Prüfdienst, zur lesbaren Fassung und zum Bedarf an einer qualifizierten Signatur (E3) einholen. Bei der PTB anfragen, ob sie einen RFC-3161-Zeitstempeldienst dafür anbietet (E2).
 
 ## Reihenfolge
 
-Erledigt: Whitepaper 0.1, Pakete 3 und 4, Paket 5 bis auf Formatanpassung und lesbare Fassung. Als Nächstes Core 0.24.0 veröffentlichen und die GUI anpassen. Parallel E2 und E6 klären und Whitepaper 0.2 schreiben. Danach Paket 7 (ChargyCore.NET), dann 6 (Prüfdienst), dann 8 (WebApp). Paket 9 hängt an E3 und kann jederzeit beginnen.
+Erledigt: Whitepaper 0.1, Pakete 3 und 4, Paket 5 bis auf Formatanpassung und lesbare Fassung. Als Nächstes Core 0.24.0 veröffentlichen und die GUI anpassen. Parallel bei der PTB den Zeitstempeldienst anfragen, die offenen Punkte von E6 klären und Whitepaper 0.2 schreiben. Danach Paket 7 (ChargyCore.NET), dann 6 (Prüfdienst), dann 8 (WebApp). Paket 9 hängt an E3 und kann jederzeit beginnen.
