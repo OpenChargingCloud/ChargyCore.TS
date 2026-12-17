@@ -389,6 +389,8 @@ These are claims that tell a reviewer which build to obtain for the replay.
 [Endorsements](documentation/EvidenceEndorsements.md) let the application and,
 for example, a calibration officer sign the unchanged package afterwards,
 stating whether they replayed it. Later timestamps in the long-term chain cover them.
+Run `node scripts/create-endorsement-example.mjs` after building for example
+files of a desktop application, a verification service and a signed refusal.
 
 ## Long-term verification
 

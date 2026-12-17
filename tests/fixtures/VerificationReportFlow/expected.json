@@ -1,0 +1,132 @@
+{
+  "step1-export.vep": {
+    "opens": true,
+    "manifestSignature": "unsigned",
+    "createdAt": "2026-11-02T10:00:00.000Z",
+    "software": {
+      "name": "@open-charging-cloud/chargy-core",
+      "version": "0.24.0"
+    },
+    "application": {
+      "name": "ChargyWebApp",
+      "version": "1.6.0",
+      "commit": null
+    },
+    "replay": {
+      "findingsMatch": true,
+      "policyMatches": true,
+      "differences": []
+    }
+  },
+  "step1-deviating.vep": {
+    "opens": true,
+    "manifestSignature": "unsigned",
+    "createdAt": "2026-11-02T10:00:00.000Z",
+    "software": {
+      "name": "@open-charging-cloud/chargy-core",
+      "version": "0.24.0"
+    },
+    "application": {
+      "name": "ChargyWebApp",
+      "version": "1.6.0",
+      "commit": null
+    },
+    "replay": {
+      "findingsMatch": false,
+      "policyMatches": false,
+      "differences": [
+        "/@context",
+        "/policy/meterKeyTrustSha256",
+        "/policySha256",
+        "/sessions/0/dimensions/keyTrust",
+        "/sessions/0/dimensions/keyEvidence"
+      ]
+    }
+  },
+  "step1-tampered.vep": {
+    "opens": false,
+    "error": "VEP input differs from report: inputs/0001.bin"
+  },
+  "step2-endorsed.vepl": {
+    "opens": true,
+    "endorsements": [
+      {
+        "role": "service",
+        "signature": "verified",
+        "statement": "replayed",
+        "authority": "Example Open Source Services",
+        "findingsMatch": true,
+        "applicationCheck": "knownRelease",
+        "coveringTimeRounds": [
+          0
+        ],
+        "differences": []
+      }
+    ],
+    "time": {
+      "context": "https://open.charging.cloud/contexts/evqi/longTermVerification/v4",
+      "manifest": null,
+      "reproduced": true,
+      "preservation": "preserved",
+      "firstProvenAt": "2026-11-02T10:05:00.050Z"
+    }
+  },
+  "step2-refused.vepl": {
+    "opens": true,
+    "endorsements": [
+      {
+        "role": "service",
+        "signature": "verified",
+        "statement": "replayed",
+        "authority": "Example Open Source Services",
+        "findingsMatch": false,
+        "applicationCheck": "knownRelease",
+        "coveringTimeRounds": [
+          0
+        ],
+        "differences": [
+          "/@context",
+          "/policy/meterKeyTrustSha256",
+          "/policySha256",
+          "/sessions/0/dimensions/keyEvidence",
+          "/sessions/0/dimensions/keyTrust"
+        ]
+      }
+    ],
+    "time": {
+      "context": "https://open.charging.cloud/contexts/evqi/longTermVerification/v4",
+      "manifest": null,
+      "reproduced": true,
+      "preservation": "preserved",
+      "firstProvenAt": "2026-11-02T10:05:00.050Z"
+    }
+  },
+  "step2-unknown-service.vepl": {
+    "opens": true,
+    "endorsements": [
+      {
+        "role": "service",
+        "signature": "unknownSigner",
+        "statement": "replayed",
+        "authority": "Example Open Source Services",
+        "findingsMatch": true,
+        "applicationCheck": "knownRelease",
+        "coveringTimeRounds": [
+          0
+        ],
+        "differences": []
+      }
+    ],
+    "time": {
+      "context": "https://open.charging.cloud/contexts/evqi/longTermVerification/v4",
+      "manifest": null,
+      "reproduced": true,
+      "preservation": "preserved",
+      "firstProvenAt": "2026-11-02T10:05:00.050Z"
+    }
+  },
+  "step2-wrong-package.vepl": {
+    "opens": false,
+    "error": "Endorsement does not bind this evidence package"
+  }
+}

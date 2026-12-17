@@ -29,7 +29,7 @@ import {
     createTimeRoundRequest, createVerificationDecisionLog, createVerificationEvidencePackage, decodeVerificationEvidencePackage,
     encodeVerificationReportToMcbor, evidenceEndorsementContentType, evidenceEndorsementContext, extractOriginalEvidencePackage,
     longTermKeyId, longTermReportContextV4, normalizeApplicationIdentity, previewEvidenceEndorsement, reproduceEvidencePackage, rfc3161KeyId, signEvidenceTimeRequest, signTimeRound,
-    verificationSoftware, verifyEvidenceEndorsements, verifyLongTermEvidence, type IApplicationIdentityInput,
+    verificationReportDifferences, verificationSoftware, verifyEvidenceEndorsements, verifyLongTermEvidence, type IApplicationIdentityInput,
     type IEvidencePackageTrust, type ILongTermPolicy, type IMeterKeyTrustPolicy
 } from "@open-charging-cloud/chargy-core";
 import bindings from "./fixtures/VerificationReport/historical.key-policy.json";
@@ -431,6 +431,54 @@ describe("Endorsements of a Verification Evidence Package", () => {
         expect(assessment?.claim.replay?.actualReportDigest).toBe("SHA-256:" + sha256(canonicalJSONBytes(refused.actualReport)));
         expect(assessment?.claim.replay?.originalReportDigest).toBe("SHA-256:" +
             sha256(canonicalJSONBytes(decodeVerificationEvidencePackage(submitted, unsigned).report)));
+    });
+
+    test("keeps the signer's replayed report in the chain, bound by the signed digest", async () => {
+        const submitted = await createVerificationEvidencePackage([file], { application,
+            verification: { ...verification, createdAt: new Date(year(2025)) } });
+        const refused = await reproduceEvidencePackage(submitted, { trust: unsigned, verification: {} });
+        const accepted = await reproduceEvidencePackage(submitted, { trust: unsigned, verification });
+        const refusal = createEvidenceEndorsement(submitted, { role: "service", statement: "replayed", reproduction: refused }, service);
+        const chain = appendEvidenceEndorsement(submitted, refusal, refused.actualReport);
+        expect([...decodeEvidenceArchive(chain).keys()].sort()).toEqual(["endorsements/0001.cose", "endorsements/0001.report.json", "evidence.vep"]);
+        // Later entries and a time round keep it; the endorsement it belongs to binds it.
+        const stamped = stamp(chain, 2027);
+        const request = createTimeRoundRequest(stamped);
+        const archive = appendTimeRound(stamped, request, [signTimeRound(request, year(2028), 10, clock)]);
+        const [assessment] = verifyEvidenceEndorsements(archive, { endorsers: [{ role: "service", key: service.publicKey() }] }).endorsements;
+        expect(assessment).toMatchObject({ signature: "verified", report: refused.actualReport, coveringTimestamps: [0], coveringTimeRounds: [0] });
+        const packaged = decodeVerificationEvidencePackage(submitted, unsigned).report;
+        expect(verificationReportDifferences(packaged, assessment?.report ?? packaged))
+            .toEqual({ differences: refused.differences, truncated: refused.truncated });
+        expect(verifyEvidenceEndorsements(submitted, { endorsers: [] }).endorsements).toEqual([]);
+        // Only the report whose digest the endorsement signed, only beside a replayed endorsement, only canonical.
+        expect(() => appendEvidenceEndorsement(submitted, refusal, accepted.actualReport)).toThrow("actualReportDigest");
+        const acknowledged = createEvidenceEndorsement(submitted, { role: "officer", statement: "acknowledged" }, officer);
+        expect(() => appendEvidenceEndorsement(submitted, acknowledged, refused.actualReport)).toThrow("belongs to the replayed endorsement");
+        const entries = decodeEvidenceArchive(chain);
+        const report = entries.get("endorsements/0001.report.json") ?? new Uint8Array();
+        const changed = (name: string, bytes: Uint8Array | undefined): Uint8Array => {
+            const copy = new Map(entries);
+            if (bytes) copy.set(name, bytes); else copy.delete(name);
+            return encodeEvidenceArchive(copy);
+        };
+        const flipped = report.slice();
+        flipped[flipped.length - 3] = (flipped.at(-3) ?? 0) ^ 1;
+        expect(() => verifyEvidenceEndorsements(changed("endorsements/0001.report.json", flipped), endorsers)).toThrow();
+        const spaced = new TextEncoder().encode(JSON.stringify(refused.actualReport, null, 1));
+        expect(() => verifyEvidenceEndorsements(changed("endorsements/0001.report.json", spaced), endorsers)).toThrow("actualReportDigest");
+        // Even a signer that signed the digest of a non-canonical report cannot store it.
+        const claim = { ...(assessment?.claim ?? {}), replay: { ...assessment?.claim.replay, actualReportDigest: "SHA-256:" + sha256(spaced) } };
+        const odd = signEvidencePayload(jsonToMcbor(claim as unknown as JsonValue, { readings: () => false }), service, evidenceEndorsementContentType);
+        const oddEntries = new Map(entries);
+        oddEntries.set("endorsements/0001.cose", odd);
+        oddEntries.set("endorsements/0001.report.json", spaced);
+        expect(() => verifyEvidenceEndorsements(encodeEvidenceArchive(oddEntries), endorsers)).toThrow("canonical");
+        expect(() => verifyEvidenceEndorsements(changed("endorsements/0002.report.json", report), endorsers)).toThrow("Unexpected entry");
+        const orphan = new Map(entries);
+        orphan.delete("endorsements/0001.cose");
+        expect(() => verifyEvidenceEndorsements(encodeEvidenceArchive(orphan), endorsers)).toThrow();
+        expect(accepted.findingsMatch).toBe(true);
     });
 
     test("previews exactly the payload that a signature covers, with the same checks", async () => {

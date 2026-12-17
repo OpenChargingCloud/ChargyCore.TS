@@ -73,7 +73,7 @@ These decisions shape packages 3 to 9. The white paper (package 2) presents open
   2. It requests a verification report with a button.
   3. The WebApp creates the package locally, unsigned and with its application identity. After the notice and confirmation in D6, it sends the package to the verification service.
   4. The service replays the package with an implementation of its own, such as ChargyCore.NET, and adds its identity and its result.
-  5. If the findings match (`findingsMatch` and `policyMatches`), the service signs an endorsement with the role `service`. If they differ, it signs a refusal: an endorsement with `findingsMatch: false` that binds the digest of its replayed report. It returns that report along with it, so anyone can recompute the differences (G8, decided on 17 December).
+  5. If the findings match (`findingsMatch` and `policyMatches`), the service signs an endorsement with the role `service`. If they differ, it signs a refusal: an endorsement with `findingsMatch: false` that binds the digest of its replayed report. It stores that report in the chain beside the endorsement, so anyone can recompute the differences (G8, decided on 17 December).
 
   GraphDefined operates the verification service as an open source service provider. The signature is therefore a statement by a third party, not by the authority. The public key of the service must be known through a separate channel.
 
@@ -273,6 +273,7 @@ Open, found while building the GUI on 17 December:
 
   *Done on 17 December (ChargyGUI.TS `601af41`).* Every endorsement now shows `reproduced`, `reportMatches`, `findingsMatch`, `policyMatches` with `policySha256`, `manifestSignature` and both report digests. `VerificationReview.packageSha512` takes the digest every endorsement binds from Core.
 - [ ] Adapt to the changes of 17 December made before 0.24.0 was published (G4, G6, G8): the digest fields with the algorithm in the value, `archivedPolicyDigest`, a display of `applicationCheck`, and a signed refusal shown as a refusal, not as a confirmation.
+- [ ] Test against the fixtures in [tests/fixtures/VerificationReportFlow](../tests/fixtures/VerificationReportFlow/README.md): export, reload, deviation, tampering, and the service's answers with `expected.json`. The service's report now travels in the chain beside its endorsement (`endorsements/NNNN.report.json`), not as a separate file.
 - [ ] Check the service's time round with long-term report v4 instead of reporting it as unchecked (G1), and take the preview from `previewEvidenceEndorsement` instead of assembling it (G5).
 - **Acceptance:** Tests against the fixtures from Core, and a package created in the GUI is replayed with a separately installed Core version. *Open:* that replay, once Core 0.24.0 is published.
 
@@ -304,7 +305,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - The GUI defines only three outcomes (`endorsed`, `refused`, `failed`) and leaves the wire format to the host.
 - [x] **G8 Refusals.** *Decided on 17 December:*
   - The service signs a refusal: an endorsement with `findingsMatch: false`. The format already allowed it; nothing changed.
-  - It returns its own replayed report. The signature binds the report's digest (`actualReportDigest`), so anyone can check the report and recompute the differences.
+  - It stores its own replayed report in the chain beside its endorsement (`endorsements/NNNN.report.json`). The signature binds the report's digest (`actualReportDigest`), so anyone can check the report and recompute the differences with `verificationReportDifferences`.
   - A `differences` list in the answer is a convenience and is not signed. Its shape is part of G7. The GUI assumes Core's JSON Pointers into the report, capped and with a `truncated` flag.
 - [ ] **G9 What the service accepts.**
   - Only a `.vep`, or also a `.vepl` with earlier signatures, for example an officer's.

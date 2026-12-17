@@ -21,8 +21,10 @@ import { bytesEqual, CoseSign1, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
 import { signEvidencePayload } from "./EvidenceCose";
-import { checkEndorsementBinding, packageBinding, parseEndorsementEnvelope, type IEndorsementEnvelope, type IPackageBinding }
-    from "./EvidenceEndorsementFormat";
+import {
+    checkEndorsementBinding, endorsementDigest, endorsementDigestAlgorithm, packageBinding, parseEndorsementEnvelope,
+    type IEndorsementEnvelope, type IPackageBinding
+} from "./EvidenceEndorsementFormat";
 
 export const evidenceTimestampContext = "https://open.charging.cloud/contexts/evqi/evidenceTimestamp/v1";
 export const evidenceTimestampContentType = "application/vnd.openchargingcloud.evqi-evidence-timestamp+cbor";
@@ -41,7 +43,7 @@ interface IChain {
     /** Every chain entry in order. Each timestamp covers the original and all earlier entries. */
     readonly entries: Uint8Array[];
     readonly tokens: { bytes: Uint8Array; stamp: IStamp; keyId: string; position: number }[];
-    readonly endorsements: (IEndorsementEnvelope & { readonly position: number })[];
+    readonly endorsements: (IEndorsementEnvelope & { readonly position: number; report: Uint8Array | null })[];
 }
 
 /** Shared limit for timestamps and endorsements in one chain. */
@@ -53,6 +55,11 @@ function path(i: number): string {
 function endorsementPath(i: number): string {
     return "endorsements/" + String(i + 1).padStart(4, "0") + ".cose";
 }
+/** The replayed report a `replayed` endorsement binds by `actualReportDigest`, stored beside it. */
+function reportPath(i: number): string {
+    return "endorsements/" + String(i + 1).padStart(4, "0") + ".report.json";
+}
+const reportPattern = /^endorsements\/\d{4}\.report\.json$/u;
 
 export function instant(time: number): boolean {
     return Number.isSafeInteger(time) && time >= 0 && time <= 8640000000000000;
@@ -132,8 +139,21 @@ function endorse(chain: IChain, bytes: Uint8Array, binding: IPackageBinding): vo
     const envelope = parseEndorsementEnvelope(bytes);
     checkEndorsementBinding(envelope.endorsement, binding);
     if (chain.endorsements.some(e => bytesEqual(e.bytes, bytes))) throw new Error("Repeated endorsement");
-    chain.endorsements.push({ ...envelope, position: chain.entries.length });
+    chain.endorsements.push({ ...envelope, position: chain.entries.length, report: null });
     chain.entries.push(bytes);
+}
+
+// Not a chain entry of its own: the signed digest in the endorsement binds it, and every
+// later timestamp covers that endorsement. Structure only: `verifyEvidenceEndorsements`
+// parses it and requires the canonical form of a verification report.
+function attachReport(chain: IChain, report: Uint8Array): void {
+    const endorsement = chain.endorsements.at(-1);
+    const digest = endorsement?.endorsement.replay?.actualReportDigest;
+    if (endorsement?.position !== chain.entries.length - 1 || digest === undefined)
+        throw new Error("A replayed report belongs to the replayed endorsement just before it");
+    if (endorsementDigest(endorsementDigestAlgorithm(digest), report) !== digest)
+        throw new Error("Replayed report does not match the endorsement's actualReportDigest");
+    endorsement.report = report;
 }
 
 /** Structural checks only. Authentication is always performed by verifyLongTermEvidence. */
@@ -145,17 +165,27 @@ export function readEvidenceChain(bytes: Uint8Array): IChain {
             throw new Error("Expected an evidence package");
         return { original: Uint8Array.from(bytes), entries: [], tokens: [], endorsements: [] };
     }
-    if (entries.size < 2 || entries.size > maxTokens + 1) throw new Error("Invalid timestamp count");
+    const reports = [...entries.keys()].filter(name => reportPattern.test(name)).length;
+    const count = entries.size - 1 - reports;
+    if (count < 1 || count > maxTokens) throw new Error("Invalid timestamp count");
     const chain: IChain = { original, entries: [], tokens: [], endorsements: [] };
     const cache = chainDigestCache();
     const binding = packageBinding(original);
-    for (let i = 0; i < entries.size - 1; i++) {
+    let attached = 0;
+    for (let i = 0; i < count; i++) {
         const token = entries.get(path(i));
         const endorsement = entries.get(endorsementPath(i));
-        if (token && !endorsement) collect(chain, token, cache);
-        else if (endorsement && !token) endorse(chain, endorsement, binding);
-        else throw new Error("Unexpected entry or missing timestamp");
+        const report = entries.get(reportPath(i));
+        if (token && !endorsement && !report) collect(chain, token, cache);
+        else if (endorsement && !token) {
+            endorse(chain, endorsement, binding);
+            if (report) {
+                attachReport(chain, report);
+                attached++;
+            }
+        } else throw new Error("Unexpected entry or missing timestamp");
     }
+    if (attached !== reports) throw new Error("Unexpected entry or missing timestamp");
     return chain;
 }
 
@@ -163,6 +193,7 @@ function encodeChain(chain: IChain): Uint8Array {
     const entries = new Map([[originalPath, chain.original]]);
     const endorsements = new Set(chain.endorsements.map(e => e.position));
     chain.entries.forEach((bytes, i) => { entries.set(endorsements.has(i) ? endorsementPath(i) : path(i), bytes); });
+    for (const { position, report } of chain.endorsements) if (report) entries.set(reportPath(position), report);
     return encodeEvidenceArchive(entries);
 }
 
@@ -185,13 +216,10 @@ export function appendEvidenceTimestamp(bytes: Uint8Array, token: Uint8Array): U
     return encodeChain(chain);
 }
 
-/**
- * Append a signed endorsement to a VEP or to its serial timestamp chain. Every
- * later timestamp covers it. Parallel time rounds wrap the chain and must be
- * added afterwards. Structural checks only, see `verifyEvidenceEndorsements`.
- */
-export function appendEvidenceEndorsement(bytes: Uint8Array, endorsement: Uint8Array): Uint8Array {
+/** Internal, see `appendEvidenceEndorsement`. `report` is the canonical JSON of the replayed report. */
+export function appendEndorsementEntry(bytes: Uint8Array, endorsement: Uint8Array, report?: Uint8Array): Uint8Array {
     const chain = readEvidenceChain(bytes);
     endorse(chain, Uint8Array.from(endorsement), packageBinding(chain.original));
+    if (report !== undefined) attachReport(chain, report);
     return encodeChain(chain);
 }

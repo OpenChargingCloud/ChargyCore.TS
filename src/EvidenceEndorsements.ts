@@ -25,9 +25,10 @@ import {
     evidenceEndorsementContext, maxEndorsementBytes, packageBinding,
     type ApplicationCheckResult, type EndorsementRole, type IEvidenceEndorsement
 } from "./EvidenceEndorsementFormat";
-import { longTermKeyId, readEvidenceChain } from "./EvidenceTimestamps";
+import { appendEndorsementEntry, longTermKeyId, readEvidenceChain } from "./EvidenceTimestamps";
 import { readTimeArchive } from "./TimeRounds";
 import { verificationSoftware } from "./VerificationReport";
+import { parseVerificationReport, serializeVerificationReport, type IVerificationReport } from "./VerificationReportSchema";
 import { replayRecordOf, type IEvidenceReproduction } from "./VerificationEvidencePackage";
 
 interface IEndorsementCommon {
@@ -123,6 +124,31 @@ function endorsementOf(evidence: Uint8Array, input: IEvidenceEndorsementInput): 
     return endorsement;
 }
 
+/**
+ * Append a signed endorsement to a VEP or to its serial timestamp chain. Every
+ * later timestamp covers it. Parallel time rounds wrap the chain and must be
+ * added afterwards. Structural checks only, see `verifyEvidenceEndorsements`.
+ *
+ * `replayedReport` stores the report of a `replayed` endorsement beside it, such as
+ * the `actualReport` of the signer's replay. Its digest must equal the signed
+ * `actualReportDigest`. Keep it for a refusal: it shows what the signer found.
+ */
+export function appendEvidenceEndorsement(bytes: Uint8Array, endorsement: Uint8Array, replayedReport?: IVerificationReport): Uint8Array {
+    return appendEndorsementEntry(bytes, endorsement,
+        replayedReport === undefined ? undefined : new TextEncoder().encode(serializeVerificationReport(replayedReport)));
+}
+
+function storedReport(bytes: Uint8Array): IVerificationReport {
+    try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        const report = parseVerificationReport(text);
+        if (serializeVerificationReport(report) === text) return report;
+    } catch {
+        // Reported below.
+    }
+    throw new Error("Invalid replayed report: expected a canonical verification report");
+}
+
 export interface IEndorsementTrust {
     /** Locally selected keys per role. Never taken from the archive or the endorsement. */
     readonly endorsers: readonly { readonly role: EndorsementRole; readonly key: CoseKey }[];
@@ -139,6 +165,11 @@ export interface IEndorsementAssessment {
     readonly algorithm: string | null;
     /** Claims of the signer. Authenticated only when `signature` is `verified`. */
     readonly claim: IEvidenceEndorsement;
+    /**
+     * The signer's replayed report stored with a `replayed` endorsement, or null. Its digest
+     * equals `claim.replay.actualReportDigest`, so it is as authentic as the claim.
+     */
+    readonly report: IVerificationReport | null;
     /** Indices into the serial timestamps that come after this endorsement. */
     readonly coveringTimestamps: readonly number[];
     /** Indices into the parallel time rounds. Each round covers the whole chain. */
@@ -170,7 +201,7 @@ export function verifyEvidenceEndorsements(bytes: Uint8Array, trust: IEndorsemen
     const archive = readTimeArchive(bytes);
     const chain = readEvidenceChain(archive.base);
     const rounds = archive.rounds.map((_, i) => i);
-    const endorsements = chain.endorsements.map(({ endorsement, keyId, bytes: envelope, position }) => {
+    const endorsements = chain.endorsements.map(({ endorsement, keyId, bytes: envelope, position, report: attached }) => {
         const entry = trusted.get(keyId);
         let signature: EndorsementSignature = "unknownSigner";
         let algorithm: string | null = null;
@@ -182,7 +213,8 @@ export function verifyEvidenceEndorsements(bytes: Uint8Array, trust: IEndorsemen
                 signature = entry.roles.has(endorsement.role) ? "verified" : "roleMismatch";
             }
         }
-        return { position, keyId, signature, algorithm, claim: endorsement,
+        const report = attached === null ? null : storedReport(attached);
+        return { position, keyId, signature, algorithm, claim: endorsement, report,
             coveringTimestamps: chain.tokens.flatMap((token, i) => token.position > position ? [i] : []),
             coveringTimeRounds: rounds };
     });

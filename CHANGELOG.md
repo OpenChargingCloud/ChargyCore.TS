@@ -79,6 +79,11 @@ versions and are always listed first below.
   - A verification service also signs a refusal. The endorsement then records
     `findingsMatch: false` and binds the digest of the service's replayed
     report, so its differences can be recomputed.
+  - `appendEvidenceEndorsement(chain, endorsement, report)` stores the signer's
+    replayed report beside a `replayed` endorsement as
+    `endorsements/NNNN.report.json`, bound by `actualReportDigest`.
+    `verifyEvidenceEndorsements` returns it as `report`, and
+    `verificationReportDifferences` compares it with the packaged report.
   - `reproduceEvidencePackage` also returns `findingsMatch`: the reports are
     equal apart from `software`. Another version or implementation, such as
     ChargyCore.NET, can match the findings, never the report bytes.
@@ -96,6 +101,12 @@ versions and are always listed first below.
 
 ### Internal
 
+- Fixtures of the verification report flow in
+  `tests/fixtures/VerificationReportFlow/`: export and reload of a report,
+  and the answers of a verification service, with the expected results.
+  `tests/VerificationReportFlow.tests.ts` regenerates and compares them.
+- `scripts/create-endorsement-example.mjs` writes example files of a desktop
+  application, a verification service and a signed refusal.
 - The signed software audit workflow signs only when the environment variable
   `CHARGY_AUDIT_SIGNER_SHA256` of `software-audit-release` is set. Without it,
   the release tag keeps the checked, unsigned audit candidate as the workflow

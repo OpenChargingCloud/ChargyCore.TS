@@ -9,6 +9,34 @@ COSE_Sign1 document over a digest of the package. It is stored as an entry
 of the [long-term timestamp chain](LongTermVerification.md), so every later
 timestamp covers it. The package itself stays byte-identical.
 
+## Reproduce the example
+
+After installing the project dependencies, run
+
+```sh
+npm run build
+node scripts/create-endorsement-example.mjs
+```
+
+The [example](../scripts/create-endorsement-example.mjs) writes signed
+packages, chains and assessments to `artifacts/endorsement-example/`, with a
+`README.md` that lists each file and the key ID of each test key. All keys are
+publicly known test keys. All times are simulated.
+
+| Scenario | Files | Result |
+| --- | --- | --- |
+| Desktop application | `desktop.*` | A signed package with application identity, an application and an officer endorsement, two timestamps. The officer's preview equals the signed claim. Long-term report v1, `preserved`. |
+| Verification service | `service*` | An unsigned package of a web application. The service replays it, signs with `applicationCheck: knownRelease` and adds a time round of two authorities. Long-term report v4 with `manifest: null`, signed by an auditor. |
+| Signed refusal | `refusal*` | The service replays without the meter-key trust, so the findings differ. It signs `findingsMatch: false` and stores its report in the chain, which shows the differences. |
+
+Two runs produce byte-identical files.
+
+For tests of an application, [tests/fixtures/VerificationReportFlow](../tests/fixtures/VerificationReportFlow/README.md)
+holds the flow of a web application and a verification service as checked-in
+fixtures: an exported report, a deviating and a tampered one, and the service's
+answers, confirmed, refused, by an unknown key and for another package. Its
+`expected.json` lists what an application has to show for each.
+
 ## Create, append and check
 
 ```ts
@@ -90,12 +118,13 @@ const endorsement = createEvidenceEndorsement(submitted, {
     // Only for a package with an application identity.
     applicationCheck: { result: "knownRelease", reference: releaseManifestBytes }
 }, serviceKey);
-const chain = appendEvidenceEndorsement(submitted, endorsement);
+// The service's own report goes into the chain beside its endorsement.
+const chain = appendEvidenceEndorsement(submitted, endorsement, reproduction.actualReport);
 // A time round, not a serial timestamp: only a round gives quorum evidence,
 // and only a round can hold an RFC 3161 token, for example the PTB's.
 const request = createTimeRoundRequest(chain);
 const tokens = await fetchFromTimeAuthorities(request);  // RFC 3161 and COSE, by the service's backend
-return { archive: appendTimeRound(chain, request, tokens), report: reproduction.actualReport };
+return appendTimeRound(chain, request, tokens);
 
 // In the web application:
 const endorsements = verifyEvidenceEndorsements(archive, { endorsers: [{ role: "service", key: knownServiceKey }] });
@@ -110,9 +139,11 @@ The service signs a refusal as well. If the findings differ, the endorsement
 records `findingsMatch: false`, and nothing else in it reads as a
 confirmation. A refusal is therefore no longer an unauthenticated claim of
 whoever answered: the signature binds the digest of the service's replayed
-report (`actualReportDigest`). Anyone who receives that report can check it
-against the digest and recompute the differences to the packaged report. The
-list of differences itself is not signed.
+report (`actualReportDigest`). The service stores that report in the chain
+beside its endorsement, so the archive explains the refusal on its own.
+`verifyEvidenceEndorsements` returns it as `report`, and
+`verificationReportDifferences(packagedReport, report)` recomputes where it
+differs. The list of differences itself is not signed.
 
 The service key belongs to the operator of the service. Time authorities, for
 example the PTB, then stamp the chain in a time round. Each must use a key of
@@ -203,6 +234,14 @@ A timestamp covers the original package and every earlier entry, endorsements
 included. An endorsement can therefore be added after a timestamp without
 breaking the chain, and the next timestamp covers it.
 
+- A `replayed` endorsement can carry the signer's replayed report as
+  `endorsements/NNNN.report.json`, with the same number. It is not an entry of
+  its own: it takes no position and is not hashed by timestamps directly. The
+  canonical JSON must have exactly the digest `replay.actualReportDigest`, so
+  the signature binds it, and every later timestamp covers that signature.
+  `appendEvidenceEndorsement(chain, endorsement, report)` adds it. A report
+  beside an `acknowledged` endorsement, beside a timestamp or with another
+  digest is rejected.
 - A chain without endorsements is unchanged. Decoders before 0.24.0 reject a
   chain with endorsements as having an unexpected entry.
 - `appendEvidenceEndorsement` rejects an endorsement of another package, a

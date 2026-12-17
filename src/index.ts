@@ -95,7 +95,7 @@ export { verificationReportContentType, encodeVerificationReportToMcbor, decodeV
          signVerificationReportCose, verifyVerificationReportCose, type VerificationReportCoseResult } from "./VerificationReportCose";
 export {
     evidencePackageContext, evidencePackageContextV2, evidenceManifestContentType, evidencePolicySha256, createVerificationEvidencePackage,
-    decodeVerificationEvidencePackage, reproduceEvidencePackage, type SoftwareEvidence, type IEvidenceArtifact,
+    decodeVerificationEvidencePackage, reproduceEvidencePackage, verificationReportDifferences, type SoftwareEvidence, type IEvidenceArtifact,
     type IEvidenceManifest, type IEvidencePackageOptions, type IEvidencePackageTrust, type IOpenedEvidencePackage,
     type IEvidenceReproduction, type EvidenceReplayOptions
 } from "./VerificationEvidencePackage";
@@ -106,7 +106,7 @@ export {
     type IApplicationIdentityInput
 } from "./ApplicationIdentity";
 export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceTimeRequest, signEvidenceTimeRequest,
-         appendEvidenceTimestamp, appendEvidenceEndorsement, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
+         appendEvidenceTimestamp, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
 } from "./EvidenceTimestamps";
 export {
     evidenceEndorsementContext, evidenceEndorsementContentType, endorsementRoles, endorsementStatements,
@@ -115,7 +115,7 @@ export {
     type EndorsementDigestAlgorithm, type ApplicationCheckResult, type IApplicationCheck
 } from "./EvidenceEndorsementFormat";
 export {
-    createEvidenceEndorsement, previewEvidenceEndorsement, verifyEvidenceEndorsements, type IEvidenceEndorsementInput, type IEndorsementTrust,
+    appendEvidenceEndorsement, createEvidenceEndorsement, previewEvidenceEndorsement, verifyEvidenceEndorsements, type IEvidenceEndorsementInput, type IEndorsementTrust,
     type EndorsementSignature, type IEndorsementAssessment, type IEndorsementsAssessment
 } from "./EvidenceEndorsements";
 export { createTimeRoundRequest, timeRoundBytes, signTimeRound, appendTimeRound, extractOriginalEvidencePackage,

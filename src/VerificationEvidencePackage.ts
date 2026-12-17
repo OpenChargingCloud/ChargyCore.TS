@@ -334,6 +334,17 @@ function compare(expected: unknown, actual: unknown, path: string, result: strin
     }
 }
 
+/**
+ * Where two verification reports differ: the first 100 paths in JSON Pointer notation.
+ * Use it to show what a signer of a refusal found, from the report stored with its endorsement.
+ */
+export function verificationReportDifferences(expected: IVerificationReport, actual: IVerificationReport):
+    { readonly differences: readonly string[]; readonly truncated: boolean } {
+    const differences: string[] = [];
+    compare(expected, actual, "", differences);
+    return { differences: differences.slice(0, 100), truncated: differences.length > 100 };
+}
+
 export type EvidenceReplayOptions = { readonly trust: IEvidencePackageTrust } & (
     { readonly verification?: Omit<IVerificationReportOptions, "createdAt">; readonly approvedPolicySha256?: never } |
     { readonly approvedPolicySha256: string; readonly verification?: never }
@@ -388,10 +399,10 @@ export async function replayWithSessions(
     const findings = (report: IVerificationReport): string =>
         canonicalJSONStringify(Object.fromEntries(Object.entries(report).filter(([key]) => key !== "software")));
     const findingsMatch = reportMatches || findings(originalReport) === findings(actualReport);
-    const differences: string[] = [];
-    if (!reportMatches) compare(originalReport, actualReport, "", differences);
+    const { differences, truncated } = reportMatches ? { differences: [], truncated: false }
+        : verificationReportDifferences(originalReport, actualReport);
     const result = { reproduced: policyMatches && reportMatches, policyMatches, reportMatches, findingsMatch, originalReport, actualReport,
-        differences: differences.slice(0, 100), truncated: differences.length > 100 };
+        differences, truncated };
     const digest = (json: string): string => bytesToHex(sha256(new TextEncoder().encode(json)));
     replays.set(result, Object.freeze({ packageSha512, reproduced: result.reproduced, reportMatches, policyMatches, findingsMatch,
         originalReportSha256: digest(original), actualReportSha256: digest(actual),
