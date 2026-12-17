@@ -1,0 +1,362 @@
+# Work plan for signed verification reports in the Chargy apps, and the white paper on them
+
+Status: 17 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 with application identity and endorsements is tagged (`v0.24.0`, `2664e15`) but not yet published on npm.
+
+**Goal:** Instead of a green tick, a Chargy app produces a verification report that anyone can trace. It contains the original data that was checked, the verification policy, the result, and the identity of the checking software with its hashes. It also carries the signature of a verification service that replayed the package with an independent implementation, and an independently signed time stamp. An officer of a calibration authority can add their own signature. The use case is described first in an English white paper.
+
+## 0. Findings: what exists and what is missing
+
+In ChargyCore.TS:
+
+- **Verification Report v1 to v4** (`src/VerificationReport*.ts`, [VerificationReport.md](VerificationReport.md)): JSON, mCBOR and COSE_Sign1. Only a fresh result of the same run can be signed.
+- **Verification Evidence Package** (`.vep`, [VerificationEvidencePackage.md](VerificationEvidencePackage.md)): a ZIP archive with:
+  - the original files,
+  - the verification policy,
+  - the report and the decision log,
+  - an optional build manifest and SBOM,
+  - a signed manifest.
+
+  A reviewer can replay it offline (`reproduceEvidencePackage`).
+- **Long-term archive** (`.vepl`, [LongTermVerification.md](LongTermVerification.md)): independent COSE time stamps, pinned RFC 3161 tokens, time quorums and renewal. The original VEP stays byte-identical.
+- **Software audit package** ([SoftwareAudit.md](SoftwareAudit.md)): a dossier for one build of ChargyCore.TS. Since 0.24.0, signing it in the release workflow is optional.
+
+In ChargyGUI.TS:
+
+- `VerificationReview` (`src/verificationEvidence.ts`) creates, opens, exports and replays VEPs.
+- `src/longTermReview.ts` shows long-term assessments.
+
+In ChargyCore.NET:
+
+- It verifies charging records, kept in line with ChargyCore.TS up to 0.22.2 and compared through ChargyConformanceTests.
+- It has no reports, evidence packages or endorsements yet.
+
+Missing on 16 December:
+
+1. **The apps use none of this.** ChargyWebApp, ChargyDesktopApp and ChargyMobileApp never call `VerificationReview`.
+2. **Application identity.** The report only names `software: { name, version }` of chargy-core. It does not record the version and hashes of the app, of the GUI package or of the bundle that was served.
+3. **The app's signing key.** Core signs with a COSE key that the caller passes in. Nobody has defined where an app in the browser would get this key, or what its signature would state.
+4. **Time stamps from the app.** Core deliberately makes no network calls. Nothing connects the app, a time stamp service and the archive.
+5. **The officer's signature.** There is no format for a person's additional signature over a finished package.
+6. **Human-readable record.** There is no printable, archivable document for the case file.
+7. **White paper.** No document describes the use case as a whole.
+
+Status on 17 December:
+
+- Items 2 and 5 are solved in Core (packages 3 and 4).
+- Item 3 is decided in D1, and the format is prepared for it.
+- Item 7 has a version 0.1.
+
+## 1. Decisions
+
+These decisions shape packages 3 to 9. The white paper (package 2) presents open points as alternatives.
+
+- [x] **D1 Key of the WebApp.** A page in the browser cannot hold a key that identifies the operator of the page.
+
+  *Decided on 17 December:* The WebApp does not sign. A verification service replays the package and signs it (formerly option b). The flow:
+  1. The calibration authority checks a record in the WebApp.
+  2. It requests a verification report with a button.
+  3. The WebApp creates the package locally, unsigned and with its application identity. After the notice and confirmation in D6, it sends the package to the verification service.
+  4. The service replays the package with an implementation of its own, such as ChargyCore.NET, and adds its identity and its result.
+  5. If the findings match (`findingsMatch` and `policyMatches`), the service signs an endorsement with the role `service`. If they differ, it does not sign and returns the differences.
+
+  GraphDefined operates the verification service as an open source service provider. The signature is therefore a statement by a third party, not by the authority. The public key of the service must be known through a separate channel.
+
+  Option (a), an installation key in the browser, only proves "the same installation". It is dropped for the WebApp. The role `application` remains available for Desktop and Mobile.
+- [x] **D2 Time stamp service.**
+
+  *Decided on 17 December:*
+  - The protocol is RFC 3161.
+  - The verification service fetches the time stamp right after it signs. The time stamp therefore covers the endorsement, and the upload in D6 covers this step as well.
+  - The time authority is the PTB.
+  - The time service is not hard-wired. Other RFC 3161 TSAs and GraphDefined's own time services remain usable, including the COSE time authority from Core. Several of them can be combined in a time quorum.
+
+  Each time service needs a key of its own. Core rejects a time authority whose key signed an endorsement in the chain. Since 0.24.0 this also applies to an RFC 3161 TSA.
+
+  The check compares keys, not organisations. A GraphDefined time stamp over a GraphDefined endorsement is therefore technically allowed, but it is not an independent statement. An independent statement needs the PTB or another third party.
+
+  *Still open:*
+  - whether and how the PTB offers the service,
+  - who takes care of long-term renewal.
+- [x] **D3 Officer's signature.**
+
+  *Decided on 17 December:*
+  - The format is an endorsement with the role `officer` (package 4).
+  - On the desktop the key sits on a smartcard or token accessed through PKCS#11. On mobile it sits in the keystore or the Secure Enclave.
+  - We do not build a qualified signature (PAdES) over the PDF in advance. Instead, we ask calibration authorities and the PTB whether one is needed (package 10).
+- [x] **D4 Human-readable record.** *Decided on 17 December:* PDF/A-3 with the `.vep` or `.vepl` embedded, based on `D:\Coding\PDF-A3`. The case file and the machine-readable evidence then stay one file.
+- [x] **D5 Title and location of the white paper.** *Done with version 0.1:*
+  - Folder: `ChargyVerificationReports/` in the Whitepapers repository.
+  - Title: "Signed Verification Reports: Reproducible Evidence for Market Surveillance with Chargy".
+  - Index entry: under "2.2 EVQI End-to-End Security", with the note (EU MID).
+- [ ] **D6 Upload and data handling at the verification service.** The upload is not an optional extra. It is the purpose of the request: the service can only replay and sign what it receives, so the whole package with the original records leaves the authority's computer.
+
+  *Partly decided on 17 December:*
+  - **No signature without upload.** An authority that wants the service signature sends the package. One that does not want to send it gets a report without a service signature, clearly labelled.
+  - **No consent dialog.** The WebApp does not ask for consent in the sense of a voluntary agreement. Before the upload it shows:
+    - what is sent,
+    - to whom (the operator),
+    - for what purpose,
+    - that the packages stay stored at the service.
+
+    The user then confirms the request itself, for example with "Send for verification and signature".
+  - **Storage.** For now there is no automatic deletion.
+  - **Logs.** Operational logs (access, error and debug logs) contain no charging data.
+  - **Signing journal.** Separately, the service keeps a signing journal as evidence of what it confirmed or refused, and when (package 6). The journal holds no charging data, only hashes and the issued signatures. It stays valid even if packages are deleted later.
+
+  *Still open:*
+  - The legal basis. Because the upload is necessary for the requested service, consent is probably the wrong basis; more likely the authority's own task, with the service working for it. To be checked, for packages and journal alike.
+  - Whether a data processing agreement with the authority is needed, or whether GraphDefined acts as a controller of its own.
+  - Retention period and deletion process for the packages.
+  - A separate, rather long retention period for the signing journal, set by how long its statements are legally needed.
+  - Location of the servers.
+
+## 2. White paper (English, concept paper)
+
+Location: `D:\Coding\OpenChargingTechnology\Whitepapers`. Header as in "Chargy in the Vehicle": status, version, point of contact, prototype.
+
+- [ ] Agree on the outline:
+  1. Summary
+  2. The problem: a green tick is not a record (what an authority can put into a case file today)
+  3. Roles: driver, operator, verifier, calibration officer, court expert, archive
+  4. What the report states and what it does not (signature ≠ key authorisation ≠ correct billing)
+  5. The evidence package: inputs, policy, report, decision log, software identity
+  6. Software identity: versions, bundle hashes, SBOM, reproducible build
+  7. Time: claimed, independently attested and evaluation time; RFC 3161 and renewal
+  8. Signatures: application, time authority, officer; what each one means
+  9. Reproduction by a third party, also years later
+  10. Workflow at a calibration authority, step by step, in Web, Desktop and Mobile
+  11. Human-readable record (PDF/A-3) and legal context (MessEG/MessEV, MID, eIDAS)
+  12. Privacy
+  13. Threats and limits
+  14. Status: built, planned, open questions
+- [x] Write version 0.1 (16 December 2026, `ChargyVerificationReports/README.md`, Whitepapers `66c7407`). Keep what is built strictly apart from what is planned, as in the other papers.
+- [x] Mark legal statements (evidential value, eIDAS levels, retention) as questions to calibration authorities and the PTB, not as findings (section 12).
+- [x] Entry in the repository's `README.md` (under 2.2, Whitepapers `66c7407`).
+- [ ] Version 0.2:
+  - section 3, 8 and 10: the verification service from D1;
+  - section 9: the role `service` and the independent implementation;
+  - section 7: the PTB via RFC 3161 and other time services from D2;
+  - section 8: smartcard and keystore for the officer's signature from D3;
+  - section 11: PDF/A-3 from D4;
+  - section 13: upload as the purpose of the request, notice, storage without automatic deletion, and the signing journal from D6;
+  - section 14: the operator as a third party, and an independence check that compares keys only;
+  - section 16: mark the decided points as decided.
+- **Caution:** The link to `TSP-over-OCPP.md` points to a paper that is not committed yet. The statements on laws and standards in sections 11 and 12 have not yet been checked against the texts.
+- **Acceptance:** After reading section 10, a reader without Chargy knowledge can retell the flow. After section 4, they can say what the report does not prove. Every "is built" statement links to code or a test.
+
+## 3. Core: identity of the checking application
+
+- [x] Define the application identity format:
+  - name, version and commit,
+  - hashes of the served files (SHA-256 and SHA-512),
+  - versions of chargy-core, chargy-gui and wwcp-poi,
+  - runtime.
+- [x] Decide where it is stored: a new artifact `software/application.json` in the VEP (manifest v2), or a new field in the report (v5). *Decided:* an artifact in the VEP with manifest v2. Reports v1 to v4 and packages without an application identity stay byte-identical.
+- [x] The decoder checks format and hash. It does not claim that the statements are true.
+- **Acceptance:**
+  - Create, open and replay a VEP with an application identity.
+  - Negative tests for a changed hash, a missing required field and an unknown manifest version.
+  - Old v1 VEPs stay readable.
+
+Built on 16 December 2026 and released in 0.24.0:
+
+- Code: `src/ApplicationIdentity.ts` and `src/VerificationEvidencePackage.ts`, requirement `CHARGY-VEP-002`.
+- Tests: `tests/ApplicationIdentity.tests.ts`.
+- Schemas: `verification-evidence-package-v2.schema.json` and `application-identity-v1.schema.json`.
+- Documentation: [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2).
+
+Chargy Core enters itself with the version that created the report and rejects any other version claimed for it. Decoders up to 0.23.0 reject v2 packages.
+
+## 4. Core: additional signatures over a finished package
+
+- [x] An "endorsement" as a COSE_Sign1 document of its own. It contains:
+  - the digest of the unchanged package,
+  - a role (application, service, officer),
+  - a statement: "replayed myself with software X" or "acknowledged",
+  - optionally the name of the authority and a case reference.
+- [x] Allow several endorsements side by side. Choose an envelope that works with the long-term archive, so that a time stamp also covers the endorsements. *Decided:* entries `endorsements/NNNN.cose` in the time stamp chain of the `.vepl`, numbered together with the time stamps.
+- [x] Verification: a locally chosen key per role, separate results per signature. An endorsement never makes a package more valid.
+- [x] Verification service from D1: role `service`, replay by another implementation, comparison of findings without the software field.
+- **Acceptance:**
+  - A package with an application signature and an officer's signature.
+  - Negative tests for a wrong package, a swapped role, an unknown key and a VEP changed afterwards.
+
+Built on 16 December 2026:
+
+- Code: `src/EvidenceEndorsementFormat.ts`, `src/EvidenceEndorsements.ts` and `src/EvidenceTimestamps.ts`, requirement `CHARGY-ENDORSE-001`.
+- Tests: `tests/EvidenceEndorsements.tests.ts`.
+- Schema: `evidence-endorsement-v1.schema.json`.
+- Documentation: [EvidenceEndorsements.md](EvidenceEndorsements.md).
+
+How it works:
+
+- **Statements.** An endorsement states either `replayed` ("replayed myself") or `acknowledged` ("acknowledged, not replayed"). `replayed` requires the result object of a local `reproduceEvidencePackage` for exactly this package, and it records a negative result too.
+- **Time stamps.** Every later time stamp covers an endorsement, so the authority can sign after the first time stamp. An endorsement key must not also be a time authority.
+- **Compatibility.** Chains without endorsements stay unchanged. Decoders up to 0.23.0 reject chains with endorsements.
+- **Package 9.** This also lays the ground for package 9: the officer's signature requires a replay, or states explicitly that none took place.
+
+Extended on 16 and 17 December 2026 for the verification service. This happened before 0.24.0 was published, so the format did not break.
+
+- A new role `service`, for a remote service that signs on behalf of its operator.
+- `replay.implementation` names the name and version of the replaying implementation, such as ChargyCore.NET. `replay.application` holds the full identity of the replaying application, which must list this implementation as a component.
+- `replay.policySha256` records the verification policy that was used. `replay.manifestSignature` records whether the manifest was authenticated (`unsigned` for a package from the WebApp).
+- `findingsMatch` in `reproduceEvidencePackage` and in the endorsement: the reports are equal except for `software`. A report names the software that created it, so another implementation can never reproduce it byte for byte.
+- The independence check also covers RFC 3161 TSAs pinned by certificate in the time quorum. It compares keys, not organisations.
+
+## 5. GUI: create, view and export a report
+
+- [x] Extend the existing `VerificationReview` with application identity, endorsements and time stamp requests.
+- [x] A "verification report" view showing:
+  - inputs with hashes,
+  - decisions per reading,
+  - software identity and times,
+  - signatures with what each one states,
+  - the limits of the report.
+- [ ] Export `.vep`, `.vepl`, the report as JSON and the human-readable record from D4. *Status:* `.vep`, `.vepl`, JSON, mCBOR and the decision log are built. The PDF/A-3 record from D4 is still missing.
+- [x] Texts in German and English.
+- [ ] Adapt to the final 0.24.0 format:
+  - `replay.core` → `replay.implementation`,
+  - `replay.application.name` → `replay.application.application.name`,
+  - a label of its own for the role `service`,
+  - show `findingsMatch` and `manifestSignature`.
+- **Acceptance:** Tests against the fixtures from Core, and a package created in the GUI is replayed with a separately installed Core version. *Open:* that replay, once Core 0.24.0 is published.
+
+Built on 16 December 2026 in ChargyGUI.TS:
+
+- Code: `src/verificationEvidence.ts` and `src/verificationReviewView.ts`.
+- Tests: `tests/verificationEndorsements.test.ts` and `tests/verificationReview.browser.ts`, audit section 5.5.
+
+How it works:
+
+- `VerificationReview` also opens `.vepl` and shows the application identity.
+- For an endorsement and for a time stamp it returns a new review of the same check each time.
+- The view derives the statement from the replay in the view: `replayed` with a result, otherwise `acknowledged`.
+- The host chooses role, key and texts.
+- For a time stamp only hashes leave the device.
+- The GUI requires Core 0.24.0.
+
+## 6. Verification service
+
+Operated by GraphDefined according to D1. The code is open source; where it lives is still to be decided.
+
+- [ ] **Interface.** Accept a package and replay it.
+  - If the findings match, return the chain with the endorsement.
+  - Otherwise, return the differences (`differences`) without a signature.
+  - Limit request size and rate.
+- [ ] **Replay with ChargyCore.NET** (package 7). Until then ChargyCore.TS can serve as a stopgap. Its signature then only shows that the browser was not tampered with; it does not show that an independent implementation agreed. The endorsement names the implementation in any case.
+- [ ] **Own policy and key trust.** The service uses its own verification policy and key trust, independent of the package. `policyMatches` must hold.
+- [ ] **Signing key.** The key sits in an HSM.
+  - Publish the public key and its fingerprint through a separate channel.
+  - Define key rollover and revocation.
+- [ ] **Time stamp** according to D2, right after signing:
+  - RFC 3161 from the PTB.
+  - Configurable time services: other TSAs, GraphDefined's own time services, the COSE time authority.
+  - Each with a key of its own, separate from the endorsement key.
+- [ ] **Data handling** according to D6: store packages without automatic deletion for now, and keep charging data out of operational logs.
+- [ ] **Signing journal.** It records every request, refusals included. Per request it holds:
+  - time of receipt,
+  - SHA-256 of the package,
+  - result (signed, or refused with the differences),
+  - implementation and version,
+  - hash of the policy,
+  - key ID,
+  - the issued endorsement and time stamp bytes.
+
+  How it is protected:
+  - **Append-only.** Each entry contains the hash of the previous one.
+  - **Regular time stamps.** The PTB or another time service time-stamps the current state regularly, so that not even the operator can insert, backdate or remove anything afterwards.
+  - **Optional publication.** The state can be published, with hashes only, as a transparency log, modelled on Core's checkpoints for meter keys.
+
+  The package itself lives in the separate package store, and the journal refers to it by hash.
+- **Acceptance:**
+  - An unsigned package from the WebApp is accepted, replayed and returned signed with the role `service`.
+  - A package with altered findings is not signed.
+  - Both requests appear in the signing journal. An entry changed or removed afterwards is detected against the last time stamp.
+  - The WebApp verifies the endorsement with the known service key.
+
+## 7. ChargyCore.NET: independent replay
+
+- [ ] Produce report v4 in canonical form, byte-identical to ChargyCore.TS except for `software`.
+- [ ] Read VEP v1 and v2. Take the verification policy from the archived policy JSON, replay, and determine `reportMatches`, `policyMatches` and `findingsMatch` as Core does.
+- [ ] When reading and producing reports, follow the decoder's rules, not only the JSON schemas. The report schemas v1 to v4 only check the shape. In addition, `parseVerificationReport` in `src/VerificationReportSchema.ts` rejects:
+  - duplicate JSON members,
+  - lone surrogates in texts,
+  - invalid timestamps,
+  - a wrong `policySha256`,
+  - sessions without a record,
+  - inconsistent reading counts,
+  - contradictory key evidence, energy balances and OCMF data.
+
+  The same applies to application identity and endorsements. Only the decoder checks:
+  - canonical form, ordering and uniqueness,
+  - the implementation's component,
+  - text lengths in UTF-16 code units.
+- [ ] Produce endorsements in format v1 (COSE_Sign1, canonical Metrological CBOR) and append them to the chain.
+- [ ] Shared test vectors in ChargyConformanceTests:
+  - replay the same packages in TS and .NET,
+  - compare the canonical reports without `software`,
+  - verify endorsements produced by .NET with ChargyCore.TS,
+  - add negative vectors: schema-valid reports, identities and endorsements that break a decoder rule.
+- **Acceptance:**
+  - For every package in the corpus, ChargyCore.NET reports the same `findingsMatch` as ChargyCore.TS.
+  - `verifyEvidenceEndorsements` in ChargyCore.TS accepts the endorsements signed by .NET.
+  - Both implementations reject every negative vector.
+
+## 8. WebApp: connect the use case
+
+- [ ] The build writes the bundle hashes and the build manifest into the deployment (an SBOM exists already).
+- [ ] A "Create verification report" button after a check. The package is created locally and unsigned, with the WebApp's application identity.
+- [ ] Upload to the verification service after the notice and confirmation from D6.
+  - Show the returned endorsement with the built-in service key and its fingerprint.
+  - If the user does not send the package, or the findings differ, the report has no service signature and is clearly labelled as such.
+- [ ] Time stamp according to D2: it comes with the service's response. The WebApp shows it and checks it against the configured time services.
+- [ ] Open an existing report by drag and drop and replay it.
+- [ ] A new screenshot suite `docs:screenshots:verification-report`, following the rules in `AGENTS.md`: the real app, public test keys, a fixed clock, no injected results.
+- **Acceptance:** an end-to-end Playwright run:
+  1. load a file,
+  2. create a report,
+  3. send it to a test verification service and receive it back signed,
+  4. export it,
+  5. open it in a fresh profile and replay it.
+
+  The case "check invalid" also produces a report.
+
+## 9. Desktop and Mobile: the officer's signature
+
+- [ ] Desktop: key access according to D3 in the main process, never in the renderer. Show what will be signed before signing.
+- [ ] Mobile: key in the keystore or the Secure Enclave, released by biometrics.
+- [ ] The officer's signature requires a successful local replay, or states explicitly that none took place.
+- **Acceptance:** A package created with the WebApp and signed by the verification service is opened in the Desktop app, replayed and signed, then shown in the WebApp with both signatures.
+
+## 10. Completion
+
+- [ ] Update the documentation:
+  - in Core: `VerificationEvidencePackage.md` and a new page on the use case,
+  - in the GUI and the WebApp.
+
+  The flow of the verification service is already described in [EvidenceEndorsements.md](EvidenceEndorsements.md#service-flow).
+- [ ] Bring the white paper up to what is built, and raise its status and version.
+- [ ] Releases in the order Core → GUI → ChargyCore.NET → verification service → WebApp → Desktop → Mobile. Core 0.24.0 is tagged.
+- [ ] Ask a calibration authority and the PTB for feedback on:
+  - the flow,
+  - the verification service,
+  - the human-readable record,
+  - whether a qualified signature is needed (D3).
+
+  Ask the PTB whether it offers an RFC 3161 time stamp service for this (D2).
+
+## Order
+
+Done:
+
+- white paper 0.1,
+- packages 3 and 4,
+- package 5, except the format update and the human-readable record.
+
+Next:
+
+1. Publish Core 0.24.0 and adapt the GUI.
+2. In parallel: ask the PTB about the time stamp service, settle the open points of D6, and write white paper 0.2.
+3. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
+
+Package 9 depends on D3 and can start at any time.
