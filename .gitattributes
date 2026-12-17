@@ -19,6 +19,7 @@
 *.mcbor                             binary
 *.cose                              binary
 *.vep                               binary
+*.vepl                              binary
 *.tsq                               binary
 *.tsr                               binary
 *.der                               binary
