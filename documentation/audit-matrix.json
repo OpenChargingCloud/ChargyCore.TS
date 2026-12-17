@@ -2309,6 +2309,7 @@
         "src/EvidenceEndorsements.ts",
         "src/EvidenceTimestamps.ts",
         "src/LongTermVerification.ts",
+        "src/RFC3161.ts",
         "src/VerificationEvidencePackage.ts"
       ],
       "tests": [
@@ -2320,6 +2321,7 @@
             "separates unknown signers, swapped roles and damaged signatures per endorsement",
             "requires a fresh local replay of exactly this package and an independent clock",
             "lets only a valid signature of the time authority disqualify it as the clock",
+            "disqualifies a pinned RFC 3161 time authority whose key signed an endorsement",
             "never makes a package more valid",
             "supports the service flow: an unsigned package of a web application, replayed and endorsed by a service",
             "separates matching findings from a byte-identical report of the same implementation",

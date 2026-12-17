@@ -17,7 +17,7 @@
 
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
-import { bytesEqual } from "@vanaheimr/cose";
+import { bytesEqual, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import { readDERElement, decodeOID, decodeDERECDSASignature } from "./ASN1";
 import { instant, type EvidenceHash } from "./EvidenceTimestamps";
 
@@ -129,6 +129,35 @@ export function tsaPublicKey(certificate: Uint8Array): Uint8Array {
     spki.done();
     requireDER(bits[0] === 0 && (bits[1] === 48 || (bits[1] === 4 && bits.length === 66)));
     return bits.subarray(1);
+}
+
+/**
+ * The public key of a pinned TSA leaf as a COSE key without an algorithm, to
+ * recognize the same key as another signer. RSA and P-256 keys only.
+ */
+export function tsaCoseKey(certificate: Uint8Array): CoseKey {
+    const spki = new Reader(leaf(certificate).spki).only();
+    const algorithm = spki.group();
+    const oid = algorithm.oid();
+    if (oid === rsa + "1") requireDER(algorithm.take(5).length === 0);
+    else requireDER(oid === "1.2.840.10045.2.1" && algorithm.oid() === "1.2.840.10045.3.1.7");
+    algorithm.done();
+    const bits = spki.take(3);
+    spki.done();
+    requireDER(bits[0] === 0);
+    if (oid !== rsa + "1") {
+        requireDER(bits[1] === 4 && bits.length === 66);
+        return CoseKey.fromCoordinates(CoseCurves.P256, bits.slice(2, 34), bits.slice(34));
+    }
+    const rsaKey = new Reader(bits.subarray(1)).only();
+    const magnitude = (value: Uint8Array): Uint8Array => {
+        let start = 0;
+        while (start < value.length - 1 && value[start] === 0) start++;
+        return value.slice(start);
+    };
+    const n = magnitude(rsaKey.take(2)), e = magnitude(rsaKey.take(2));
+    rsaKey.done();
+    return CoseKey.fromRsaPublicKey(n, e);
 }
 
 export function rfc3161KeyId(certificate: Uint8Array): string {

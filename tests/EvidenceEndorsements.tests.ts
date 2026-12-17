@@ -16,7 +16,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 import Ajv from "ajv";
 import { describe, expect, test } from "vitest";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
@@ -26,7 +26,7 @@ import {
     appendEvidenceEndorsement, appendEvidenceTimestamp, appendTimeRound, createEvidenceEndorsement, createEvidenceTimeRequest,
     createTimeRoundRequest, createVerificationDecisionLog, createVerificationEvidencePackage, decodeVerificationEvidencePackage,
     encodeVerificationReportToMcbor, evidenceEndorsementContentType, evidenceEndorsementContext, extractOriginalEvidencePackage,
-    longTermKeyId, normalizeApplicationIdentity, reproduceEvidencePackage, signEvidenceTimeRequest, signTimeRound,
+    longTermKeyId, normalizeApplicationIdentity, reproduceEvidencePackage, rfc3161KeyId, signEvidenceTimeRequest, signTimeRound,
     verificationSoftware, verifyEvidenceEndorsements, verifyLongTermEvidence, type IApplicationIdentityInput,
     type IEvidencePackageTrust, type ILongTermPolicy, type IMeterKeyTrustPolicy
 } from "@open-charging-cloud/chargy-core";
@@ -35,6 +35,7 @@ import { normalizeApplicationIdentityFor } from "../src/ApplicationIdentity";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "../src/EvidenceArchive";
 import { signEvidencePayload } from "../src/EvidenceCose";
 import { canonicalJSONBytes } from "../src/interfaces/CryptoUtils";
+import { tsaCoseKey } from "../src/RFC3161";
 
 const name = "historical-session.chargy";
 const file = { name, data: readFileSync(new URL("./fixtures/POISession/" + name, import.meta.url)) };
@@ -190,6 +191,40 @@ describe("Endorsements of a Verification Evidence Package", () => {
         await expect(verifyLongTermEvidence(withForgery, longTerm)).resolves.toMatchObject({ reproduced: true, preservation: "preserved" });
         await expect(verifyLongTermEvidence(stamp(appendEvidenceEndorsement(first, byClock), 2029), longTerm))
             .rejects.toThrow("non-independent time authority");
+    });
+
+    test("disqualifies a pinned RFC 3161 time authority whose key signed an endorsement", async () => {
+        const fixture = (path: string): Uint8Array => Uint8Array.from(readFileSync(new URL("./fixtures/time/" + path, import.meta.url)));
+        const fromJwk = (certificate: Uint8Array): CoseKey => {
+            const jwk = new X509Certificate(certificate).publicKey.export({ format: "jwk" });
+            const bytes = (value: string | undefined): Uint8Array => Uint8Array.from(Buffer.from(value ?? "", "base64url"));
+            return jwk.kty === "RSA" ? CoseKey.fromRsaPublicKey(bytes(jwk.n), bytes(jwk.e))
+                : CoseKey.fromCoordinates(CoseCurves.P256, bytes(jwk.x), bytes(jwk.y));
+        };
+        // RSA and P-256 leaves yield the key that Node reads from the certificate.
+        for (const leaf of ["tsa.der", "ec-tsa.der", "endorsing-tsa.der"])
+            expect(longTermKeyId(tsaCoseKey(fixture(leaf))), leaf).toBe(longTermKeyId(fromJwk(fixture(leaf))));
+        // The public test scalar of endorsing-tsa.der, see tests/fixtures/time/README.md.
+        const tsa = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(11), { algorithm: CoseAlgorithms.ES256 });
+        const certificate = fixture("endorsing-tsa.der");
+        expect(longTermKeyId(tsaCoseKey(certificate))).toBe(longTermKeyId(tsa));
+        const second = key(5);
+        const options = { ...longTerm, history: { bindings: [] }, timeAuthorities: [clock.publicKey(), second.publicKey()],
+            policy: { ...policy, keys: [...policy.keys, { ...policy.keys[0], keyId: longTermKeyId(second) }] as ILongTermPolicy["keys"] },
+            timeQuorum: { required: 2, maxUncertaintyMs: 2000, authorities: [
+                { keyId: longTermKeyId(clock), holder: "A" }, { keyId: longTermKeyId(second), holder: "B" },
+                { keyId: rfc3161KeyId(certificate), holder: "TSA", certificate, policyOid: "1.2.3.4.1" }] } };
+        const rounded = (endorsement: Uint8Array): Uint8Array => {
+            const endorsed = appendEvidenceEndorsement(vep, endorsement);
+            const request = createTimeRoundRequest(endorsed);
+            return appendTimeRound(endorsed, request, [signTimeRound(request, year(2027), 10, clock),
+                signTimeRound(request, year(2027) + 5, 10, second)]);
+        };
+        const byTsa = createEvidenceEndorsement(vep, { role: "officer", statement: "acknowledged" }, tsa);
+        const forged = byTsa.slice();
+        forged[forged.length - 1] = (forged.at(-1) ?? 0) ^ 1;
+        await expect(verifyLongTermEvidence(rounded(forged), options)).resolves.toMatchObject({ reproduced: true });
+        await expect(verifyLongTermEvidence(rounded(byTsa), options)).rejects.toThrow("non-independent time authority");
     });
 
     test("never makes a package more valid", async () => {

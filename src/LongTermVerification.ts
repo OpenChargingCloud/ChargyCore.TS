@@ -17,7 +17,7 @@
 
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
+import { bytesEqual, CoseSign1, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoUtils";
 import { replayWithSessions, type EvidenceReplayOptions } from "./VerificationEvidencePackage";
@@ -28,6 +28,7 @@ import type { IVerificationReport } from "./VerificationReportSchema";
 import { evidenceTimestampContentType, instant, longTermKeyId, readEvidenceChain, type EvidenceHash } from "./EvidenceTimestamps";
 import { evidenceEndorsementContentType } from "./EvidenceEndorsementFormat";
 import { readTimeArchive } from "./TimeRounds";
+import { tsaCoseKey } from "./RFC3161";
 import { timeDecisions, verifyTimeRounds, type ITimeEvidence, type ITimeQuorum } from "./TimeQuorum";
 export type { ITimeEvidence, ITimeQuorum, ITimeRoundAssessment, ITimeVote, ITimeDecision } from "./TimeQuorum";
 import { PolicyTimeline, type ILongTermPolicy, type ICryptoAssessment } from "./LongTermPolicy";
@@ -253,13 +254,26 @@ export async function verifyLongTermEvidence(
     const producers = new Set([longTermKeyId(manifestKey)]);
     if (reportKey) producers.add(longTermKeyId(reportKey));
     // A time authority that signed an endorsement can never be the clock for it, neither serial nor in a
-    // round. The key ID in an endorsement is unauthenticated: only a signature by that key counts, so an
-    // appended forgery naming the authority cannot block the assessment.
-    for (const key of options.timeAuthorities) {
+    // round, and neither with a COSE key nor as a pinned RFC 3161 TSA. The key ID in an endorsement is
+    // unauthenticated: only a signature by that key counts, so an appended forgery naming the authority
+    // cannot block the assessment. A TSA key has no COSE algorithm; the endorsement's own one is tried.
+    const signedEndorsement = (key: CoseKey): boolean => {
         const keyId = longTermKeyId(key);
-        if (chain.endorsements.some(e => e.keyId === keyId && verifyEvidencePayload(e.bytes, key, evidenceEndorsementContentType).verified))
-            throw new Error("Ambiguous or non-independent time authority");
-    }
+        return chain.endorsements.some(e => {
+            if (e.keyId !== keyId) return false;
+            try {
+                const algorithm = CoseSign1.parse(e.bytes).algorithm;
+                const signer = key.algorithm !== null ? key : algorithm === null ? null : key.withAlgorithm(algorithm);
+                return signer !== null && verifyEvidencePayload(e.bytes, signer, evidenceEndorsementContentType).verified;
+            } catch {
+                return false;
+            }
+        });
+    };
+    const tsaKeys = (options.timeQuorum?.authorities ?? []).flatMap(pin =>
+        pin.certificate instanceof Uint8Array ? [tsaCoseKey(pin.certificate)] : []);
+    if ([...options.timeAuthorities, ...tsaKeys].some(signedEndorsement))
+        throw new Error("Ambiguous or non-independent time authority");
     const bindings = options.history === undefined ? undefined : structuredClone(options.history);
     if (archive && !bindings) throw new Error("Time quorum requires a history configuration");
     const extended = archive ? await verifyTimeRounds(archive, timeline, options as LongTermVerificationOptionsV3,

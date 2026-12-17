@@ -150,10 +150,12 @@ breaking the chain, and the next timestamp covers it.
   Only `verifyLongTermEvidence` authenticates the timestamps and assesses their
   continuity. A signed `claimedAt` is no evidence of time.
 - `verifyLongTermEvidence` rejects a time authority whose key also signed an
-  endorsement in the chain. Only a signature that verifies with the time
-  authority's key counts. The key ID of an endorsement is unauthenticated, so an
-  appended forgery that names the time authority cannot block the assessment.
-  RFC 3161 authorities of a time quorum are not part of this check.
+  endorsement in the chain: a COSE time authority as well as an RFC 3161 TSA
+  pinned by its certificate in a time quorum. Only a signature that verifies
+  with the time authority's key counts. The key ID of an endorsement is
+  unauthenticated, so an appended forgery that names the time authority cannot
+  block the assessment. The check compares keys, not organizations: a holder
+  that endorses with one key and stamps with another is not detected.
 
 ## Meaning and limits
 

@@ -58,9 +58,10 @@ versions and are always listed first below.
     reject chains with endorsements.
   - An endorsement never changes the decoded package, its replay or the
     long-term assessment. `verifyLongTermEvidence` rejects a time authority
-    whose key also signed an endorsement in the chain. Only a signature that
-    verifies with that key counts, so a forged endorsement naming the time
-    authority in its unauthenticated key ID cannot block the assessment.
+    whose key also signed an endorsement in the chain, also an RFC 3161 TSA
+    pinned in a time quorum. Only a signature that verifies with that key
+    counts, so a forged endorsement naming the time authority in its
+    unauthenticated key ID cannot block the assessment.
 
 ### Internal
 
