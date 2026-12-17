@@ -82,6 +82,7 @@ function hashDistAndPublishedFiles() {
         "documentation/VerificationReport.md",
         "documentation/VerificationEvidencePackage.md",
         "documentation/LongTermVerification.md",
+        "documentation/EvidenceEndorsements.md",
         "schemas/long-term-verification-v1.schema.json",
         "schemas/long-term-verification-v2.schema.json",
         "schemas/long-term-verification-v3.schema.json",

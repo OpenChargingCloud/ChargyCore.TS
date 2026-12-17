@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Chargy evidence endorsement v1",
-  "description": "Payload of an endorsement: a COSE_Sign1 document over the SHA-512 of an unchanged Verification Evidence Package. Every field is a claim of the signer and is authenticated only by a locally selected key for the stated role. An endorsement never makes the package more valid. The decoder also requires reproduced to equal reportMatches and policyMatches, reportMatches to equal the equality of the two report digests, findingsMatch to hold when reportMatches holds, and replay.application to list replay.implementation as a component with the same version.",
+  "description": "Payload of an endorsement: a COSE_Sign1 document over the SHA-512 of an unchanged Verification Evidence Package. Every field is a claim of the signer and is authenticated only by a locally selected key for the stated role. An endorsement never makes the package more valid. The decoder also requires reproduced to equal reportMatches and policyMatches, reportMatches to equal the equality of the two report digests, findingsMatch to hold when reportMatches holds, and replay.application to list replay.implementation as a component with the same version. Text limits count UTF-16 code units as in JavaScript and .NET, JSON Schema counts code points; the decoder therefore also rejects texts that exceed the limit only by characters outside the Basic Multilingual Plane.",
   "type": "object",
   "properties": {
     "@context": {
@@ -69,13 +69,13 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 256,
-                  "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                  "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                 },
                 "version": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 256,
-                  "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                  "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                 }
               },
               "required": [
@@ -103,13 +103,13 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 256,
-                          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                         },
                         "version": {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 256,
-                          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                         },
                         "commit": {
                           "anyOf": [
@@ -141,13 +141,13 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 256,
-                            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                           },
                           "version": {
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 256,
-                            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                           }
                         },
                         "required": [
@@ -167,7 +167,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 2048,
-                            "pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*:)(?!/)(?!.*\\\\)(?!(.*/)?\\.{1,2}(/|$))(?!.*//)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+                            "pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*:)(?![/\\s])(?!.*[/\\s]$)(?!.*\\\\)(?!(.*/)?\\.{1,2}(/|$))(?!.*//)[^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]+$"
                           },
                           "bytes": {
                             "type": "integer",
@@ -211,7 +211,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 2048,
-                              "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                              "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                             },
                             {
                               "type": "null"
@@ -231,7 +231,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 2048,
-                          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+                          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
                         },
                         {
                           "type": "null"
@@ -274,7 +274,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
         },
         {
           "type": "null"
@@ -287,7 +287,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
-          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
         },
         {
           "type": "null"

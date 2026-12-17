@@ -2287,7 +2287,8 @@
             "rejects an unknown manifest version and a version that does not match the artifacts",
             "rejects a changed, removed or added identity and a downgrade to manifest v1",
             "checks format and canonical form even in a consistently rewritten unsigned package",
-            "validates caller input before the run and never replaces a claimed core version"
+            "validates caller input before the run and never replaces a claimed core version",
+            "agrees with its schema on paths and texts the decoder accepts or rejects"
           ]
         }
       ]

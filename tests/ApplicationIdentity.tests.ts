@@ -190,4 +190,36 @@ describe("Application identity in the Verification Evidence Package", () => {
         const opened = decodeVerificationEvidencePackage(await pending, unsigned);
         expect(opened.application?.artifacts).toHaveLength(1);
     });
+
+    test("agrees with its schema on paths and texts the decoder accepts or rejects", () => {
+        const base = JSON.parse(JSON.stringify(normalizeApplicationIdentity(application, packageInfo.version))) as Record<string, unknown>;
+        const artifact = { path: "a.js", bytes: 1, sha256: "0".repeat(64), sha512: "0".repeat(128) };
+        const withPath = (path: string): unknown => ({ ...base, artifacts: [{ ...artifact, path }] });
+        const withName = (name: string): unknown => ({ ...base, application: { ...(base['application'] as object), name } });
+        const decodes = (value: unknown): boolean => {
+            try {
+                normalizeApplicationIdentity(value as IApplicationIdentityInput, packageInfo.version);
+                return true;
+            } catch {
+                return false;
+            }
+        };
+        const validate = new Ajv().compile(identitySchema);
+        const cases: [string, unknown, boolean][] = [
+            ["path", withPath("dist/chargy.js"), true], ["path with spaces inside", withPath("my app/a.js"), true],
+            ["name with emoji", withName("Chargy \u{1F50C}"), true], ["name with accents", withName("Prüfstelle Köln"), true],
+            ["trailing slash", withPath("dist/"), false], ["leading space", withPath(" a.js"), false],
+            ["trailing space", withPath("a.js "), false], ["empty segment", withPath("dist//a.js"), false],
+            ["absolute path", withPath("/a.js"), false], ["dot segment", withPath("dist/../a.js"), false],
+            ["lone high surrogate", withName("a\ud800b"), false], ["lone low surrogate", withName("a\udc00"), false],
+            ["control character", withName("a\u0007"), false]
+        ];
+        for (const [label, value, valid] of cases) {
+            expect(decodes(value), label).toBe(valid);
+            expect(validate(value), label).toBe(valid);
+        }
+        // Only the length differs: JSON Schema counts code points, the decoder UTF-16 code units.
+        const astral = withName("\u{1F50C}".repeat(200));
+        expect([validate(astral), decodes(astral)]).toEqual([true, false]);
+    });
 });
