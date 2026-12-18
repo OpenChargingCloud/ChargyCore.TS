@@ -195,6 +195,19 @@ Built on 16 December 2026 and released in 0.24.0:
 
 Chargy Core enters itself with the version that created the report and rejects any other version claimed for it. Decoders up to 0.23.0 reject v2 packages.
 
+Proposed on 18 December after reviewing the identity in the GUI:
+
+- [ ] **Build digest.** "ChargyWebApp · 1.6.0" names a version but nothing pins it. The commit pins the source, and the artifacts pin the delivered files, but only as a list.
+  - A function in Core computes one digest over the sorted artifact list, e.g. SHA-512 over its canonical JSON, written as `SHA-512:…`. ChargyCore.NET computes the same value.
+  - The release manifest (package 8) carries the same value, so a reader compares one value instead of a list.
+  - Derived when displayed, so the format does not change. It can come with 0.24.x.
+- [ ] **Browser name and major version in `runtime.description`.** [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2) forbids user agents in `runtime.description` for privacy, because the package goes to the verification service.
+  - Relax the rule to the browser name and its major version, e.g. "Google Chrome 143", and keep forbidding full user agents, device names, user names and local paths.
+  - This helps to explain a differing replay caused by a browser, and reveals little. It stays a claim of the application.
+- [ ] **A digest per component.** Components carry only name and version. For an npm package the `integrity` value of the lockfile pins exactly what was installed, so the build could record it.
+  - This changes the format: an optional digest per component, a new identity context and manifest handling. With 0.24.0 published, it comes with 0.25.0 at the earliest.
+  - ChargyCore.NET would record a digest of its assembly or NuGet package in the same field.
+
 ## 4. Core: additional signatures over a finished package
 
 - [x] An "endorsement" as a COSE_Sign1 document of its own. It contains:
@@ -286,6 +299,10 @@ Open, found while building a stand-in verification service for the WebApp on 18 
   - the limits of the report.
 - [ ] Export `.vep`, `.vepl`, the report as JSON and the human-readable record from D4. *Status:* `.vep`, `.vepl`, JSON, mCBOR and the decision log are built. The PDF/A-3 record from D4 is still missing. Before it can be built, 19 questions on content, layout and embedding need answers (GUI document, section 4). Some of them only the authorities can answer (package 10).
 - [x] Texts in German and English.
+- [ ] **Software identity view**, after the review on 18 December:
+  - Show the commit and the build digest under "Application", not only name and version.
+  - Components under one label, "Component", with name and version as the value, e.g. "@open-charging-cloud/chargy-core 0.24.0" or "ChargyCore.NET …". Today the component name is used as the label.
+  - Rename "Origin" ("Herkunft") to "Served from" ("Ausgeliefert von"): it is the address the application was delivered from, `location.origin` in a browser, and usually null for Desktop and Mobile. A claim of the application, like every field there.
 - [x] Adapt to the final 0.24.0 format:
   - `replay.core` → `replay.implementation`,
   - `replay.application.name` → `replay.application.application.name`,
@@ -419,6 +436,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 - [ ] The build writes the bundle hashes and the build manifest into the deployment (an SBOM exists already).
 - [ ] Reference hashes per release: a signed release manifest with the hashes of all served files, published with the release and optionally in a transparency log.
 - [ ] A reproducible WebApp build, as Core has with `verify:reproducible`, so that anyone can rebuild a release and get the same hashes.
+- [ ] The application identity the WebApp writes always carries the commit, and, once Core allows it, the browser name and major version in `runtime.description` (package 3).
 - [ ] A "Create verification report" button after a check. The package is created locally and unsigned, with the WebApp's application identity.
 - [ ] Upload to the verification service after the notice and confirmation from D6.
   - Show the returned endorsement with the built-in service key and its fingerprint.

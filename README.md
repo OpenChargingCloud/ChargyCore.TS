@@ -11,7 +11,7 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.24.0 is prepared for release.** This minor release adds what the Chargy
+**0.24.0 was released on npm on 2026-12-18.** This minor release adds what the Chargy
 apps need for signed verification reports: a Verification Evidence Package can
 record the checking application (manifest v2), and signed endorsements by the
 application, a verification service or an officer can be appended to its
@@ -258,7 +258,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.24.0 is prepared for npm release. The commands below record the release
+Version 0.24.0 is released on npm. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
