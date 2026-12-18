@@ -1,6 +1,6 @@
 # Work plan for signed verification reports in the Chargy apps, and the white paper on them
 
-Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 with application identity and endorsements is tagged (`v0.24.0`, `ed388ca`) but not yet published on npm. On 17 December ChargyGUI.TS was adapted to 0.24.0 and got building blocks for the verification service (`601af41`). On 17 and 18 December it followed the final 0.24.0 (`2842857`, `a6cbd26`). None of these GUI commits is pushed yet. Building them turned up 25 questions this plan did not answer. They are entered below as G1 to G25, each in the package it belongs to.
+Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 with application identity and endorsements is tagged (`v0.24.0`, `ed388ca`) but not yet published on npm. On 17 December ChargyGUI.TS was adapted to 0.24.0 and got building blocks for the verification service (`601af41`). On 17 and 18 December it followed the final 0.24.0 (`2842857`, `a6cbd26`). None of these GUI commits is pushed yet. Building them turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
 
 **Goal:** Instead of a green tick, a Chargy app produces a verification report that anyone can trace. It contains the original data that was checked, the verification policy, the result, and the identity of the checking software with its hashes. It also carries the signature of a verification service that replayed the package with an independent implementation, and an independently signed time stamp. An officer of a calibration authority can add their own signature. The use case is described first in an English white paper.
 
@@ -53,9 +53,9 @@ What was missing on 16 December, and where each point stands on 17 December:
    - *Version 0.1 is written (package 2).*
    - *Open:* version 0.2 with the decisions D1 to D6.
 
-**Gaps found by the GUI build (17 and 18 December).** Building the GUI side of packages 5, 8 and 9 against the 0.24.0 tarball raised 21 questions. Adapting it to the final 0.24.0 raised four more, G22 to G25. The reasoning behind each is in ChargyGUI.TS [`documentation/2026-12-17-verification-report-gui.md`](../../ChargyGUI.TS/documentation/2026-12-17-verification-report-gui.md), section 3. They are entered below as G1 to G25:
+**Gaps found by the GUI build (17 and 18 December).** Building the GUI side of packages 5, 8 and 9 against the 0.24.0 tarball raised 21 questions. Adapting it to the final 0.24.0 raised four more, G22 to G25, and the stand-in verification service for the WebApp two more, G26 and G27. The reasoning behind each is in ChargyGUI.TS [`documentation/2026-12-17-verification-report-gui.md`](../../ChargyGUI.TS/documentation/2026-12-17-verification-report-gui.md), section 3. They are entered below as G1 to G27:
 
-- Core format, G1 to G6, G22 and G23: package 4, and D2 for G2 and G3.
+- Core format, G1 to G6, G22, G23, G26 and G27: package 4, and D2 for G2 and G3.
 - Service API, G7 to G12, G24 and G25: package 6.
 - Host, G13 to G17: packages 8 and 9.
 - White paper, G18 to G21: package 2, version 0.2.
@@ -264,6 +264,17 @@ Open, found while adapting the GUI to the final 0.24.0 on 17 and 18 December:
   - The GUI therefore compares the endorsements by position and signing key, so a dropped time stamp shifts the positions. Its first approach fell back to counting entries and would have accepted a swapped entry.
   - Proposal: a `chainExtends(before, after)` in Core, so that no application has to invent this check.
 
+Open, found while building a stand-in verification service for the WebApp on 18 December (ChargyWebApp `dde1736`, not pushed):
+
+- [ ] **G26 A fresh time round reads as `broken`.** `TimeQuorum` reports `broken` with `FUTURE_TIME` when the stamped time plus its declared uncertainty lies after `evaluatedAt` ([TimeQuorum.ts](../src/TimeQuorum.ts), `upper > now`).
+  - This happens with every service whose clock runs ahead of the reader's, and with a service on the same machine that answers within its own uncertainty, e.g. 50 ms. The GUI then shows "time evidence: broken", which reads as a verdict on the evidence, not as "too fresh to prove anything yet".
+  - A time stamp that lies truly in the future must stay `broken`.
+  - Options: a time whose stamp `issuedAt` is not after `evaluatedAt` but whose upper bound is reports `unproven` with a reason of its own, such as `NOT_YET_SETTLED`, instead of `broken`; or applications evaluate a fresh answer only once the uncertainty has passed, and the view explains `FUTURE_TIME`.
+- [ ] **G27 An answered package cannot be endorsed again.** Every service answer wraps the chain in a time round. `appendEvidenceEndorsement` and `createEvidenceTimeRequest` reject such an archive ("Expected an evidence package"), so neither a second service nor an officer can add an endorsement afterwards.
+  - `createEvidenceEndorsement` accepts such an archive for `acknowledged`, so it looks as if appending were possible.
+  - The GUI's submission exports a `.vepl` as soon as the review holds a chain, with the note that a service appends its endorsement. That fails for every answered package.
+  - This sharpens G9 and G23. Options: endorsements may follow a time round, and a later round covers them; or the order is fixed (all endorsements first, rounds last), and a chain with a round is closed for endorsements; or a service accepts only the original package and the application merges the answers.
+
 ## 5. GUI: create, view and export a report
 
 - [x] Extend the existing `VerificationReview` with application identity, endorsements and time stamp requests.
@@ -328,6 +339,10 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - For a chain, `reproduceEvidencePackage` cannot be called directly. The service first calls `extractOriginalEvidencePackage`, replays, and appends to the chain it received.
   - It must keep earlier entries. That is nowhere stated yet, and no Core API checks it (G23). The GUI compares the endorsements by position and signing key.
 - [ ] **G10 Replay trust.** `{ trust: { allowUnsigned: true } }` throws on a package whose manifest is signed. A service that accepts both kinds has to choose the trust per package. Define how.
+  - *Proposed by the stand-in service on 18 December, for the policy:* the service does not take the sender's verification settings from the package. It keeps a list of policies its operator approved, by the SHA-256 of the archived policy file, and replays with `reproduceEvidencePackage(package, { trust, approvedPolicySha256 })`.
+  - A package with a policy that is not approved is replayed with the service's own settings. The findings then differ, and the answer is a signed refusal instead of a confirmation of findings the service never checked.
+  - Three digests are in play and are easily confused: `report.policySha256`, `policy.meterKeyTrustSha256` and the digest of the archived policy file. Only the last one selects an approved policy.
+  - Still open: the trust for a package with a signed manifest.
 - [ ] **Replay with ChargyCore.NET** (package 7). Until then ChargyCore.TS can serve as a stopgap. Its signature then only shows that the browser was not tampered with; it does not show that an independent implementation agreed. The endorsement names the implementation in any case.
 - [ ] **Own policy and key trust.** The service uses its own verification policy and key trust, independent of the package. `policyMatches` must hold.
 - [ ] **Signing key.** The key sits in an HSM.
@@ -473,7 +488,7 @@ Done:
 Next:
 
 1. Publish Core 0.24.0, then push the GUI.
-2. Specify the service API, G7 and G9 to G12, before package 6 starts. Decide G22 and G23 in Core at the same time, since G9 depends on G23. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
+2. Specify the service API, G7 and G9 to G12, before package 6 starts. Decide G22, G23, G26 and G27 in Core at the same time, since G9 depends on G23 and G27. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
 3. In parallel: ask the PTB about the time stamp service, settle the open points of D6, and write white paper 0.2.
 4. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
 
