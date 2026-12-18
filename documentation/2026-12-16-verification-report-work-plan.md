@@ -51,14 +51,14 @@ What was missing on 16 December, and where each point stands on 17 December:
    - *Open:* the export (package 5).
 7. **White paper.** No document described the use case as a whole.
    - *Version 0.1 is written (package 2).*
-   - *Open:* version 0.2 with the decisions D1 to D6.
+   - *Version 0.2 is written (18 December):* with the decisions D1 to D6, G18 to G21 and what Core 0.25.0 built.
 
 **Gaps found by the GUI build (17 and 18 December).** Building the GUI side of packages 5, 8 and 9 against the 0.24.0 tarball raised 21 questions. Adapting it to the final 0.24.0 raised four more, G22 to G25, and the stand-in verification service for the WebApp two more, G26 and G27. The reasoning behind each is in ChargyGUI.TS [`documentation/2026-12-17-verification-report-gui.md`](../../ChargyGUI.TS/documentation/2026-12-17-verification-report-gui.md), section 3. They are entered below as G1 to G27:
 
 - Core format, G1 to G6, G22, G23, G26 and G27: package 4, and D2 for G2 and G3.
 - Service API, G7 to G12, G24 and G25: package 6.
 - Host, G13 to G17: packages 8 and 9.
-- White paper, G18 to G21: package 2, version 0.2.
+- White paper, G18 to G21: package 2, written into version 0.2 on 18 December.
 
 G1 to G3 block the flow decided in D1 and D2. Each was found by an actual call, not by reading.
 
@@ -89,7 +89,7 @@ These decisions shape packages 3 to 9. The white paper (package 2) presents open
   *What this means for the chain (G2, G3, found on 17 December):*
   - Only a time round (`appendTimeRound`) produces quorum votes. A serial time stamp from `appendEvidenceTimestamp` leaves the preservation `unproven`, with `NO_QUORUM_PROOF`.
   - An RFC 3161 token enters the chain only as a time token with `format: "rfc3161"` inside a time round, pinned by certificate and policy OID in the quorum.
-  - With RFC 3161 and the PTB, the service therefore appends a time round, not a serial time stamp. Core documents this since 17 December (G2, G3). The white paper does not yet (G20).
+  - With RFC 3161 and the PTB, the service therefore appends a time round, not a serial time stamp. Core documents this since 17 December (G2, G3), the white paper since version 0.2 (G20, section 7.1).
 
   Each time service needs a key of its own. Core rejects a time authority whose key signed an endorsement in the chain. Since 0.24.0 this also applies to an RFC 3161 TSA.
 
@@ -154,7 +154,7 @@ Location: `D:\Coding\OpenChargingTechnology\Whitepapers`. Header as in "Chargy i
 - [x] Write version 0.1 (16 December 2026, `ChargyVerificationReports/README.md`, Whitepapers `66c7407`). Keep what is built strictly apart from what is planned, as in the other papers.
 - [x] Mark legal statements (evidential value, eIDAS levels, retention) as questions to calibration authorities and the PTB, not as findings (section 12).
 - [x] Entry in the repository's `README.md` (under 2.2, Whitepapers `66c7407`).
-- [ ] Version 0.2:
+- [x] Version 0.2 (18 December 2026, `ChargyVerificationReports/README.md`). Every "is built" statement links to the documentation or tests at the tag `v0.25.0`. The index entry in the repository's `README.md` names the verification service instead of the application's signature. It covers:
   - section 3, 8 and 10: the verification service from D1;
   - section 9: the role `service` and the independent implementation;
   - section 7: the PTB via RFC 3161 and other time services from D2;
@@ -168,7 +168,7 @@ Location: `D:\Coding\OpenChargingTechnology\Whitepapers`. Header as in "Chargy i
   - section 7 (G20): the form of the time stamp, as Core documents it since 17 December (G2, G3), and that a serial COSE time stamp alone yields no quorum;
   - section 10 (G21): an authority that does not send the package still gets a complete, replayable report, without a service signature;
   - section 16: mark the decided points as decided.
-- **Caution:** The link to `TSP-over-OCPP.md` points to a paper that is not committed yet. The statements on laws and standards in sections 11 and 12 have not yet been checked against the texts.
+- **Caution:** The statements on laws and standards in sections 11 and 12 have not yet been checked against the texts; version 0.2 still says so at its end. The link to `TSP-over-OCPP.md` resolves since that paper was committed (Whitepapers `ac88c09`).
 - **Acceptance:** After reading section 10, a reader without Chargy knowledge can retell the flow. After section 4, they can say what the report does not prove. Every "is built" statement links to code or a test.
 
 ## 3. Core: identity of the checking application
@@ -503,7 +503,7 @@ The WebApp does not use them yet.
 
 Done:
 
-- white paper 0.1,
+- white paper 0.1 and 0.2,
 - packages 3 and 4,
 - package 5, except the human-readable record,
 - the GUI building blocks for packages 8 and 9 (ChargyGUI.TS `601af41`),
@@ -513,7 +513,7 @@ Next:
 
 1. Core 0.24.0, 0.24.1 and 0.25.0 are published. Push the GUI once it follows 0.25.0.
 2. Specify the service API, G7 and G9 to G12, before package 6 starts. G22, G23, G26 and G27 were decided and built in Core on 18 December and released in 0.25.0. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
-3. In parallel: ask the PTB about the time stamp service, settle the open points of D6, and write white paper 0.2.
+3. In parallel: ask the PTB about the time stamp service and settle the open points of D6. White paper 0.2 lists both as open questions (sections 13 and 16).
 4. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
 
 Package 9 depends on D3 and can start at any time.
