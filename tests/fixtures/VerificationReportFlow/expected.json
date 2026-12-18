@@ -5,7 +5,7 @@
     "createdAt": "2026-11-02T10:00:00.000Z",
     "software": {
       "name": "@open-charging-cloud/chargy-core",
-      "version": "0.24.1"
+      "version": "0.25.0"
     },
     "application": {
       "name": "ChargyWebApp",
@@ -25,7 +25,7 @@
     "createdAt": "2026-11-02T10:00:00.000Z",
     "software": {
       "name": "@open-charging-cloud/chargy-core",
-      "version": "0.24.1"
+      "version": "0.25.0"
     },
     "application": {
       "name": "ChargyWebApp",

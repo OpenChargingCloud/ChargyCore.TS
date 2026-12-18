@@ -11,7 +11,17 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.24.1 was released on npm on 2026-12-18.** This patch release adds
+**0.25.0 is prepared for release.** This minor release completes the chain for
+the verification service. Endorsements may follow a time round, so an officer or
+a second service can sign a package a service already answered, and
+`chainExtends` checks that an answer kept everything that was sent. A service
+signs only what it replayed, a fresh time round reads as not yet settled
+instead of broken, and reports of the .NET port name themselves
+`ChargyCore.NET`. Decoders up to 0.24.1 reject archives with an endorsement
+after a time round, reports named `ChargyCore.NET` and the new time round
+reason (see the [changelog](CHANGELOG.md#0250---2026-12-18)).
+
+0.24.1 was released on npm on 2026-12-18. This patch release adds
 `applicationBuildDigest`, one digest over all delivered files of a build, so an
 application identity, a checked release and a release manifest can be compared
 by one value. No format changes (see the
@@ -264,7 +274,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.24.1 is released on npm. The commands below record the release
+Version 0.25.0 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -287,10 +297,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.24.1 -m "v0.24.1"
-git push origin master v0.24.1
-git push git1 master v0.24.1
-git push git2 master v0.24.1
+git tag -s v0.25.0 -m "v0.25.0"
+git push origin master v0.25.0
+git push git1 master v0.25.0
+git push git2 master v0.25.0
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -298,10 +308,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.24.1.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.25.0.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.24.1` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.25.0` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. The proof verifier loads
 `@open-charging-cloud/wwcp-poi` `^0.8.0` on demand as an optional dependency.

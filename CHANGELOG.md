@@ -9,6 +9,9 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.25.0] - 2026-12-18
+
 ### Added
 
 - **ChargyCore.NET names itself.** A report may name `ChargyCore.NET` in
