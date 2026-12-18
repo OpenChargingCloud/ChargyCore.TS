@@ -296,7 +296,7 @@ export function decodeVerificationEvidencePackage(
         if (content) softwareEvidence[role] = content.slice();
     }
     const applicationBytes = entries.get(applicationPath);
-    const application = applicationBytes ? parseApplicationIdentity(applicationBytes, report.software.version) : null;
+    const application = applicationBytes ? parseApplicationIdentity(applicationBytes, report.software) : null;
     const files = report.inputs.map((input, i) => ({
         name: input.name, type: input.mediaType ?? undefined, data: required(entries, inputPath(i)).slice()
     }));

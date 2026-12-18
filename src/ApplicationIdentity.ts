@@ -290,10 +290,12 @@ export function serializeApplicationIdentity(identity: IApplicationIdentity): Ui
 
 /**
  * Parse the canonical bytes from `software/application.json`. Requires the
- * exact canonical, normalized form and the stated chargy-core version.
- * Validates format only. The content remains a claim of the producer.
+ * exact canonical, normalized form and the implementation that produced the
+ * report as a component with its version: `implementation` is the report's
+ * `software`, or a chargy-core version as a string. Validates format only.
+ * The content remains a claim of the producer.
  */
-export function parseApplicationIdentity(bytes: Uint8Array, coreVersion: string): IApplicationIdentity {
+export function parseApplicationIdentity(bytes: Uint8Array, implementation: string | IApplicationComponent): IApplicationIdentity {
     let json: string;
     try {
         json = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -308,7 +310,8 @@ export function parseApplicationIdentity(bytes: Uint8Array, coreVersion: string)
     if (!isRecord(runtime) || !Object.hasOwn(runtime, "description") || !Object.hasOwn(parsed, "origin") ||
         !Object.hasOwn(parsed, "components") || !Object.hasOwn(parsed, "artifacts"))
         fail("missing required field");
-    const identity = normalizeApplicationIdentity(parsed as unknown as IApplicationIdentityInput, coreVersion);
+    const identity = normalizeApplicationIdentityFor(parsed as unknown as IApplicationIdentityInput,
+        typeof implementation === "string" ? { name: chargyCore, version: implementation } : implementation);
     if (canonicalJSONStringify(identity) !== json) fail("not in canonical, normalized form");
     return identity;
 }

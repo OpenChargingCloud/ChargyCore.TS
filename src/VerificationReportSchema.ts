@@ -36,6 +36,14 @@ export const verificationReportContextV2 = "https://open.charging.cloud/contexts
 export const verificationReportContextV3 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v3";
 export const verificationReportContextV4 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v4";
 
+/**
+ * Implementations that may name themselves in `software.name` of a report: ChargyCore.TS by its
+ * npm package name, and the independent .NET port. A report from either compares with the other
+ * by `findingsMatch`, which ignores `software`.
+ */
+export const verificationImplementations = ["@open-charging-cloud/chargy-core", "ChargyCore.NET"] as const;
+export type VerificationImplementation = typeof verificationImplementations[number];
+
 export interface IVerificationReportInput {
     readonly name: string;
     readonly mediaType: string | null;
@@ -209,7 +217,7 @@ function reportSchema(context: IVerificationReport["@context"], dimensions: Fiel
     const withBalance = context === verificationReportContextV4;
     return object<IVerificationReport>({
         "@context": choice(context),
-        software: object<IVerificationReport["software"]>({ name: choice("@open-charging-cloud/chargy-core"), version: text }),
+        software: object<IVerificationReport["software"]>({ name: choice(...verificationImplementations), version: text }),
         createdAt: nullable({ type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" }),
         inputs: list(object<IVerificationReportInput>({ name: text, mediaType: nullable(text), bytes: count, sha256: hash })),
         policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256" | "energyBalance">>({

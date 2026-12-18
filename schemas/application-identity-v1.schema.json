@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Chargy application identity v1",
-  "description": "Self-description of the application that produced a Verification Evidence Package. Every field is a claim of that application. Components are sorted by name and artifacts by path, both without duplicates; chargy-core is always listed with the version that produced the report. JSON Schema cannot express ordering and uniqueness by key; the decoder enforces them. Text limits count UTF-16 code units as in JavaScript and .NET, JSON Schema counts code points; the decoder therefore also rejects texts that exceed the limit only by characters outside the Basic Multilingual Plane.",
+  "description": "Self-description of the application that produced a Verification Evidence Package. Every field is a claim of that application. Components are sorted by name and artifacts by path, both without duplicates; the implementation that produced the report, @open-charging-cloud/chargy-core or ChargyCore.NET, is always listed with its version. JSON Schema cannot express ordering and uniqueness by key; the decoder enforces them. Text limits count UTF-16 code units as in JavaScript and .NET, JSON Schema counts code points; the decoder therefore also rejects texts that exceed the limit only by characters outside the Basic Multilingual Plane.",
   "type": "object",
   "properties": {
     "@context": {
@@ -71,7 +71,10 @@
         "type": "object",
         "properties": {
           "name": {
-            "const": "@open-charging-cloud/chargy-core"
+            "enum": [
+              "@open-charging-cloud/chargy-core",
+              "ChargyCore.NET"
+            ]
           }
         },
         "required": [

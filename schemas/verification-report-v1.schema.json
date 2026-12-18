@@ -15,7 +15,8 @@
         "name": {
           "type": "string",
           "enum": [
-            "@open-charging-cloud/chargy-core"
+            "@open-charging-cloud/chargy-core",
+            "ChargyCore.NET"
           ]
         },
         "version": {

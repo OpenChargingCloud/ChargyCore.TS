@@ -406,6 +406,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 
 ## 7. ChargyCore.NET: independent replay
 
+- [x] **Name of the .NET port.** *Decided on 18 December:* ChargyCore.NET names itself `ChargyCore.NET` with its own version in `software` of its reports, in the identity of its packages and as `replay.implementation` of its endorsements, not `@open-charging-cloud/chargy-core` with a `-dotnet` suffix. Core accepts the name since 18 December (`verificationImplementations`, not yet released); decoders up to 0.24.1 reject it.
 - [ ] Produce report v4 in canonical form, byte-identical to ChargyCore.TS except for `software`.
 - [ ] Read VEP v1 and v2. Take the verification policy from the archived policy JSON, replay, and determine `reportMatches`, `policyMatches` and `findingsMatch` as Core does.
 - [ ] When reading and producing reports, follow the decoder's rules, not only the JSON schemas. The report schemas v1 to v4 only check the shape. In addition, `parseVerificationReport` in `src/VerificationReportSchema.ts` rejects:

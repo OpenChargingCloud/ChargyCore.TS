@@ -2280,8 +2280,8 @@
       "id": "CHARGY-VEP-002",
       "category": "audit",
       "requirement": {
-        "en": "VEP v2. Bind the claimed application identity and reject changed, non-canonical or contradictory claims. Pin all delivered files of a build with one order-independent build digest.",
-        "de": "VEP v2. Behauptete Anwendungsidentität binden und veränderte, nicht kanonische oder widersprüchliche Angaben ablehnen. Alle ausgelieferten Dateien eines Builds mit einem von der Reihenfolge unabhängigen Build-Hash festlegen."
+        "en": "VEP v2. Bind the claimed application identity and reject changed, non-canonical or contradictory claims. Pin all delivered files of a build with one order-independent build digest. Accept ChargyCore.NET by name as the implementation of a report and its package identity, and no other name.",
+        "de": "VEP v2. Behauptete Anwendungsidentität binden und veränderte, nicht kanonische oder widersprüchliche Angaben ablehnen. Alle ausgelieferten Dateien eines Builds mit einem von der Reihenfolge unabhängigen Build-Hash festlegen. ChargyCore.NET als Implementierung eines Berichts und seiner Paketidentität mit Namen annehmen, keinen anderen Namen."
       },
       "threats": [
         "T-09"
@@ -2301,7 +2301,8 @@
             "checks format and canonical form even in a consistently rewritten unsigned package",
             "validates caller input before the run and never replaces a claimed core version",
             "agrees with its schema on paths and texts the decoder accepts or rejects",
-            "pins all delivered files of a build with one digest, independent of their order"
+            "pins all delivered files of a build with one digest, independent of their order",
+            "accepts ChargyCore.NET as the implementation that produced a report or a package identity"
           ]
         }
       ]

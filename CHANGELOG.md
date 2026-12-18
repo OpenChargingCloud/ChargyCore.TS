@@ -9,6 +9,17 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Added
+
+- **ChargyCore.NET names itself.** A report may name `ChargyCore.NET` in
+  `software.name` besides `@open-charging-cloud/chargy-core`, in the decoder
+  and in the report schemas v1 to v4 and the package manifest schemas v1 and
+  v2 (`verificationImplementations`). A package identity then lists
+  `ChargyCore.NET` with the report's version; `parseApplicationIdentity` takes
+  the report's `software` or, as before, a chargy-core version. An independent
+  replay is thus visible by name instead of by a version suffix. Decoders up to
+  0.24.1 reject reports and packages named `ChargyCore.NET`.
+
 
 ## [0.24.1] - 2026-12-18
 

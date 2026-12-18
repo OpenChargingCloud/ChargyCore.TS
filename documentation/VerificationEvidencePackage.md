@@ -66,7 +66,10 @@ const replay = await reproduceEvidencePackage(bytes, { trust, approvedPolicySha2
   differing report JSON Pointers, with `truncated` indicating more. A change to
   the full policy alone can yield an empty report diff. `findingsMatch` says
   whether the reports are equal apart from `software`, so it separates a changed
-  software version or another implementation from changed findings.
+  software version or another implementation from changed findings. A report
+  names its implementation in `software.name`: `@open-charging-cloud/chargy-core`
+  for ChargyCore.TS or `ChargyCore.NET` for the independent .NET port, each with
+  its own version (`verificationImplementations`). Any other name is rejected.
 - **Authorization** defaults to local verification options, including the usual
   Chargy defaults when omitted. Only an independently obtained SHA-256 pin
   enables restoration of the archived options. **Never copy the pin from
@@ -167,6 +170,9 @@ opened.application;  // normalized claims, or null for manifest v1
   `null`. Components are sorted by name and artifacts by path, and duplicates
   are rejected. Chargy Core adds itself with the version that produced the
   report. A different claimed chargy-core version is rejected, not replaced.
+  When decoding, the identity must list the implementation the report names
+  in `software`, with that version: a package of ChargyCore.NET lists
+  `ChargyCore.NET`, not chargy-core.
   Texts are trimmed, non-empty and free of control characters and unpaired
   surrogates. Artifact paths are relative with forward slashes and without
   `.` or `..` segments. A commit is 40 or 64 lowercase hexadecimal digits.
