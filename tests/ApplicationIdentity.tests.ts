@@ -25,7 +25,8 @@ import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
 import { describe, expect, test } from "vitest";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
-    applicationArtifact, applicationIdentityContext, createVerificationEvidencePackage, decodeVerificationEvidencePackage,
+    applicationArtifact, applicationBuildDigest, applicationIdentityContext, createVerificationEvidencePackage, decodeVerificationEvidencePackage,
+    identityMatchesRelease, normalizeApplicationRelease,
     evidencePackageContext, evidencePackageContextV2, normalizeApplicationIdentity, parseApplicationIdentity,
     reproduceEvidencePackage, serializeApplicationIdentity, type IApplicationIdentityInput
 } from "@open-charging-cloud/chargy-core";
@@ -221,5 +222,31 @@ describe("Application identity in the Verification Evidence Package", () => {
         // Only the length differs: JSON Schema counts code points, the decoder UTF-16 code units.
         const astral = withName("\u{1F50C}".repeat(200));
         expect([validate(astral), decodes(astral)]).toEqual([true, false]);
+    });
+
+    test("pins all delivered files of a build with one digest, independent of their order", () => {
+        const index = applicationArtifact("assets/index.js", new TextEncoder().encode("example web bundle"));
+        const html = applicationArtifact("index.html", new TextEncoder().encode("<!doctype html>"));
+        // Known answer, also for ChargyCore.NET: computed outside Core from the documented byte form.
+        const hex = (algorithm: string, text: string): string => createHash(algorithm).update(text).digest("hex");
+        const bytes = "[" + [index, html].map(a => '{"bytes":' + String(a.bytes) + ',"path":' + JSON.stringify(a.path) +
+            ',"sha256":"' + a.sha256 + '","sha512":"' + a.sha512 + '"}').join(",") + "]";
+        expect(applicationBuildDigest([html, index])).toBe("SHA-512:" + hex("sha512", bytes));
+        expect(applicationBuildDigest([index, html])).toBe("SHA-512:2f81f9ceac37bfdd68d8b5fb51666559e81e2f3a0ae8a1044f52d9e5fc53ad23" +
+            "f9c3c5a22454853110ac41823b4f826fed2bd9b93c9d1b558b70cea559d52e9e");
+        expect(applicationBuildDigest([index, html], "SHA-256")).toBe("SHA-256:5aa3a27a0b022c0c3a3d1cc9e8ad1c70446798be6b9638210fe1cc0e91b5e151");
+        expect(applicationBuildDigest([index, html], "SHA-384")).toBe("SHA-384:" + hex("sha384", bytes));
+        // An identity and the release it claims to be give the same digest for the same files.
+        const identity = normalizeApplicationIdentity({ ...application, artifacts: [html, index] }, packageInfo.version);
+        const release = normalizeApplicationRelease({ ...identity.application, artifacts: [index, html] });
+        expect(identityMatchesRelease(identity, release)).toBe(true);
+        expect(applicationBuildDigest(identity.artifacts)).toBe(applicationBuildDigest(release.artifacts));
+        // Any change to a file changes the digest; no files, no digest.
+        expect(applicationBuildDigest([{ ...index, bytes: index.bytes + 1 }, html])).not.toBe(applicationBuildDigest([index, html]));
+        expect(applicationBuildDigest([index])).not.toBe(applicationBuildDigest([index, html]));
+        expect(applicationBuildDigest([])).toBeNull();
+        expect(() => applicationBuildDigest([index, index])).toThrow("duplicate");
+        expect(() => applicationBuildDigest([{ ...index, sha256: index.sha256.toUpperCase() }])).toThrow("Invalid application identity");
+        expect(() => applicationBuildDigest([index], "MD5" as "SHA-512")).toThrow("Unsupported build digest algorithm");
     });
 });

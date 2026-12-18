@@ -9,6 +9,15 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Added
+
+- `applicationBuildDigest(artifacts, algorithm?)` pins all delivered files of a
+  build with one digest, `SHA-512:…` by default, also `SHA-256` or `SHA-384`:
+  the hash of the canonical JSON of the artifact list sorted by path. The same
+  files give the same digest in any order, so an application identity, a
+  release in an `applicationCheck` and a release manifest can be compared by one
+  value. Null without files. Derived, not stored: the formats do not change.
+
 
 ## [0.24.0] - 2026-12-17
 

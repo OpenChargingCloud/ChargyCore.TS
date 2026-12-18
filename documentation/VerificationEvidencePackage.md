@@ -182,6 +182,22 @@ opened.application;  // normalized claims, or null for manifest v1
   which build to obtain independently for `reproduceEvidencePackage` and helps
   explain a differing replay. It proves neither that the named build ran nor
   that its files are unmodified. Replay does not consult the identity.
+- **Build digest.** `applicationBuildDigest(identity.artifacts)` pins all
+  delivered files with one value, `SHA-512:…` unless another algorithm
+  (`SHA-256`, `SHA-384`) is chosen. It is the hash of the UTF-8 bytes of the
+  artifact list sorted by path, written without whitespace and with the keys of
+  each object in the order `bytes`, `path`, `sha256`, `sha512`:
+
+  ```text
+  [{"bytes":18,"path":"assets/index.js","sha256":"145b…","sha512":"dedd…"},…]
+  ```
+
+  The same files give the same digest in any order, and a release that lists
+  exactly these files gives it too. An identity without files has none (`null`).
+  The digest is derived, not stored, so it changes no format. Like the
+  artifacts it is a claim: it names the build, it does not prove that it ran.
+  A known answer for other implementations is in
+  `tests/ApplicationIdentity.tests.ts`.
 - **Privacy.** `origin` and `runtime.description` are free text. Do not
   include user agents, device names, user names or local paths.
 

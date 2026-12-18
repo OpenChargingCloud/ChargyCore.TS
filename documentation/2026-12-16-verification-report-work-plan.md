@@ -197,10 +197,11 @@ Chargy Core enters itself with the version that created the report and rejects a
 
 Proposed on 18 December after reviewing the identity in the GUI:
 
-- [ ] **Build digest.** "ChargyWebApp · 1.6.0" names a version but nothing pins it. The commit pins the source, and the artifacts pin the delivered files, but only as a list.
+- [x] **Build digest.** "ChargyWebApp · 1.6.0" names a version but nothing pins it. The commit pins the source, and the artifacts pin the delivered files, but only as a list.
   - A function in Core computes one digest over the sorted artifact list, e.g. SHA-512 over its canonical JSON, written as `SHA-512:…`. ChargyCore.NET computes the same value.
   - The release manifest (package 8) carries the same value, so a reader compares one value instead of a list.
   - Derived when displayed, so the format does not change. It can come with 0.24.x.
+  - *Built on 18 December, not yet released:* `applicationBuildDigest(artifacts, algorithm?)`, documented in [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2) with the exact byte form and a known answer for ChargyCore.NET. The flow fixtures' `expected.json` gives `buildDigest` for step 1.
 - [ ] **Browser name and major version in `runtime.description`.** [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2) forbids user agents in `runtime.description` for privacy, because the package goes to the verification service.
   - Relax the rule to the browser name and its major version, e.g. "Google Chrome 143", and keep forbidding full user agents, device names, user names and local paths.
   - This helps to explain a differing replay caused by a browser, and reveals little. It stays a claim of the application.

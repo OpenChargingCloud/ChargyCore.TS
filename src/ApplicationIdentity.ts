@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { sha256, sha512 } from "@noble/hashes/sha2.js";
+import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { MAX_ARCHIVE_ENTRIES } from "./ResourceLimits";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
@@ -259,6 +259,29 @@ export function identityMatchesRelease(identity: IApplicationIdentity, release: 
         const file = files.get(a.path);
         return file?.bytes === a.bytes && file.sha256 === a.sha256 && file.sha512 === a.sha512;
     });
+}
+
+/** Hash algorithms a build digest may use. */
+export const applicationBuildDigestAlgorithms = ["SHA-256", "SHA-384", "SHA-512"] as const;
+export type ApplicationBuildDigestAlgorithm = typeof applicationBuildDigestAlgorithms[number];
+const buildDigestFunctions: Record<ApplicationBuildDigestAlgorithm, (data: Uint8Array) => Uint8Array> =
+    { "SHA-256": sha256, "SHA-384": sha384, "SHA-512": sha512 };
+
+/**
+ * One digest that pins all delivered files of a build, e.g. of an application identity or a
+ * release: `ALGORITHM:hex` over the UTF-8 bytes of the canonical JSON of the artifact list,
+ * sorted by path, each object with exactly the keys `bytes`, `path`, `sha256` and `sha512` in
+ * this order and without whitespace. The same files give the same digest in any order; null
+ * without files. Validates the artifacts like an identity does. Like the artifacts, a claim:
+ * equal digests show that two lists name the same files, not that these files ran.
+ */
+export function applicationBuildDigest(artifacts: readonly IApplicationArtifact[],
+                                       algorithm: ApplicationBuildDigestAlgorithm = "SHA-512"): string | null {
+    // Also for callers without type checks.
+    if (!(applicationBuildDigestAlgorithms as readonly string[]).includes(algorithm))
+        throw new Error("Unsupported build digest algorithm: " + algorithm);
+    const files = list(artifacts, Math.min(maxApplicationArtifacts, MAX_ARCHIVE_ENTRIES), "artifacts", artifact, a => a.path);
+    return files.length ? algorithm + ":" + bytesToHex(buildDigestFunctions[algorithm](canonicalJSONBytes(files))) : null;
 }
 
 export function serializeApplicationIdentity(identity: IApplicationIdentity): Uint8Array {

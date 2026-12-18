@@ -102,8 +102,8 @@ export {
 export {
     applicationIdentityContext, applicationRuntimeKinds, maxApplicationArtifacts, maxApplicationComponents,
     normalizeApplicationIdentity, serializeApplicationIdentity, parseApplicationIdentity, applicationArtifact,
-    normalizeApplicationRelease, identityMatchesRelease,
-    type ApplicationRuntimeKind, type IApplicationComponent, type IApplicationArtifact, type IApplicationIdentity,
+    normalizeApplicationRelease, identityMatchesRelease, applicationBuildDigest, applicationBuildDigestAlgorithms,
+    type ApplicationBuildDigestAlgorithm, type ApplicationRuntimeKind, type IApplicationComponent, type IApplicationArtifact, type IApplicationIdentity,
     type IApplicationIdentityInput, type IApplicationRelease, type IApplicationReleaseInput
 } from "./ApplicationIdentity";
 export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceTimeRequest, signEvidenceTimeRequest,

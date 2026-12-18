@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { describe, expect, test } from "vitest";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
-    appendEvidenceEndorsement, appendTimeRound, applicationArtifact, createEvidenceEndorsement, createTimeRoundRequest,
+    appendEvidenceEndorsement, appendTimeRound, applicationArtifact, applicationBuildDigest, createEvidenceEndorsement, createTimeRoundRequest,
     createVerificationEvidencePackage, decodeVerificationEvidencePackage, longTermKeyId, reproduceEvidencePackage,
     signTimeRound, verificationReportDifferences, verifyEvidenceEndorsements, verifyLongTermEvidence,
     type IApplicationIdentityInput, type ILongTermPolicy, type IMeterKeyTrustPolicy, type ITimeQuorum
@@ -95,6 +95,7 @@ async function step1(bytes: Uint8Array): Promise<Record<string, unknown>> {
         const replay = await reproduceEvidencePackage(bytes, replayOptions);
         return { opens: true, manifestSignature: opened.manifestSignature, createdAt: opened.report.createdAt,
             software: opened.report.software, application: opened.application?.application ?? null,
+            buildDigest: opened.application ? applicationBuildDigest(opened.application.artifacts) : null,
             replay: { findingsMatch: replay.findingsMatch, policyMatches: replay.policyMatches, differences: replay.differences } };
     } catch (error) {
         return { opens: false, error: (error as Error).message };
@@ -176,7 +177,8 @@ describe("Verification report flow fixtures", () => {
         const files = await createFixtures();
         const expected = JSON.parse(new TextDecoder().decode(files.get("expected.json"))) as Record<string, Record<string, unknown>>;
         expect(expected["step1-export.vep"]).toMatchObject({ opens: true, manifestSignature: "unsigned",
-            application: { name: "ChargyWebApp" }, replay: { findingsMatch: true, differences: [] } });
+            application: { name: "ChargyWebApp" }, buildDigest: applicationBuildDigest(webApp.artifacts ?? []),
+            replay: { findingsMatch: true, differences: [] } });
         expect(expected["step1-deviating.vep"]).toMatchObject({ opens: true, replay: { findingsMatch: false } });
         expect((expected["step1-deviating.vep"]?.["replay"] as { differences: string[] }).differences.length).toBeGreaterThan(0);
         expect(expected["step1-tampered.vep"]).toMatchObject({ opens: false });

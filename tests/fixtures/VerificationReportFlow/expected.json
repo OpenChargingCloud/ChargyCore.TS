@@ -12,6 +12,7 @@
       "version": "1.6.0",
       "commit": null
     },
+    "buildDigest": "SHA-512:7a58ff307e43c83673bae55725b79f80d2962cf0ac636851e3d6c8e70d5b865ca570241f813b01ec7167a3841325fcb013889d6056d883780dc0407edb706ba5",
     "replay": {
       "findingsMatch": true,
       "policyMatches": true,
@@ -31,6 +32,7 @@
       "version": "1.6.0",
       "commit": null
     },
+    "buildDigest": "SHA-512:7a58ff307e43c83673bae55725b79f80d2962cf0ac636851e3d6c8e70d5b865ca570241f813b01ec7167a3841325fcb013889d6056d883780dc0407edb706ba5",
     "replay": {
       "findingsMatch": false,
       "policyMatches": false,
