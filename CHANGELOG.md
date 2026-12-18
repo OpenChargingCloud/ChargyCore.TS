@@ -9,6 +9,9 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.24.1] - 2026-12-18
+
 ### Added
 
 - `applicationBuildDigest(artifacts, algorithm?)` pins all delivered files of a
