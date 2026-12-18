@@ -11,7 +11,7 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.24.1 is prepared for release.** This patch release adds
+**0.24.1 was released on npm on 2026-12-18.** This patch release adds
 `applicationBuildDigest`, one digest over all delivered files of a build, so an
 application identity, a checked release and a release manifest can be compared
 by one value. No format changes (see the
@@ -264,7 +264,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.24.1 is prepared for npm release. The commands below record the release
+Version 0.24.1 is released on npm. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
