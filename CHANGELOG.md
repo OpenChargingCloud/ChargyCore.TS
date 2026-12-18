@@ -9,6 +9,18 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Internal dependencies
+
+- Runtime: `file-type` 22.3.0 → 22.4.0.
+- Test and build time: `playwright` 1.66.1, `fast-check` 4.11.0 → 5.0.1. The
+  property harness reads the run details from an `onAllRunsComplete` plugin,
+  since fast-check 5 no longer has `fc.check`.
+- `@noble/curves` and `@noble/hashes` stay at 2.5.0: `@noble/post-quantum`
+  0.8.0 pins exactly 2.5.0, so 2.5.1 would install a second copy of both, and
+  its fixes (OPRF, FROST, BLAKE on very large inputs) do not touch Chargy Core.
+  TypeScript stays at 6.0: `typescript-eslint` supports only TypeScript below
+  6.1.
+
 
 ## [0.25.0] - 2026-12-18
 

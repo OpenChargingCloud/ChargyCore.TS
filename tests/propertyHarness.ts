@@ -35,8 +35,17 @@ export function invariant<T>(id: ID, generator: fc.Arbitrary<T>, check: (input: 
                 throw new Error(id + " fixed example " + String(index) + " failed " + JSON.stringify(example), {cause: error});
             }
         }
-        const property = fc.asyncProperty(generator, async value => { await check(value); });
-        const outcome = await fc.check(property, {seed, numRuns, ...(path !== undefined ? {path, endOnFailure: true} : {})});
+        const property = fc.property(generator, async value => { await check(value); });
+        // fast-check 5 reports run details only to plugins; assert's own failure is reported from them below.
+        let details: fc.RunDetails<[T]> | undefined;
+        const capture: fc.Plugin<[T]> = (): fc.PluginInstance<[T]> => ({ onAllRunsComplete: (result): void => { details = result; } });
+        try {
+            await fc.assert(property, {seed, numRuns, plugins: [capture], ...(path !== undefined ? {path, endOnFailure: true} : {})});
+        } catch {
+            // Evaluated from the captured details.
+        }
+        if (details === undefined) throw new Error("No run details for " + id);
+        const outcome = details;
         const evidence = { id, seed: outcome.seed, runs: outcome.numRuns, regressions: examples.length,
             version: fc.__version, replay: path !== undefined, skips: outcome.numSkips };
         Object.assign(task.meta, { invariant: evidence });
