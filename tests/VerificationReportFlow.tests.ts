@@ -50,7 +50,11 @@ const webApp: IApplicationIdentityInput = {
     artifacts: [applicationArtifact("assets/index.js", new TextEncoder().encode("example web bundle"))],
     runtime: { kind: "browser" }, origin: "https://chargy.example.org"
 };
-const releaseReference = json({ releases: [{ name: "ChargyWebApp", version: "1.6.0", artifacts: webApp.artifacts }] });
+// The release manifest the service compared the identity with, published at releaseUri. The endorsement names the
+// release and pins the manifest by digest.
+const release = { name: "ChargyWebApp", version: "1.6.0", commit: null, artifacts: webApp.artifacts ?? [] };
+const releaseReference = json(release);
+const releaseUri = "https://releases.example.org/chargy-webapp/1.6.0/release.json";
 const policy: ILongTermPolicy = {
     id: "verification-report-flow", version: 1,
     algorithms: ["ES384", "SHA-384", "SHA-512", "ECDSA-secp256r1-SHA256"].map(algorithm => ({
@@ -78,7 +82,8 @@ async function serviceAnswer(submitted: Uint8Array, serviceVerification: typeof 
     const endorsement = createEvidenceEndorsement(submitted, { role: "service", statement: "replayed", reproduction,
         application: { application: { name: "Example Verification Service", version: "1.0.0" }, runtime: { kind: "node" },
                        origin: "https://verify.example.org" },
-        authority: "Example Open Source Services", applicationCheck: { result: "knownRelease", reference: releaseReference } }, signer);
+        authority: "Example Open Source Services", applicationCheck: { result: "knownRelease", release,
+            reference: { uri: releaseUri, document: releaseReference } } }, signer);
     const chain = appendEvidenceEndorsement(submitted, endorsement, reproduction.actualReport);
     const request = createTimeRoundRequest(chain);
     return appendTimeRound(chain, request, [signTimeRound(request, stampedAt, 50, timeAuthority)]);
@@ -104,7 +109,9 @@ async function step2(bytes: Uint8Array): Promise<Record<string, unknown>> {
         return { opens: true,
             endorsements: endorsements.map(e => ({ role: e.claim.role, signature: e.signature, statement: e.claim.statement,
                 authority: e.claim.authority, findingsMatch: e.claim.replay?.findingsMatch ?? null,
-                applicationCheck: e.claim.applicationCheck?.result ?? null, coveringTimeRounds: e.coveringTimeRounds,
+                applicationCheck: e.claim.applicationCheck?.result ?? null,
+                release: e.claim.applicationCheck?.release ? e.claim.applicationCheck.release.name + " " + e.claim.applicationCheck.release.version : null,
+                releaseReference: e.claim.applicationCheck?.reference ?? null, coveringTimeRounds: e.coveringTimeRounds,
                 differences: e.report ? verificationReportDifferences(packaged, e.report).differences : null })),
             time: { context: time["@context"], manifest: time.manifest, reproduced: time.reproduced,
                 preservation: time.preservation, firstProvenAt: iso(time.firstProvenAt) } };
@@ -177,6 +184,7 @@ describe("Verification report flow fixtures", () => {
             reproduced: true, preservation: "preserved", firstProvenAt: iso(stampedAt + 50) };
         expect(expected["step2-endorsed.vepl"]).toMatchObject({ opens: true, time, endorsements: [{ role: "service",
             signature: "verified", statement: "replayed", findingsMatch: true, applicationCheck: "knownRelease",
+            release: "ChargyWebApp 1.6.0", releaseReference: { uri: releaseUri },
             coveringTimeRounds: [0], differences: [] }] });
         expect(expected["step2-refused.vepl"]).toMatchObject({ opens: true, time,
             endorsements: [{ signature: "verified", findingsMatch: false }] });

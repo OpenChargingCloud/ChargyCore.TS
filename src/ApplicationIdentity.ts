@@ -76,6 +76,27 @@ export interface IApplicationIdentityInput {
     readonly origin?: string | null;
 }
 
+/**
+ * A published release of an application as the publisher lists it, e.g. in a signed release
+ * manifest: name, version, commit and every delivered file with its digests.
+ */
+export interface IApplicationRelease {
+    readonly name: string;
+    readonly version: string;
+    /** Full Git commit, 40 or 64 lowercase hexadecimal digits, or null. */
+    readonly commit: string | null;
+    /** Sorted by path, unique. */
+    readonly artifacts: readonly IApplicationArtifact[];
+}
+
+/** Caller input. A missing commit becomes null, artifacts are sorted. */
+export interface IApplicationReleaseInput {
+    readonly name: string;
+    readonly version: string;
+    readonly commit?: string | null;
+    readonly artifacts?: readonly IApplicationArtifact[];
+}
+
 export const maxApplicationArtifacts = 1000;
 export const maxApplicationComponents = 100;
 const maxText = 256;
@@ -209,6 +230,34 @@ export function normalizeApplicationIdentityFor(input: IApplicationIdentityInput
         artifacts: list(value['artifacts'], Math.min(maxApplicationArtifacts, MAX_ARCHIVE_ENTRIES), "artifacts", artifact, a => a.path),
         runtime: { kind: runtime['kind'] as ApplicationRuntimeKind, description: optionalText(runtime['description'], "runtime['description']", maxLongText) },
         origin: optionalText(value['origin'], "origin", maxLongText)
+    });
+}
+
+/** Validate a release and return it normalized and frozen. Throws on invalid input. */
+export function normalizeApplicationRelease(input: IApplicationReleaseInput): IApplicationRelease {
+    const value: unknown = input;
+    if (!isRecord(value)) fail("release must be an object");
+    onlyKeys(value, ["name", "version", "commit", "artifacts"], "release");
+    return deepFreeze({
+        name: textField(value['name'], "release.name"),
+        version: textField(value['version'], "release.version"),
+        commit: value['commit'] === undefined || value['commit'] === null ? null : hexField(value['commit'], [40, 64], "release.commit"),
+        artifacts: list(value['artifacts'], Math.min(maxApplicationArtifacts, MAX_ARCHIVE_ENTRIES), "release.artifacts", artifact, a => a.path)
+    });
+}
+
+/**
+ * Whether `identity` claims to be `release`: the same name, version and commit, and every
+ * artifact the identity lists is a file of the release with the same size and digests.
+ * The release may list more files than the identity.
+ */
+export function identityMatchesRelease(identity: IApplicationIdentity, release: IApplicationRelease): boolean {
+    const { name, version, commit } = identity.application;
+    if (name !== release.name || version !== release.version || commit !== release.commit) return false;
+    const files = new Map(release.artifacts.map(a => [a.path, a]));
+    return identity.artifacts.every(a => {
+        const file = files.get(a.path);
+        return file?.bytes === a.bytes && file.sha256 === a.sha256 && file.sha512 === a.sha512;
     });
 }
 

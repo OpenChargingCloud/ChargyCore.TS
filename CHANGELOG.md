@@ -74,14 +74,20 @@ versions and are always listed first below.
     smaller policy projection.
   - `applicationCheck` records that the signer compared the application
     identity claimed in the package with a reference of published releases:
-    `knownRelease` or `unknownRelease`, with the digest of the reference. Only
-    a package with an application identity can carry it.
+    `knownRelease` or `unknownRelease`. For `knownRelease`, `release` names
+    the release with name, version, commit and its files with their digests;
+    Core checks that it is the release the package's identity claims. The
+    `reference` gives the https URL of the reference document and pins it by
+    digest. Only a package with an application identity can carry a check.
+    `normalizeApplicationRelease` and `identityMatchesRelease` are exported.
   - A verification service also signs a refusal. The endorsement then records
     `findingsMatch: false` and binds the digest of the service's replayed
     report, so its differences can be recomputed.
   - `appendEvidenceEndorsement(chain, endorsement, report)` stores the signer's
     replayed report beside a `replayed` endorsement as
-    `endorsements/NNNN.report.json`, bound by `actualReportDigest`.
+    `endorsements/NNNN.report.json`, bound by `actualReportDigest`. A refusal,
+    a `replayed` endorsement with `findingsMatch: false`, is accepted only
+    with its report, when appending and when reading a chain.
     `verifyEvidenceEndorsements` returns it as `report`, and
     `verificationReportDifferences` compares it with the packaged report.
   - `reproduceEvidencePackage` also returns `findingsMatch`: the reports are

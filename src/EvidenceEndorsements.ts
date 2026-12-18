@@ -18,7 +18,7 @@
 import { sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { CoseKey } from "@vanaheimr/cose";
-import { normalizeApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
+import { normalizeApplicationIdentity, type IApplicationIdentityInput, type IApplicationReleaseInput } from "./ApplicationIdentity";
 import { signEvidencePayload, verifyEvidencePayload } from "./EvidenceCose";
 import {
     checkEndorsement, checkEndorsementBinding, encodeEndorsement, endorsementDigest, endorsementRoles, evidenceEndorsementContentType,
@@ -41,10 +41,16 @@ interface IEndorsementCommon {
     readonly claimedAt?: number;
     /**
      * Outcome of comparing the application identity claimed in the package with a reference of
-     * published releases. Only for a package with an application identity. The endorsement
-     * records the SHA-512 of `reference`, not the document itself.
+     * published releases. Only for a package with an application identity. With `knownRelease`,
+     * `release` names the matching release as the reference lists it; it must be the release the
+     * identity claims. `reference.document` is the reference itself: the endorsement records its
+     * SHA-512 beside `reference.uri`, where it is published, not the document.
      */
-    readonly applicationCheck?: { readonly result: ApplicationCheckResult; readonly reference: Uint8Array };
+    readonly applicationCheck?: {
+        readonly result: ApplicationCheckResult;
+        readonly release?: IApplicationReleaseInput | null;
+        readonly reference: { readonly uri: string; readonly document: Uint8Array };
+    };
 }
 
 export type IEvidenceEndorsementInput = IEndorsementCommon & ({
@@ -112,12 +118,15 @@ function endorsementOf(evidence: Uint8Array, input: IEvidenceEndorsementInput): 
             throw new Error("Invalid evidence endorsement: only replayed endorsements carry a reproduction");
     }
     const check = input.applicationCheck;
-    if (check !== undefined && !(check.reference instanceof Uint8Array))
-        throw new Error("Invalid evidence endorsement: applicationCheck.reference must be the bytes of the reference document");
+    if (check !== undefined && !((check.reference as { document?: unknown } | undefined)?.document instanceof Uint8Array))
+        throw new Error("Invalid evidence endorsement: applicationCheck.reference.document must be the bytes of the reference document");
     const endorsement = checkEndorsement({
         "@context": evidenceEndorsementContext, packageDigest: endorsementDigest("SHA-512", original), role: input.role,
         statement: input.statement, replay,
-        applicationCheck: check === undefined ? null : { result: check.result, reference: endorsementDigest("SHA-512", check.reference) },
+        applicationCheck: check === undefined ? null : { result: check.result,
+            release: check.release === undefined || check.release === null ? null
+                : { ...check.release, commit: check.release.commit ?? null, artifacts: check.release.artifacts ?? [] },
+            reference: { uri: check.reference.uri, digest: endorsementDigest("SHA-512", check.reference.document) } },
         authority: input.authority ?? null, reference: input.reference ?? null, claimedAt: input.claimedAt ?? null
     });
     checkEndorsementBinding(endorsement, packageBinding(original));

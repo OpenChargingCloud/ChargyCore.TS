@@ -156,6 +156,13 @@ function attachReport(chain: IChain, report: Uint8Array): void {
     endorsement.report = report;
 }
 
+// A refusal without its reason says nothing anyone could check, so it is not accepted at all.
+function requireRefusalReport(chain: IChain): void {
+    const endorsement = chain.endorsements.at(-1);
+    if (endorsement?.endorsement.replay?.findingsMatch === false && endorsement.report === null)
+        throw new Error("A replayed endorsement whose findings differ requires the replayed report beside it");
+}
+
 /** Structural checks only. Authentication is always performed by verifyLongTermEvidence. */
 export function readEvidenceChain(bytes: Uint8Array): IChain {
     const entries = decodeEvidenceArchive(bytes);
@@ -183,6 +190,7 @@ export function readEvidenceChain(bytes: Uint8Array): IChain {
                 attachReport(chain, report);
                 attached++;
             }
+            requireRefusalReport(chain);
         } else throw new Error("Unexpected entry or missing timestamp");
     }
     if (attached !== reports) throw new Error("Unexpected entry or missing timestamp");
@@ -221,5 +229,6 @@ export function appendEndorsementEntry(bytes: Uint8Array, endorsement: Uint8Arra
     const chain = readEvidenceChain(bytes);
     endorse(chain, Uint8Array.from(endorsement), packageBinding(chain.original));
     if (report !== undefined) attachReport(chain, report);
+    requireRefusalReport(chain);
     return encodeChain(chain);
 }

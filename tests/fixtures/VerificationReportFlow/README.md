@@ -37,4 +37,4 @@ All keys are public TEST keys, all times are simulated.
 | `step2-refused.vepl` | The service replays without the meter-key trust and refuses. | Service signature verified, `findingsMatch: false`; the stored report shows the differences. |
 | `step2-unknown-service.vepl` | Signed by a service key the application does not know. | `unknownSigner`. |
 | `step2-wrong-package.vepl` | The endorsement of another package. | Does not open. |
-| `release-reference.json` | The simulated list of releases the service compared the identity with. | |
+| `release-reference.json` | The simulated release manifest the service compared the identity with, published at `https://releases.example.org/chargy-webapp/1.6.0/release.json`. The endorsement names the release and pins this file by digest. | |

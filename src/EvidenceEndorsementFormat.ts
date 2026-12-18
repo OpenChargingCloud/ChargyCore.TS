@@ -19,7 +19,8 @@ import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, CoseSign1 } from "@vanaheimr/cose";
 import { jsonToMcbor, mcborToJson, type JsonValue } from "@vanaheimr/metrological-cbor";
-import { normalizeApplicationIdentityFor, type IApplicationIdentity, type IApplicationIdentityInput } from "./ApplicationIdentity";
+import { identityMatchesRelease, normalizeApplicationIdentityFor, normalizeApplicationRelease, type IApplicationIdentity,
+         type IApplicationIdentityInput, type IApplicationRelease, type IApplicationReleaseInput } from "./ApplicationIdentity";
 import { decodeEvidenceArchive } from "./EvidenceArchive";
 
 export const evidenceEndorsementContext = "https://open.charging.cloud/contexts/evqi/evidenceEndorsement/v1";
@@ -64,15 +65,28 @@ const applicationIdentityPath = "software/application.json";
 export const applicationCheckResults = ["knownRelease", "unknownRelease"] as const;
 export type ApplicationCheckResult = typeof applicationCheckResults[number];
 
+/** Where the document the signer compared against is published, and its digest, so a reader can fetch it and be sure it is the same. */
+export interface IApplicationCheckReference {
+    /** An https URL. A link alone proves nothing; the digest pins the document. */
+    readonly uri: string;
+    readonly digest: string;
+}
+
 /**
  * The signer compared the application identity claimed in the package with a reference
- * of published releases, e.g. a signed release manifest. A claim of the signer; the
- * reference document itself is not part of the endorsement.
+ * of published releases, e.g. a signed release manifest. A claim of the signer. With
+ * `knownRelease` the endorsement names the release itself, so a reader sees which
+ * application and version were meant without fetching anything.
  */
 export interface IApplicationCheck {
     readonly result: ApplicationCheckResult;
-    /** Digest of the reference document the signer compared against. */
-    readonly reference: string;
+    /**
+     * `knownRelease`: the release the claimed identity belongs to, as the reference lists it.
+     * Its name, version and commit equal the identity's, and every artifact the identity
+     * lists is one of its files with the same digests. `unknownRelease`: null.
+     */
+    readonly release: IApplicationRelease | null;
+    readonly reference: IApplicationCheckReference;
 }
 
 /** Name and version of an implementation, e.g. `@open-charging-cloud/chargy-core` or ChargyCore.NET. */
@@ -132,6 +146,7 @@ export interface IEndorsementEnvelope {
 }
 
 const maxText = 256;
+const maxUri = 2048;
 /** Size limit of a signed endorsement, the same as for every entry of the timestamp chain. */
 export const maxEndorsementBytes = 65536;
 // eslint-disable-next-line no-control-regex
@@ -227,12 +242,43 @@ function replay(value: unknown): IEndorsementReplay {
     return result;
 }
 
+function release(value: unknown): IApplicationRelease {
+    if (!isRecord(value)) fail("applicationCheck.release must be an object or null");
+    // All fields explicit; the canonical encoding check in parseEndorsementEnvelope rejects unsorted artifacts.
+    exactKeys(value, ["name", "version", "commit", "artifacts"], "applicationCheck.release");
+    try {
+        return normalizeApplicationRelease(value as unknown as IApplicationReleaseInput);
+    } catch (error) {
+        fail("applicationCheck.release: " + (error instanceof Error ? error.message : String(error)));
+    }
+}
+
+function httpsUri(value: unknown, where: string): string {
+    const message = where + " must be an https URL in normalized form, without credentials, of at most " + String(maxUri) + " characters";
+    if (typeof value !== "string" || value.length > maxUri || forbiddenCharacters.test(value) || /\s/u.test(value)) fail(message);
+    let url: URL;
+    try {
+        url = new URL(value);
+    } catch {
+        fail(message);
+    }
+    if (url.protocol !== "https:" || url.href !== value || url.username !== "" || url.password !== "") fail(message);
+    return value;
+}
+
 function applicationCheck(value: unknown): IApplicationCheck | null {
     if (value === null) return null;
     if (!isRecord(value)) fail("applicationCheck must be an object or null");
-    exactKeys(value, ["result", "reference"], "applicationCheck");
-    return { result: oneOf(value['result'], applicationCheckResults, "applicationCheck.result"),
-             reference: digest(value['reference'], "applicationCheck.reference") };
+    exactKeys(value, ["result", "release", "reference"], "applicationCheck");
+    const result = oneOf(value['result'], applicationCheckResults, "applicationCheck.result");
+    if ((result === "knownRelease") !== (value['release'] !== null))
+        fail("applicationCheck.release must name the release exactly for knownRelease");
+    const reference = value['reference'];
+    if (!isRecord(reference)) fail("applicationCheck.reference must be an object");
+    exactKeys(reference, ["uri", "digest"], "applicationCheck.reference");
+    return { result, release: value['release'] === null ? null : release(value['release']),
+             reference: { uri: httpsUri(reference['uri'], "applicationCheck.reference.uri"),
+                          digest: digest(reference['digest'], "applicationCheck.reference.digest") } };
 }
 
 function deepFreeze<T>(value: T): T {
@@ -273,7 +319,24 @@ export function checkEndorsement(value: unknown): IEvidenceEndorsement {
 export interface IPackageBinding {
     readonly original: Uint8Array;
     readonly digests: Map<EndorsementDigestAlgorithm, string>;
-    hasApplicationIdentity?: boolean;
+    /** The claimed application identity, null without one. Read on first use. */
+    identity?: IApplicationIdentity | null;
+}
+
+// The package's own claim. Its format is checked when the package is opened; here only as far
+// as the comparison needs it, and an identity that cannot be read is rejected.
+function claimedIdentity(original: Uint8Array): IApplicationIdentity | null {
+    const bytes = decodeEvidenceArchive(original).get(applicationIdentityPath);
+    if (bytes === undefined) return null;
+    try {
+        const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        if (isRecord(parsed) && isRecord(parsed['application']) && Array.isArray(parsed['artifacts']) &&
+            parsed['artifacts'].every(isRecord))
+            return parsed as unknown as IApplicationIdentity;
+    } catch {
+        // Reported below.
+    }
+    fail("applicationCheck: the package's application identity cannot be read");
 }
 
 export function packageBinding(original: Uint8Array): IPackageBinding {
@@ -286,9 +349,12 @@ export function checkEndorsementBinding(endorsement: IEvidenceEndorsement, bindi
     let expected = binding.digests.get(algorithm);
     if (expected === undefined) binding.digests.set(algorithm, expected = endorsementDigest(algorithm, binding.original));
     if (endorsement.packageDigest !== expected) throw new Error("Endorsement does not bind this evidence package");
-    if (endorsement.applicationCheck !== null &&
-        !(binding.hasApplicationIdentity ??= decodeEvidenceArchive(binding.original).has(applicationIdentityPath)))
-        fail("applicationCheck requires a package with an application identity");
+    const check = endorsement.applicationCheck;
+    if (check === null) return;
+    if (binding.identity === undefined) binding.identity = claimedIdentity(binding.original);
+    if (binding.identity === null) fail("applicationCheck requires a package with an application identity");
+    if (check.release !== null && !identityMatchesRelease(binding.identity, check.release))
+        fail("applicationCheck.release is not the release the package's application identity claims");
 }
 
 /** Deterministic Metrological CBOR of a checked endorsement. */

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Chargy evidence endorsement v1",
-  "description": "Payload of an endorsement: a COSE_Sign1 document over the digest of an unchanged Verification Evidence Package. Every digest names its hash algorithm, a colon and the lowercase hexadecimal value, e.g. SHA-512:…, so that new algorithms need no new fields. Every field is a claim of the signer and is authenticated only by a locally selected key for the stated role. An endorsement never makes the package more valid. The decoder also requires reproduced to equal reportMatches and policyMatches, both report digests to use the same algorithm, reportMatches to equal the equality of the two report digests, findingsMatch to hold when reportMatches holds, and replay.application to list replay.implementation as a component with the same version, and applicationCheck to be null for a package without an application identity. Text limits count UTF-16 code units as in JavaScript and .NET, JSON Schema counts code points; the decoder therefore also rejects texts that exceed the limit only by characters outside the Basic Multilingual Plane.",
+  "description": "Payload of an endorsement: a COSE_Sign1 document over the digest of an unchanged Verification Evidence Package. Every digest names its hash algorithm, a colon and the lowercase hexadecimal value, e.g. SHA-512:…, so that new algorithms need no new fields. Every field is a claim of the signer and is authenticated only by a locally selected key for the stated role. An endorsement never makes the package more valid. The decoder also requires reproduced to equal reportMatches and policyMatches, both report digests to use the same algorithm, reportMatches to equal the equality of the two report digests, findingsMatch to hold when reportMatches holds, and replay.application to list replay.implementation as a component with the same version, applicationCheck to be null for a package without an application identity, and applicationCheck.release to match the package's application identity. Text limits count UTF-16 code units as in JavaScript and .NET, JSON Schema counts code points; the decoder therefore also rejects texts that exceed the limit only by characters outside the Basic Multilingual Plane.",
   "type": "object",
   "properties": {
     "@context": {
@@ -273,7 +273,7 @@
       ]
     },
     "applicationCheck": {
-      "description": "The signer compared the application identity claimed in the package with a reference of published releases, e.g. a signed release manifest. A claim of the signer. Null when not checked; only allowed for a package with an application identity.",
+      "description": "The signer compared the application identity claimed in the package with a reference of published releases, e.g. the signed release manifest of a release. A claim of the signer. Null when not checked; only allowed for a package with an application identity.",
       "anyOf": [
         {
           "type": "null"
@@ -282,23 +282,141 @@
           "type": "object",
           "properties": {
             "result": {
-              "description": "knownRelease: the claimed identity belongs to a release in the reference. unknownRelease: it does not.",
+              "description": "knownRelease: the claimed identity belongs to the release named in release. unknownRelease: it belongs to no release in the reference.",
               "enum": [
                 "knownRelease",
                 "unknownRelease"
               ]
             },
+            "release": {
+              "anyOf": [
+                {
+                  "description": "The release the claimed identity belongs to, as the reference lists it. Its name, version and commit equal those of the package's application identity, and every artifact the identity lists is one of these files with the same size and digests; the decoder checks this against the package. May list more files than the identity.",
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
+                    },
+                    "version": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]([^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff])?$"
+                    },
+                    "commit": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "artifacts": {
+                      "type": "array",
+                      "maxItems": 1000,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048,
+                            "pattern": "^(?![A-Za-z][A-Za-z0-9+.-]*:)(?![/\\s])(?!.*[/\\s]$)(?!.*\\\\)(?!(.*/)?\\.{1,2}(/|$))(?!.*//)[^\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]+$"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "sha512": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{128}$"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "bytes",
+                          "sha256",
+                          "sha512"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Every delivered file of the release with its digests, sorted by path, unique."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version",
+                    "commit",
+                    "artifacts"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "reference": {
-              "description": "Digest of the reference document the signer compared against.",
-              "type": "string",
-              "pattern": "^(SHA-256:[0-9a-f]{64}|SHA-384:[0-9a-f]{96}|SHA-512:[0-9a-f]{128})$"
+              "description": "Where the document the signer compared against is published, and its digest. A link alone proves nothing; the digest pins the document.",
+              "type": "object",
+              "properties": {
+                "uri": {
+                  "description": "An https URL in normalized form (as the WHATWG URL parser writes it), without credentials.",
+                  "type": "string",
+                  "maxLength": 2048,
+                  "pattern": "^https://[^\\s@/?#\\u0000-\\u001f\\u007f-\\u009f]+(/[^\\s\\u0000-\\u001f\\u007f-\\u009f]*)?$"
+                },
+                "digest": {
+                  "description": "Digest of the reference document.",
+                  "type": "string",
+                  "pattern": "^(SHA-256:[0-9a-f]{64}|SHA-384:[0-9a-f]{96}|SHA-512:[0-9a-f]{128})$"
+                }
+              },
+              "required": [
+                "uri",
+                "digest"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
             "result",
+            "release",
             "reference"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "result": {
+                "const": "knownRelease"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "release": {
+                "type": "object"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "release": {
+                "type": "null"
+              }
+            }
+          }
         }
       ]
     },

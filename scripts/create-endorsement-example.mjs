@@ -106,12 +106,15 @@ const unsigned = { allowUnsigned: true };
 const submitted = await createVerificationEvidencePackage([file], { application: webIdentity, verification });
 const serviceReplay = await reproduceEvidencePackage(submitted, { trust: unsigned, verification });
 expect(serviceReplay.reproduced && serviceReplay.findingsMatch, "service replay");
-const releaseReference = new TextEncoder().encode(json({ releases: [{ name: "ChargyWebApp", version: "1.6.0",
-    artifacts: webIdentity.artifacts }] }));
+// The release manifest of the release the service found, published at releaseUri.
+const release = { name: "ChargyWebApp", version: "1.6.0", commit: null, artifacts: webIdentity.artifacts };
+const releaseReference = new TextEncoder().encode(json(release));
+const releaseUri = "https://releases.example.org/chargy-webapp/1.6.0/release.json";
 const serviceIdentity = { application: { name: "Example Verification Service", version: "1.0.0" },
     runtime: { kind: "node" }, origin: "https://verify.example.org" };
 const serviceInput = { role: "service", statement: "replayed", reproduction: serviceReplay, application: serviceIdentity,
-    authority: "Example Open Source Services", applicationCheck: { result: "knownRelease", reference: releaseReference } };
+    authority: "Example Open Source Services", applicationCheck: { result: "knownRelease", release,
+        reference: { uri: releaseUri, document: releaseReference } } };
 // The service stores its own report beside its endorsement.
 const endorsed = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted, serviceInput, service),
     serviceReplay.actualReport);
@@ -128,7 +131,7 @@ expect(serviceLongTerm.manifest === null && serviceLongTerm.preservation === "pr
 const serviceLongTermSignature = signLongTermReport(serviceLongTerm, auditor);
 expect(verifyLongTermReport(serviceLongTermSignature, serviceLongTerm, auditor.publicKey()), "signed long-term report");
 write("service-submitted.vep", submitted, "Unsigned package of the web application, as it is uploaded.");
-write("service-release-reference.json", releaseReference, "The simulated list of published releases the service compared the identity with.");
+write("service-release-reference.json", releaseReference, "The simulated release manifest the service compared the identity with, published at " + releaseUri + ".");
 write("service.vepl", archive, "The package with the service endorsement, the service's report beside it, and a time round of two time authorities.");
 write("service-endorsements.json", json(serviceEndorsements), "verifyEvidenceEndorsements: the service signature, covered by time round 0.");
 write("service-long-term.json", serializeLongTermReport(serviceLongTerm), "verifyLongTermEvidence: long-term report v4, manifest null.");

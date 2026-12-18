@@ -1,6 +1,6 @@
 # Work plan for signed verification reports in the Chargy apps, and the white paper on them
 
-Status: 17 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 with application identity and endorsements is tagged (`v0.24.0`, `2664e15`) but not yet published on npm. On 17 December ChargyGUI.TS was adapted to 0.24.0 and got building blocks for the verification service (`601af41`, not yet pushed). Building them turned up 21 questions this plan did not answer. They are entered below as G1 to G21, each in the package it belongs to.
+Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 with application identity and endorsements is tagged (`v0.24.0`, `ed388ca`) but not yet published on npm. On 17 December ChargyGUI.TS was adapted to 0.24.0 and got building blocks for the verification service (`601af41`). On 17 and 18 December it followed the final 0.24.0 (`2842857`, `a6cbd26`). None of these GUI commits is pushed yet. Building them turned up 25 questions this plan did not answer. They are entered below as G1 to G25, each in the package it belongs to.
 
 **Goal:** Instead of a green tick, a Chargy app produces a verification report that anyone can trace. It contains the original data that was checked, the verification policy, the result, and the identity of the checking software with its hashes. It also carries the signature of a verification service that replayed the package with an independent implementation, and an independently signed time stamp. An officer of a calibration authority can add their own signature. The use case is described first in an English white paper.
 
@@ -53,10 +53,10 @@ What was missing on 16 December, and where each point stands on 17 December:
    - *Version 0.1 is written (package 2).*
    - *Open:* version 0.2 with the decisions D1 to D6.
 
-**Gaps found by the GUI build (17 December).** Building the GUI side of packages 5, 8 and 9 against the 0.24.0 tarball raised 21 questions. The reasoning behind each is in ChargyGUI.TS [`documentation/2026-12-17-verification-report-gui.md`](../../ChargyGUI.TS/documentation/2026-12-17-verification-report-gui.md), section 3. They are entered below as G1 to G21:
+**Gaps found by the GUI build (17 and 18 December).** Building the GUI side of packages 5, 8 and 9 against the 0.24.0 tarball raised 21 questions. Adapting it to the final 0.24.0 raised four more, G22 to G25. The reasoning behind each is in ChargyGUI.TS [`documentation/2026-12-17-verification-report-gui.md`](../../ChargyGUI.TS/documentation/2026-12-17-verification-report-gui.md), section 3. They are entered below as G1 to G25:
 
-- Core format, G1 to G6: package 4, and D2 for G2 and G3.
-- Service API, G7 to G12: package 6.
+- Core format, G1 to G6, G22 and G23: package 4, and D2 for G2 and G3.
+- Service API, G7 to G12, G24 and G25: package 6.
 - Host, G13 to G17: packages 8 and 9.
 - White paper, G18 to G21: package 2, version 0.2.
 
@@ -252,7 +252,17 @@ Open, found while building the GUI on 17 December:
 - [x] **G6 A field for the application identity check.** Package 6 records whether the claimed identity is a known release.
   - *Done on 17 December, before 0.24.0 was published:* format v1 has a field `applicationCheck`, either null or a result (`knownRelease` or `unknownRelease`) with the digest of the reference document.
   - Only a package with an application identity can carry it.
-  - What the reference document looks like is still open (signed release manifest, package 8).
+  - Since 18 December the check names the release and links its reference (G25).
+
+Open, found while adapting the GUI to the final 0.24.0 on 17 and 18 December:
+
+- [ ] **G22 May a service answer `acknowledged`?** Core allows the statement `acknowledged` for every role. A service could therefore sign that it did not replay at all. Nothing in the flow says whether that is a legitimate answer.
+  - The GUI shows such an answer as a refusal, never as a confirmation.
+  - Options: Core rejects `acknowledged` for the role `service` when signing and when verifying, or the flow defines what it means.
+- [ ] **G23 Nothing compares two chains.** An application has to check that the service's answer kept everything it sent (see G9).
+  - The digests of `createEvidenceTimeRequest` would show it, but the function throws once a time round wraps the chain, and every service answer has that shape.
+  - The GUI therefore compares the endorsements by position and signing key, so a dropped time stamp shifts the positions. Its first approach fell back to counting entries and would have accepted a swapped entry.
+  - Proposal: a `chainExtends(before, after)` in Core, so that no application has to invent this check.
 
 ## 5. GUI: create, view and export a report
 
@@ -272,9 +282,13 @@ Open, found while building the GUI on 17 December:
   - show `findingsMatch` and `manifestSignature`.
 
   *Done on 17 December (ChargyGUI.TS `601af41`).* Every endorsement now shows `reproduced`, `reportMatches`, `findingsMatch`, `policyMatches` with `policySha256`, `manifestSignature` and both report digests. `VerificationReview.packageSha512` takes the digest every endorsement binds from Core.
-- [ ] Adapt to the changes of 17 December made before 0.24.0 was published (G4, G6, G8): the digest fields with the algorithm in the value, `archivedPolicyDigest`, a display of `applicationCheck`, and a signed refusal shown as a refusal, not as a confirmation.
-- [ ] Test against the fixtures in [tests/fixtures/VerificationReportFlow](../tests/fixtures/VerificationReportFlow/README.md): export, reload, deviation, tampering, and the service's answers with `expected.json`. The service's report now travels in the chain beside its endorsement (`endorsements/NNNN.report.json`), not as a separate file.
-- [ ] Check the service's time round with long-term report v4 instead of reporting it as unchecked (G1), and take the preview from `previewEvidenceEndorsement` instead of assembling it (G5).
+- [x] Adapt to the changes of 17 December made before 0.24.0 was published (G4, G6, G8): the digest fields with the algorithm in the value, `archivedPolicyDigest`, a display of `applicationCheck`, and a signed refusal shown as a refusal, not as a confirmation.
+
+  *Done on 17 and 18 December (ChargyGUI.TS `2842857` and `a6cbd26`, not pushed).*
+  - Whether an answer confirms is read from the signed claim, never from the transport. `ServiceResponse` has only the outcomes `answered` and `failed`.
+  - The views write every digest with its algorithm in the value, also those Core still keeps as bare hex.
+- [x] Test against the fixtures in [tests/fixtures/VerificationReportFlow](../tests/fixtures/VerificationReportFlow/README.md): export, reload, deviation, tampering, and the service's answers with `expected.json`. The service's report now travels in the chain beside its endorsement (`endorsements/NNNN.report.json`), not as a separate file. *Done on 17 December:* the GUI keeps a copy of the fixtures with their source commit. A refusal's differences are recomputed from the stored report.
+- [x] Check the service's time round with long-term report v4 instead of reporting it as unchecked (G1), and take the preview from `previewEvidenceEndorsement` instead of assembling it (G5). *Done on 17 December.*
 - **Acceptance:** Tests against the fixtures from Core, and a package created in the GUI is replayed with a separately installed Core version. *Open:* that replay, once Core 0.24.0 is published.
 
 Built on 16 December 2026 in ChargyGUI.TS:
@@ -307,10 +321,12 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - The service signs a refusal: an endorsement with `findingsMatch: false`. The format already allowed it; nothing changed.
   - It stores its own replayed report in the chain beside its endorsement (`endorsements/NNNN.report.json`). The signature binds the report's digest (`actualReportDigest`), so anyone can check the report and recompute the differences with `verificationReportDifferences`.
   - A `differences` list in the answer is a convenience and is not signed. Its shape is part of G7. The GUI assumes Core's JSON Pointers into the report, capped and with a `truncated` flag.
+  - *Decided on 18 December:* a refusal always carries the service's replayed report. A refusal without its reason is useless: nobody could see what the service found differently.
+  - *Enforced in Core on 18 December, before 0.24.0 was published:* `appendEvidenceEndorsement` rejects a `replayed` endorsement with `findingsMatch: false` without its report, and a chain where it is missing does not open. This holds for every role.
 - [ ] **G9 What the service accepts.**
   - Only a `.vep`, or also a `.vepl` with earlier signatures, for example an officer's.
   - For a chain, `reproduceEvidencePackage` cannot be called directly. The service first calls `extractOriginalEvidencePackage`, replays, and appends to the chain it received.
-  - It must keep earlier entries. The GUI checks that the chain it sent is a prefix of the answer.
+  - It must keep earlier entries. That is nowhere stated yet, and no Core API checks it (G23). The GUI compares the endorsements by position and signing key.
 - [ ] **G10 Replay trust.** `{ trust: { allowUnsigned: true } }` throws on a package whose manifest is signed. A service that accepts both kinds has to choose the trust per package. Define how.
 - [ ] **Replay with ChargyCore.NET** (package 7). Until then ChargyCore.TS can serve as a stopgap. Its signature then only shows that the browser was not tampered with; it does not show that an independent implementation agreed. The endorsement names the implementation in any case.
 - [ ] **Own policy and key trust.** The service uses its own verification policy and key trust, independent of the package. `policyMatches` must hold.
@@ -322,8 +338,17 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - Configurable time services: other TSAs, GraphDefined's own time services, the COSE time authority.
   - Each with a key of its own, separate from the endorsement key.
   - As a time round, not a serial time stamp (G2, G3, see D2).
-  - G12: whether the answer waits for the time stamp, carries it separately, or may come back signed but not yet stamped.
+  - G12: whether the answer waits for the time stamp, carries it separately, or may come back signed but not yet stamped. *Partly settled:* the answer is the archive with the time round already in it, for a refusal too (G24).
+  - [x] **G24 Is a refusal stamped too?** The fixtures stamp it, and the GUI accepts both.
+    - *Decided on 18 December:* yes. The service stamps a refusal exactly like a confirmation. The time stamp is optional in the format, but the service always fetches one.
+    - The time matters mostly for a confirmation: a signature alone cannot show when the replay took place, so only the time stamp dates the confirmation, for example before a later key rollover or revocation (G11).
+    - For a refusal the time is of little interest. A signed refusal without time evidence is still a refusal, and an application shows it as one.
 - [ ] **Application identity check.** Compare the claimed application identity with the published releases (package 8) and record the result, known release or unknown, in the endorsement (`applicationCheck`, G6) and in the signing journal.
+  - [x] **G25 Which releases `applicationCheck.reference` digests.** The endorsement carried only the digest of the reference document, not the document and not where to find it. An application showing `knownRelease` could not say which release that was, nor check it.
+    - *Decided and built on 18 December, before 0.24.0 was published:* `applicationCheck` is `{ result, release, reference }`.
+    - `release` names, for `knownRelease`, the release with name, version, commit and every file with size, SHA-256 and SHA-512, so a reader sees which application and version were meant without guessing or long release lists. Core checks when signing and when reading that it is the release the package's identity claims. For `unknownRelease` it is null.
+    - `reference` is `{ uri, digest }`: the https URL where the reference document is published, and its digest, because a link alone is not trustworthy.
+    - What the reference document looks like and where it is published stays with package 8.
 - [ ] **Data handling** according to D6: store packages without automatic deletion for now, and keep charging data out of operational logs.
 - [ ] **Signing journal.** It records every request, refusals included. Per request it holds:
   - time of receipt,
@@ -386,7 +411,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - If the user does not send the package, the report has no service signature and is clearly labelled as such. If the findings differ, the service signs a refusal (G8), and the app shows it as a refusal.
 - [ ] Time stamp according to D2: it comes with the service's response. The WebApp shows it and checks it against the configured time services.
   - G1 is settled: `verifyLongTermEvidence` with `allowUnsigned` and a time quorum returns report v4.
-  - G14: where the WebApp gets its time service configuration, who updates it, and what the default is. The configuration is a full `LongTermVerificationOptionsV4`: a long-term policy with algorithm and key history, the COSE time authority keys, and a quorum with TSA certificates and policy OIDs.
+  - G14: where the WebApp gets its time service configuration, who updates it, and what the default is. The configuration is a full `LongTermVerificationOptionsV4`: a long-term policy with algorithm and key history, the COSE time authority keys, and a quorum with TSA certificates and policy OIDs. A quorum of `required: 1` is met by a single authority, so the configuration also decides how much the time evidence is worth.
 - [ ] **G16 Storage of the result.** Keep the signed chain, replace the local package, or only offer an export.
 - [ ] **G17 Wording of the notice.** D6 lists what the notice names, not the text. The purpose and the storage sentence need a reviewed wording in German and English.
 - [ ] Open an existing report by drag and drop and replay it.
@@ -442,12 +467,13 @@ Done:
 - white paper 0.1,
 - packages 3 and 4,
 - package 5, except the human-readable record,
-- the GUI building blocks for packages 8 and 9 (ChargyGUI.TS `601af41`).
+- the GUI building blocks for packages 8 and 9 (ChargyGUI.TS `601af41`),
+- the GUI adapted to the final 0.24.0 and tested against the flow fixtures (`2842857`, `a6cbd26`).
 
 Next:
 
 1. Publish Core 0.24.0, then push the GUI.
-2. Specify the service API, G7 and G9 to G12, before package 6 starts. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
+2. Specify the service API, G7 and G9 to G12, before package 6 starts. Decide G22 and G23 in Core at the same time, since G9 depends on G23. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
 3. In parallel: ask the PTB about the time stamp service, settle the open points of D6, and write white paper 0.2.
 4. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
 

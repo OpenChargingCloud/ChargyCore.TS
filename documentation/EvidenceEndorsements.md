@@ -116,7 +116,10 @@ const endorsement = createEvidenceEndorsement(submitted, {
     role: "service", statement: "replayed", reproduction, application: serviceIdentity,
     authority: "Operator of the service",
     // Only for a package with an application identity.
-    applicationCheck: { result: "knownRelease", reference: releaseManifestBytes }
+    // knownRelease names the release; the link and the digest of the manifest say what it was compared with.
+    applicationCheck: { result: "knownRelease", release: { name, version, commit, artifacts },
+                        reference: { uri: "https://releases.example.org/chargy-webapp/1.6.0/release.json",
+                                     document: releaseManifestBytes } }
 }, serviceKey);
 // The service's own report goes into the chain beside its endorsement.
 const chain = appendEvidenceEndorsement(submitted, endorsement, reproduction.actualReport);
@@ -140,8 +143,11 @@ records `findingsMatch: false`, and nothing else in it reads as a
 confirmation. A refusal is therefore no longer an unauthenticated claim of
 whoever answered: the signature binds the digest of the service's replayed
 report (`actualReportDigest`). The service stores that report in the chain
-beside its endorsement, so the archive explains the refusal on its own.
-`verifyEvidenceEndorsements` returns it as `report`, and
+beside its endorsement, so the archive explains the refusal on its own. A
+refusal without its report is not accepted at all: `appendEvidenceEndorsement`
+rejects a `replayed` endorsement with `findingsMatch: false` unless the report
+comes with it, and reading a chain where it is missing fails, whatever the
+role. `verifyEvidenceEndorsements` returns it as `report`, and
 `verificationReportDifferences(packagedReport, report)` recomputes where it
 differs. The list of differences itself is not signed.
 
@@ -178,7 +184,7 @@ check, and SHA-256 for reports and policy.
 | `role` | `application`, `service` or `officer` |
 | `statement` | `replayed` or `acknowledged` |
 | `replay` | Outcome of the signer's local replay for `replayed`, otherwise null |
-| `applicationCheck` | Outcome of comparing the package's application identity with published releases, or null |
+| `applicationCheck` | Outcome of comparing the package's application identity with published releases, the release found and where the reference is published, or null |
 | `authority` | e.g. the calibration authority, or null |
 | `reference` | e.g. a file number, or null |
 | `claimedAt` | Signing time claimed by the signer in UTC milliseconds, or null |
@@ -211,13 +217,24 @@ check, and SHA-256 for reports and policy.
   package. It cannot carry a replay.
 - **`applicationCheck`** records that the signer compared the application
   identity claimed in the package with a reference of published releases, for
-  example a signed release manifest: `result` is `knownRelease` or
-  `unknownRelease`, `reference` the digest of the reference document. The
-  document itself is not part of the endorsement. Both a statement and
-  an application check are claims of the signer. A package without an
-  application identity cannot carry a check; the decoder rejects it.
-  `knownRelease` says that the claim matches a release, not that this release
-  actually ran.
+  example the signed release manifest of a release:
+  - `result` is `knownRelease` or `unknownRelease`.
+  - `release` names, for `knownRelease`, the release the identity belongs to:
+    name, version, commit and every delivered file with size, SHA-256 and
+    SHA-512, as the reference lists it. A reader sees which application and
+    version were meant without fetching a list of releases. The name, version
+    and commit must equal the identity's, and every artifact the identity lists
+    must be one of these files with the same digests; the release may list
+    more files. Core checks this against the package when signing and when
+    reading. For `unknownRelease` it is null.
+  - `reference` says where the reference document is published, `uri`, an
+    https URL, and pins it with `digest`. A link alone proves nothing: the
+    digest shows that a fetched document is the one the signer compared with.
+
+  Both a statement and an application check are claims of the signer. A
+  package without an application identity cannot carry a check; the decoder
+  rejects it. `knownRelease` says that the claim matches a release, not that
+  this release actually ran.
 - Texts are trimmed, non-empty, at most 256 characters and free of control
   characters and unpaired surrogates. A signed endorsement has at most
   65536 bytes, like every entry of the chain, so list only the main artifacts
@@ -241,7 +258,8 @@ breaking the chain, and the next timestamp covers it.
   the signature binds it, and every later timestamp covers that signature.
   `appendEvidenceEndorsement(chain, endorsement, report)` adds it. A report
   beside an `acknowledged` endorsement, beside a timestamp or with another
-  digest is rejected.
+  digest is rejected. Beside an endorsement with `findingsMatch: false` the
+  report is required; a confirmation may omit it.
 - A chain without endorsements is unchanged. Decoders before 0.24.0 reject a
   chain with endorsements as having an unexpected entry.
 - `appendEvidenceEndorsement` rejects an endorsement of another package, a

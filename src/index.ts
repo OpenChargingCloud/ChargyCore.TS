@@ -102,8 +102,9 @@ export {
 export {
     applicationIdentityContext, applicationRuntimeKinds, maxApplicationArtifacts, maxApplicationComponents,
     normalizeApplicationIdentity, serializeApplicationIdentity, parseApplicationIdentity, applicationArtifact,
+    normalizeApplicationRelease, identityMatchesRelease,
     type ApplicationRuntimeKind, type IApplicationComponent, type IApplicationArtifact, type IApplicationIdentity,
-    type IApplicationIdentityInput
+    type IApplicationIdentityInput, type IApplicationRelease, type IApplicationReleaseInput
 } from "./ApplicationIdentity";
 export { evidenceTimestampContext, evidenceTimestampContentType, createEvidenceTimeRequest, signEvidenceTimeRequest,
          appendEvidenceTimestamp, longTermKeyId, type IEvidenceTimeRequest, type EvidenceHash
@@ -112,7 +113,7 @@ export {
     evidenceEndorsementContext, evidenceEndorsementContentType, endorsementRoles, endorsementStatements,
     endorsementDigestAlgorithms, endorsementDigest, applicationCheckResults,
     type EndorsementRole, type EndorsementStatement, type IEndorsementSoftware, type IEndorsementReplay, type IEvidenceEndorsement,
-    type EndorsementDigestAlgorithm, type ApplicationCheckResult, type IApplicationCheck
+    type EndorsementDigestAlgorithm, type ApplicationCheckResult, type IApplicationCheck, type IApplicationCheckReference
 } from "./EvidenceEndorsementFormat";
 export {
     appendEvidenceEndorsement, createEvidenceEndorsement, previewEvidenceEndorsement, verifyEvidenceEndorsements, type IEvidenceEndorsementInput, type IEndorsementTrust,
