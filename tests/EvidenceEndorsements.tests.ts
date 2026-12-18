@@ -25,7 +25,7 @@ import schema from "../schemas/evidence-endorsement-v1.schema.json";
 import longTermSchemaV3 from "../schemas/long-term-verification-v3.schema.json";
 import longTermSchemaV4 from "../schemas/long-term-verification-v4.schema.json";
 import {
-    appendEvidenceEndorsement, appendEvidenceTimestamp, appendTimeRound, createEvidenceEndorsement, createEvidenceTimeRequest,
+    appendEvidenceEndorsement, appendEvidenceTimestamp, appendTimeRound, chainExtends, createEvidenceEndorsement, createEvidenceTimeRequest,
     createTimeRoundRequest, createVerificationDecisionLog, createVerificationEvidencePackage, decodeVerificationEvidencePackage,
     encodeVerificationReportToMcbor, evidenceEndorsementContentType, evidenceEndorsementContext, extractOriginalEvidencePackage,
     longTermKeyId, longTermReportContextV4, normalizeApplicationIdentity, previewEvidenceEndorsement, reproduceEvidencePackage, rfc3161KeyId, signEvidenceTimeRequest, signTimeRound,
@@ -350,6 +350,21 @@ describe("Endorsements of a Verification Evidence Package", () => {
         expect(new Ajv().validate(schema, { ...claim, statement: "replayed" })).toBe(false);
     });
 
+    test("lets a service sign only what it replayed", () => {
+        // A service that does not replay has nothing to sign: no builder, decoder or schema accepts it.
+        expect(() => createEvidenceEndorsement(vep, { role: "service", statement: "acknowledged" }, service))
+            .toThrow("a service signs only the statement replayed");
+        expect(() => previewEvidenceEndorsement(vep, { role: "service", statement: "acknowledged" }))
+            .toThrow("a service signs only the statement replayed");
+        const claim = { "@context": evidenceEndorsementContext, packageDigest: "SHA-512:" + sha512(vep), role: "service",
+            statement: "acknowledged", replay: null, applicationCheck: null, authority: null, reference: null, claimedAt: null };
+        const signed = signEvidencePayload(jsonToMcbor(claim, { readings: () => false }), service, evidenceEndorsementContentType);
+        expect(() => appendEvidenceEndorsement(vep, signed)).toThrow("a service signs only the statement replayed");
+        expect(new Ajv().validate(schema, claim)).toBe(false);
+        for (const role of ["application", "officer"])
+            expect(new Ajv().validate(schema, { ...claim, role })).toBe(true);
+    });
+
     test("names the hash algorithm in every digest and accepts any listed algorithm", () => {
         const digestOf = (algorithm: string, bytes: Uint8Array | string): string =>
             algorithm.toUpperCase().replace("SHA", "SHA-") + ":" + createHash(algorithm).update(bytes).digest("hex");
@@ -391,11 +406,13 @@ describe("Endorsements of a Verification Evidence Package", () => {
         const release = { name: "ChargyWebApp", version: "1.6.0", artifacts: [bundle, styles] };
         const signedRelease = { name: "ChargyWebApp", version: "1.6.0", commit: null, artifacts: [styles, bundle] };
         const serviceKey = { endorsers: [{ role: "service" as const, key: service.publicKey() }] };
+        const replayedBy = { role: "service" as const, statement: "replayed" as const, application,
+            reproduction: await reproduceEvidencePackage(submitted, { trust: unsigned, verification }) };
         for (const [check, expected] of [
             [{ result: "knownRelease", release, reference }, { result: "knownRelease", release: signedRelease, reference: signedReference }],
             [{ result: "unknownRelease", reference }, { result: "unknownRelease", release: null, reference: signedReference }]] as const) {
             const endorsed = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted,
-                { role: "service", statement: "acknowledged", applicationCheck: check }, service));
+                { ...replayedBy, applicationCheck: check }, service));
             const [assessment] = verifyEvidenceEndorsements(endorsed, serviceKey).endorsements;
             expect(assessment).toMatchObject({ signature: "verified" });
             expect(assessment?.claim.applicationCheck).toEqual(expected);
@@ -403,26 +420,26 @@ describe("Endorsements of a Verification Evidence Package", () => {
         }
         // knownRelease names exactly the release the package claims to be.
         const known = (changed: Record<string, unknown>): () => Uint8Array => () => createEvidenceEndorsement(submitted,
-            { role: "service", statement: "acknowledged", applicationCheck: { result: "knownRelease", release: { ...release, ...changed }, reference } }, service);
+            { ...replayedBy, applicationCheck: { result: "knownRelease", release: { ...release, ...changed }, reference } }, service);
         for (const changed of [{ version: "1.6.1" }, { name: "ChargyApp" }, { commit: "a".repeat(40) }, { artifacts: [styles] },
             { artifacts: [{ ...bundle, sha512: sha512(new TextEncoder().encode("other")) }] }, { artifacts: [{ ...bundle, bytes: 7 }] }])
             expect(known(changed), JSON.stringify(changed)).toThrow("is not the release the package's application identity claims");
-        expect(() => createEvidenceEndorsement(submitted, { role: "service", statement: "acknowledged",
+        expect(() => createEvidenceEndorsement(submitted, { ...replayedBy,
             applicationCheck: { result: "knownRelease", reference } }, service)).toThrow("exactly for knownRelease");
-        expect(() => createEvidenceEndorsement(submitted, { role: "service", statement: "acknowledged",
+        expect(() => createEvidenceEndorsement(submitted, { ...replayedBy,
             applicationCheck: { result: "unknownRelease", release, reference } }, service)).toThrow("exactly for knownRelease");
         // A link alone proves nothing, so the digest pins the document; the link itself must be plain https.
         for (const uri of ["http://releases.example.org/r.json", "https://Releases.example.org/r.json", "https://user:pw@example.org/r.json",
             "releases/r.json", " https://example.org/r.json", "https://example.org/" + "a".repeat(2048)])
-            expect(() => createEvidenceEndorsement(submitted, { role: "service", statement: "acknowledged",
+            expect(() => createEvidenceEndorsement(submitted, { ...replayedBy,
                 applicationCheck: { result: "unknownRelease", reference: { uri, document } } }, service), uri).toThrow("https URL");
         // A package without an application identity has nothing to check.
-        expect(() => createEvidenceEndorsement(vep, { role: "service", statement: "acknowledged",
+        expect(() => createEvidenceEndorsement(vep, { role: "officer", statement: "acknowledged",
             applicationCheck: { result: "unknownRelease", reference } }, service))
             .toThrow("applicationCheck requires a package with an application identity");
         const sign = (value: Record<string, unknown>): Uint8Array => signEvidencePayload(
             jsonToMcbor(value as JsonValue, { readings: () => false }), service, evidenceEndorsementContentType);
-        const claim = { "@context": evidenceEndorsementContext, packageDigest: "SHA-512:" + sha512(vep), role: "service",
+        const claim = { "@context": evidenceEndorsementContext, packageDigest: "SHA-512:" + sha512(vep), role: "officer",
             statement: "acknowledged", replay: null, authority: null, reference: null, claimedAt: null,
             applicationCheck: { result: "knownRelease", release: signedRelease, reference: signedReference } };
         expect(() => appendEvidenceEndorsement(vep, sign(claim))).toThrow("applicationCheck requires a package with an application identity");
@@ -450,7 +467,7 @@ describe("Endorsements of a Verification Evidence Package", () => {
         expect(() => appendEvidenceEndorsement(submitted, sign({ ...forSubmitted,
             applicationCheck: { ...claim.applicationCheck, release: { ...signedRelease, artifacts: [bundle, styles] } } })))
             .toThrow("canonical form");
-        expect(() => createEvidenceEndorsement(submitted, { role: "service", statement: "acknowledged",
+        expect(() => createEvidenceEndorsement(submitted, { ...replayedBy,
             applicationCheck: { result: "knownRelease", release, reference: document as unknown as typeof reference } }, service))
             .toThrow("must be the bytes of the reference document");
     });
@@ -593,5 +610,92 @@ describe("Endorsements of a Verification Evidence Package", () => {
         await expect(verifyLongTermEvidence(signedRound, options)).rejects.toThrow("No trusted signer");
         await expect(verifyLongTermEvidence(archive, { ...options, timeAuthorities: [clock.publicKey(), second.publicKey(), service.publicKey()] }))
             .rejects.toThrow("non-independent time authority");
+    });
+
+    describe("after a service's time round", async () => {
+        const submitted = await createVerificationEvidencePackage([file], { application,
+            verification: { ...verification, createdAt: new Date(year(2025)) } });
+        const replayed = await reproduceEvidencePackage(submitted, { trust: unsigned, verification });
+        const endorsed = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted,
+            { role: "service", statement: "replayed", reproduction: replayed }, service));
+        const second = key(5);
+        const round = (bytes: Uint8Array, at: number): Uint8Array => {
+            const request = createTimeRoundRequest(bytes);
+            return appendTimeRound(bytes, request, [signTimeRound(request, at, 10, clock), signTimeRound(request, at + 5, 10, second)]);
+        };
+        const answered = round(endorsed, year(2027));
+        const officerSigned = createEvidenceEndorsement(answered, { role: "officer", statement: "acknowledged", reference: "AZ 1" }, officer);
+        const countersigned = appendEvidenceEndorsement(answered, officerSigned);
+        const renewed = round(countersigned, year(2028));
+        const options = { ...longTerm, trust: { allowUnsigned: true as const }, history: { bindings: [] },
+            timeAuthorities: [clock.publicKey(), second.publicKey()],
+            policy: { ...policy, keys: [...policy.keys, { ...policy.keys[0], keyId: longTermKeyId(second) }] as ILongTermPolicy["keys"] },
+            timeQuorum: { required: 2, maxUncertaintyMs: 2000, authorities: [
+                { keyId: longTermKeyId(clock), holder: "A" }, { keyId: longTermKeyId(second), holder: "B" }] } };
+        const trusted = { endorsers: [{ role: "service" as const, key: service.publicKey() }, { role: "officer" as const, key: officer.publicKey() }] };
+
+        test("lets an officer sign a package a service answered, covered by every later time round", async () => {
+            const [byService, byOfficer] = verifyEvidenceEndorsements(countersigned, trusted).endorsements;
+            expect(byService).toMatchObject({ position: 0, signature: "verified", coveringTimeRounds: [0] });
+            expect(byOfficer).toMatchObject({ position: 2, signature: "verified", coveringTimestamps: [], coveringTimeRounds: [],
+                claim: { role: "officer", reference: "AZ 1" } });
+            const after = verifyEvidenceEndorsements(renewed, trusted).endorsements;
+            expect(after.map(e => e.coveringTimeRounds)).toEqual([[0, 1], [1]]);
+            const report = await verifyLongTermEvidence(renewed, options);
+            expect(report).toMatchObject({ preservation: "preserved", firstProvenAt: year(2027) + 15 });
+            expect(report.timeRounds.map(r => r.reason)).toEqual(["QUORUM_MET", "QUORUM_MET"]);
+            expect(extractOriginalEvidencePackage(renewed)).toEqual(submitted);
+            // The officer is no clock for the round over its own endorsement.
+            await expect(verifyLongTermEvidence(renewed, { ...options, timeAuthorities: [clock.publicKey(), second.publicKey(), officer.publicKey()] }))
+                .rejects.toThrow("non-independent time authority");
+            // Serial timestamps belong before the first round; after it only rounds and endorsements follow.
+            expect(() => createEvidenceTimeRequest(countersigned)).toThrow("Expected an evidence package");
+        });
+
+        test("applies the chain's rules to an endorsement after a round", async () => {
+            const refused = await reproduceEvidencePackage(submitted, { trust: unsigned, verification: {} });
+            const otherService = key(11);
+            const refusal = createEvidenceEndorsement(answered, { role: "service", statement: "replayed", reproduction: refused }, otherService);
+            expect(() => appendEvidenceEndorsement(answered, refusal)).toThrow("requires the replayed report");
+            const withReport = appendEvidenceEndorsement(answered, refusal, refused.actualReport);
+            expect(verifyEvidenceEndorsements(withReport, { endorsers: [{ role: "service", key: otherService.publicKey() }] }).endorsements[1])
+                .toMatchObject({ signature: "verified", report: refused.actualReport, claim: { replay: { findingsMatch: false } } });
+            expect(Object.keys(Object.fromEntries(decodeEvidenceArchive(withReport))).sort())
+                .toEqual(["base.vepl", "endorsements/0002.cose", "endorsements/0002.report.json", "rounds/0001.json"]);
+            // The same endorsement twice, one of another package, or a report beside an acknowledgement are rejected.
+            const first = verifyEvidenceEndorsements(endorsed, { endorsers: [] }).endorsements[0];
+            const serviceBytes = decodeEvidenceArchive(endorsed).get("endorsements/0001.cose");
+            if (!first || !serviceBytes) throw new Error("Expected the service endorsement");
+            expect(() => appendEvidenceEndorsement(answered, serviceBytes)).toThrow("Repeated endorsement");
+            expect(() => appendEvidenceEndorsement(countersigned, officerSigned)).toThrow("Repeated endorsement");
+            expect(() => appendEvidenceEndorsement(answered, createEvidenceEndorsement(vep, { role: "officer", statement: "acknowledged" }, officer)))
+                .toThrow();
+            expect(() => appendEvidenceEndorsement(answered, officerSigned, refused.actualReport)).toThrow("belongs to the replayed endorsement");
+            // The first entry after the base is a round, and nothing may be dropped or renumbered.
+            const entries = decodeEvidenceArchive(renewed);
+            const without = new Map(entries);
+            without.delete("rounds/0001.json");
+            expect(() => verifyEvidenceEndorsements(encodeEvidenceArchive(without), trusted)).toThrow();
+            const leading = new Map([["base.vepl", endorsed], ["endorsements/0001.cose", officerSigned]]);
+            expect(() => verifyEvidenceEndorsements(encodeEvidenceArchive(leading), trusted)).toThrow("Invalid time round inventory");
+            const stray = new Map(decodeEvidenceArchive(countersigned));
+            stray.set("endorsements/0002.report.json", canonicalJSONBytes(refused.actualReport));
+            expect(() => verifyEvidenceEndorsements(encodeEvidenceArchive(stray), trusted)).toThrow();
+        });
+
+        test("tells whether an answer kept everything that was sent", () => {
+            const steps = [submitted, endorsed, answered, countersigned, renewed];
+            for (const [i, before] of steps.entries())
+                for (const [j, after] of steps.entries())
+                    expect(chainExtends(before, after), String(i) + " -> " + String(j)).toBe(i <= j);
+            // Another package, a dropped endorsement or a swapped one is no extension.
+            expect(chainExtends(vep, endorsed)).toBe(false);
+            expect(chainExtends(countersigned, round(answered, year(2028)))).toBe(false);
+            expect(chainExtends(endorsed, round(submitted, year(2027)))).toBe(false);
+            const swapped = appendEvidenceEndorsement(submitted, createEvidenceEndorsement(submitted,
+                { role: "service", statement: "replayed", reproduction: replayed, authority: "Other operator" }, service));
+            expect(chainExtends(endorsed, swapped)).toBe(false);
+            expect(() => chainExtends(endorsed, new Uint8Array([1, 2, 3]))).toThrow();
+        });
     });
 });

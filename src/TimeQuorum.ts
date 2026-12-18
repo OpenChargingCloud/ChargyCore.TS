@@ -71,7 +71,7 @@ export interface ITimeRoundAssessment {
     readonly lower: number;
     readonly upper: number;
     readonly status: Preservation;
-    readonly reason: "QUORUM_MET" | "TIME_CONFLICT" | "EXCESSIVE_UNCERTAINTY" | "FUTURE_TIME" |
+    readonly reason: "QUORUM_MET" | "TIME_CONFLICT" | "EXCESSIVE_UNCERTAINTY" | "FUTURE_TIME" | "NOT_YET_SETTLED" |
         "INSUFFICIENT_HOLDERS" | "PROTECTION_GAP" | "INCOMPLETE_HISTORY" | "ROUND_ORDER";
 }
 export interface ITimeDecision {
@@ -125,9 +125,11 @@ function assessRound(round: TimeArchive["rounds"][number], input: Vote[], timeli
     const result = (status: Preservation, reason: ITimeRoundAssessment["reason"]): ITimeRoundAssessment =>
         ({ hash, targets, roundSha512: bytesToHex(sha512(round.raw)), votes, holders, lower, upper, status, reason });
     if (considered.some(v => v.uncertaintyMs > policy.maxUncertaintyMs)) return result("unproven", "EXCESSIVE_UNCERTAINTY");
-    if (upper > now) return result("broken", "FUTURE_TIME");
+    if (considered.some(v => v.issuedAt > now)) return result("broken", "FUTURE_TIME");
     if (Math.max(...starts) > Math.min(...ends)) return result("broken", "TIME_CONFLICT");
     if (next && upper >= next.lower) return result("broken", "ROUND_ORDER");
+    // Stamped before now, but its uncertainty has not passed yet: too fresh to prove anything, not wrong.
+    if (upper > now) return result("unproven", "NOT_YET_SETTLED");
     if (count(votes).length < policy.required) return result("unproven", "INSUFFICIENT_HOLDERS");
     if (count(votes.filter(v => v.status !== "broken")).length < policy.required) return result("broken", "PROTECTION_GAP");
     if (holders.length < policy.required) return result("unproven", "INCOMPLETE_HISTORY");

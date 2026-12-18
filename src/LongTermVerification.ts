@@ -275,7 +275,8 @@ export async function verifyLongTermEvidence(
         throw new Error("Long-term verification of an unsigned package requires a time quorum and a history configuration");
     const timeline = new PolicyTimeline(options.policy);
     const archive = options.timeQuorum === undefined ? undefined : readTimeArchive(bytes);
-    const chain = readEvidenceChain(archive?.base ?? bytes);
+    const chain = archive?.chain ?? readEvidenceChain(bytes);
+    const endorsements = [...chain.endorsements, ...(archive?.endorsements ?? [])];
     const signers = [manifestKey, reportKey].filter((key): key is CoseKey => key !== undefined);
     const producers = new Set(signers.map(longTermKeyId));
     // A time authority that signed an endorsement can never be the clock for it, neither serial nor in a
@@ -284,7 +285,7 @@ export async function verifyLongTermEvidence(
     // cannot block the assessment. A TSA key has no COSE algorithm; the endorsement's own one is tried.
     const signedEndorsement = (key: CoseKey): boolean => {
         const keyId = longTermKeyId(key);
-        return chain.endorsements.some(e => {
+        return endorsements.some(e => {
             if (e.keyId !== keyId) return false;
             try {
                 const algorithm = CoseSign1.parse(e.bytes).algorithm;

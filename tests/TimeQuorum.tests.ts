@@ -80,13 +80,29 @@ test("time quorum counts independent holders and preserves the conservative exis
 
 test("inconsistent time, excessive uncertainty and future evidence never produce usable proof", async () => {
     for (const [at, accuracy, reason] of [[t + 21, 10, "TIME_CONFLICT"], [t, 2001, "EXCESSIVE_UNCERTAINTY"],
-        [year(2029), 1, "FUTURE_TIME"]] as const) {
+        [year(2029) + 1000, 1, "FUTURE_TIME"]] as const) {
         const report = await verifyLongTermEvidence(round(vep, [[a, t, 10], [b, at, accuracy]]), options);
         expect(report.timeRounds[0]?.reason).toBe(reason);
         expect(report.firstProvenAt).toBeNull();
     }
     await expect(verifyLongTermEvidence(first, { ...options, timeQuorum: { ...options.timeQuorum, required: 0 } })).rejects.toThrow();
     await expect(verifyLongTermEvidence(first, { ...options, timeAuthorities: [producer.publicKey()] })).rejects.toThrow();
+});
+
+test("a fresh time round is not yet settled, not broken, until its uncertainty has passed", async () => {
+    const now = options.evaluatedAt;
+    const fresh = round(vep, [[a, now - 5, 10], [b, now - 3, 10]]);
+    const report = await verifyLongTermEvidence(fresh, options);
+    expect(validate(report), JSON.stringify(validate.errors)).toBe(true);
+    expect(report.timeRounds[0]).toMatchObject({ status: "unproven", reason: "NOT_YET_SETTLED" });
+    expect(report.firstProvenAt).toBeNull();
+    expect((await verifyLongTermEvidence(fresh, { ...options, evaluatedAt: now + 7 })).timeRounds[0])
+        .toMatchObject({ status: "preserved", reason: "QUORUM_MET" });
+    // A stamp after the evaluation time stays broken, and a conflict is not hidden by freshness.
+    expect((await verifyLongTermEvidence(round(vep, [[a, now - 5, 10], [b, now + 1, 10]]), options)).timeRounds[0])
+        .toMatchObject({ status: "broken", reason: "FUTURE_TIME" });
+    expect((await verifyLongTermEvidence(round(vep, [[a, now - 100, 10], [b, now - 3, 10]]), options)).timeRounds[0])
+        .toMatchObject({ status: "broken", reason: "TIME_CONFLICT" });
 });
 
 test("a renewal covers every earlier time round before retirement and detects rollback", async () => {

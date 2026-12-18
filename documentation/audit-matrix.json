@@ -1290,8 +1290,8 @@
   "id": "CHARGY-QUORUM-001",
   "category": "audit",
   "requirement": {
-    "en": "Require distinct authorized holders with consistent uncertainty intervals and continuous renewal of the original evidence and earlier rounds. Assess an unsigned package only with a time quorum, as report v4 without a producer.",
-    "de": "Unabhängig autorisierte Halter, konsistente Unsicherheitsintervalle und durchgängige Erneuerung der Originalnachweise und aller früheren Runden verlangen. Ein unsigniertes Paket nur mit Zeitquorum bewerten, als Bericht v4 ohne Hersteller."
+    "en": "Require distinct authorized holders with consistent uncertainty intervals and continuous renewal of the original evidence and earlier rounds. Assess an unsigned package only with a time quorum, as report v4 without a producer. Rate a round whose uncertainty has not passed yet as not settled, a stamp after the evaluation as broken.",
+    "de": "Unabhängig autorisierte Halter, konsistente Unsicherheitsintervalle und durchgängige Erneuerung der Originalnachweise und aller früheren Runden verlangen. Ein unsigniertes Paket nur mit Zeitquorum bewerten, als Bericht v4 ohne Hersteller. Eine Runde, deren Unsicherheit noch nicht verstrichen ist, als noch nicht abgeschlossen bewerten, einen Zeitstempel nach der Bewertung als gebrochen."
   },
   "threats": [
     "T-01",
@@ -1309,6 +1309,7 @@
       "cases": [
         "time quorum counts independent holders and preserves the conservative existence bound",
         "inconsistent time, excessive uncertainty and future evidence never produce usable proof",
+        "a fresh time round is not yet settled, not broken, until its uncertainty has passed",
         "a renewal covers every earlier time round before retirement and detects rollback",
         "legacy timestamp chains can be renewed without treating serial timestamps as a quorum",
         "quorum checks both uncertainty endpoints, effective revocation and incomplete authority history",
@@ -2311,8 +2312,8 @@
       "id": "CHARGY-ENDORSE-001",
       "category": "audit",
       "requirement": {
-        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role (application, service, officer) and let later timestamps cover it. Record the replaying implementation and application, the policy used, the manifest status, whether report or only findings match, and an optional check of the claimed application identity that names the matching release, which must agree with the package, and links and pins its reference. Every digest names its hash algorithm. A service signs refusals as well and keeps its replayed report in the chain, bound by the signed digest; a refusal without that report is rejected. A preview shows the exact payload before signing. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority.",
-        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle (application, service, officer) prüfen und von späteren Zeitstempeln abdecken lassen. Nachrechnende Implementierung und Anwendung, verwendete Prüfregeln, Manifeststatus, Übereinstimmung von Bericht oder nur Befunden und eine optionale Prüfung der behaupteten Anwendungsidentität festhalten, die das passende Release nennt, das zum Paket passen muss, und ihre Referenz verlinkt und per Hash festlegt. Jeder Hash nennt seinen Algorithmus. Ein Prüfdienst signiert auch Ablehnungen und legt seinen Bericht, gebunden an den signierten Hash, in die Kette; eine Ablehnung ohne diesen Bericht wird zurückgewiesen. Eine Vorschau zeigt vor dem Signieren genau den signierten Inhalt. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus."
+        "en": "Endorsements. Bind the unchanged VEP, check each signer against a local key per role (application, service, officer) and let later timestamps cover it. Record the replaying implementation and application, the policy used, the manifest status, whether report or only findings match, and an optional check of the claimed application identity that names the matching release, which must agree with the package, and links and pins its reference. Every digest names its hash algorithm. A service signs refusals as well and keeps its replayed report in the chain, bound by the signed digest; a refusal without that report is rejected. A service signs only what it replayed. Endorsements may follow a time round and are covered by every later round, so an officer can sign after a service; an answer can be checked to keep everything that was sent. A preview shows the exact payload before signing. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority.",
+        "de": "Endorsements. Unverändertes VEP binden, jede Signatur gegen einen lokalen Schlüssel je Rolle (application, service, officer) prüfen und von späteren Zeitstempeln abdecken lassen. Nachrechnende Implementierung und Anwendung, verwendete Prüfregeln, Manifeststatus, Übereinstimmung von Bericht oder nur Befunden und eine optionale Prüfung der behaupteten Anwendungsidentität festhalten, die das passende Release nennt, das zum Paket passen muss, und ihre Referenz verlinkt und per Hash festlegt. Jeder Hash nennt seinen Algorithmus. Ein Prüfdienst signiert auch Ablehnungen und legt seinen Bericht, gebunden an den signierten Hash, in die Kette; eine Ablehnung ohne diesen Bericht wird zurückgewiesen. Ein Prüfdienst signiert nur, was er nachgerechnet hat. Endorsements dürfen einer Zeitrunde folgen und werden von jeder späteren Runde abgedeckt, sodass ein Beamter nach einem Prüfdienst signieren kann; ob eine Antwort alles Gesendete behalten hat, ist prüfbar. Eine Vorschau zeigt vor dem Signieren genau den signierten Inhalt. Ein Endorsement macht das Paket nie gültiger, und nur eine geprüfte Signatur schließt eine Zeitautorität aus."
       },
       "threats": [
         "T-09",
@@ -2325,6 +2326,7 @@
         "src/EvidenceTimestamps.ts",
         "src/LongTermVerification.ts",
         "src/RFC3161.ts",
+        "src/TimeRounds.ts",
         "src/VerificationEvidencePackage.ts"
       ],
       "tests": [
@@ -2346,7 +2348,11 @@
             "names the release an identity check found and where its reference is published, only for a matching identity",
             "lets a service sign a refusal whose report anyone can check against the signed digest",
             "previews exactly the payload that a signature covers, with the same checks",
-            "keeps the signer's replayed report in the chain, bound by the signed digest"
+            "keeps the signer's replayed report in the chain, bound by the signed digest",
+            "lets a service sign only what it replayed",
+            "lets an officer sign a package a service answered, covered by every later time round",
+            "applies the chain's rules to an endorsement after a round",
+            "tells whether an answer kept everything that was sent"
           ]
         },
         {

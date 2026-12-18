@@ -23,7 +23,8 @@
       "enum": [
         "replayed",
         "acknowledged"
-      ]
+      ],
+      "description": "replayed: the signer reproduced the package locally. acknowledged: no local replay took place; not allowed for the role service, since a service that does not replay has nothing to sign."
     },
     "replay": {
       "anyOf": [
@@ -491,5 +492,19 @@
         "type": "null"
       }
     }
+  },
+  "not": {
+    "properties": {
+      "role": {
+        "const": "service"
+      },
+      "statement": {
+        "const": "acknowledged"
+      }
+    },
+    "required": [
+      "role",
+      "statement"
+    ]
   }
 }

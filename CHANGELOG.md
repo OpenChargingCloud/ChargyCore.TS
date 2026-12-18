@@ -19,6 +19,29 @@ versions and are always listed first below.
   the report's `software` or, as before, a chargy-core version. An independent
   replay is thus visible by name instead of by a version suffix. Decoders up to
   0.24.1 reject reports and packages named `ChargyCore.NET`.
+- **Endorsements after a time round.** `appendEvidenceEndorsement` also
+  appends to a time-round archive: rounds and endorsements share one numbering
+  after `base.vepl`, and each later round covers the endorsements before it.
+  An officer or a second service can thus sign a package a service already
+  answered. `verifyEvidenceEndorsements` lists them after the chain's
+  endorsements, with the rounds that cover them, and `verifyLongTermEvidence`
+  rejects a time authority that signed one. Archives with rounds only are
+  unchanged; decoders up to 0.24.1 reject an endorsement after a round.
+- `chainExtends(before, after)`: whether an archive keeps everything of an
+  earlier one unchanged and in place and only adds entries, e.g. to check a
+  verification service's answer.
+
+### Changed
+
+- **A service signs only `replayed`.** The builder, the decoder and the
+  endorsement schema reject the statement `acknowledged` for the role
+  `service`: a service that does not replay has nothing to sign.
+- **A fresh time round is not yet settled.** A round whose stamped times lie
+  at or before the evaluation time but whose uncertainty reaches past it is
+  `unproven` with the new reason `NOT_YET_SETTLED` instead of `broken` with
+  `FUTURE_TIME`. A stamp after the evaluation time stays `FUTURE_TIME`, and a
+  conflict between votes stays `TIME_CONFLICT`. The long-term report schemas
+  v3 and v4 list the new reason.
 
 
 ## [0.24.1] - 2026-12-18

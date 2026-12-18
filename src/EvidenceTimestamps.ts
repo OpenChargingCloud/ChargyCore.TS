@@ -38,12 +38,14 @@ interface IStamp extends IEvidenceTimeRequest {
     readonly "@context": typeof evidenceTimestampContext;
     readonly issuedAt: number;
 }
-interface IChain {
+/** An endorsement entry with its position and, for a `replayed` endorsement, the stored report. */
+export type ChainEndorsement = IEndorsementEnvelope & { readonly position: number; report: Uint8Array | null };
+export interface IChain {
     readonly original: Uint8Array;
     /** Every chain entry in order. Each timestamp covers the original and all earlier entries. */
     readonly entries: Uint8Array[];
     readonly tokens: { bytes: Uint8Array; stamp: IStamp; keyId: string; position: number }[];
-    readonly endorsements: (IEndorsementEnvelope & { readonly position: number; report: Uint8Array | null })[];
+    readonly endorsements: ChainEndorsement[];
 }
 
 /** Shared limit for timestamps and endorsements in one chain. */
@@ -132,35 +134,53 @@ function collect(chain: IChain, bytes: Uint8Array, cache: IChainDigestCache): vo
     chain.entries.push(bytes);
 }
 
-// An endorsement binds the original package only, so it stays valid in any chain of
-// that package. Its position decides which later timestamps cover it.
-function endorse(chain: IChain, bytes: Uint8Array, binding: IPackageBinding): void {
-    if (chain.entries.length >= maxTokens) throw new Error("Timestamp chain limit exceeded");
+/**
+ * An endorsement binds the original package only, so it stays valid in any chain of
+ * that package. Its position decides which later timestamps and time rounds cover it.
+ * `earlier` are all endorsements before it, in the chain and after a time round.
+ */
+export function endorsementEntry(bytes: Uint8Array, binding: IPackageBinding, earlier: readonly ChainEndorsement[],
+                                 position: number): ChainEndorsement {
     const envelope = parseEndorsementEnvelope(bytes);
     checkEndorsementBinding(envelope.endorsement, binding);
-    if (chain.endorsements.some(e => bytesEqual(e.bytes, bytes))) throw new Error("Repeated endorsement");
-    chain.endorsements.push({ ...envelope, position: chain.entries.length, report: null });
+    if (earlier.some(e => bytesEqual(e.bytes, bytes))) throw new Error("Repeated endorsement");
+    return { ...envelope, position, report: null };
+}
+
+function endorse(chain: IChain, bytes: Uint8Array, binding: IPackageBinding): void {
+    if (chain.entries.length >= maxTokens) throw new Error("Timestamp chain limit exceeded");
+    chain.endorsements.push(endorsementEntry(bytes, binding, chain.endorsements, chain.entries.length));
     chain.entries.push(bytes);
 }
 
-// Not a chain entry of its own: the signed digest in the endorsement binds it, and every
-// later timestamp covers that endorsement. Structure only: `verifyEvidenceEndorsements`
-// parses it and requires the canonical form of a verification report.
-function attachReport(chain: IChain, report: Uint8Array): void {
-    const endorsement = chain.endorsements.at(-1);
+/**
+ * Not an entry of its own: the signed digest in the endorsement binds it, and every later
+ * timestamp or time round covers that endorsement. `endorsement` is the entry just before
+ * the report, or undefined if that is no endorsement. Structure only: `verifyEvidenceEndorsements`
+ * parses it and requires the canonical form of a verification report.
+ */
+export function attachEndorsementReport(endorsement: ChainEndorsement | undefined, report: Uint8Array): void {
     const digest = endorsement?.endorsement.replay?.actualReportDigest;
-    if (endorsement?.position !== chain.entries.length - 1 || digest === undefined)
+    if (endorsement === undefined || digest === undefined)
         throw new Error("A replayed report belongs to the replayed endorsement just before it");
     if (endorsementDigest(endorsementDigestAlgorithm(digest), report) !== digest)
         throw new Error("Replayed report does not match the endorsement's actualReportDigest");
     endorsement.report = report;
 }
 
-// A refusal without its reason says nothing anyone could check, so it is not accepted at all.
-function requireRefusalReport(chain: IChain): void {
+function attachReport(chain: IChain, report: Uint8Array): void {
     const endorsement = chain.endorsements.at(-1);
+    attachEndorsementReport(endorsement?.position === chain.entries.length - 1 ? endorsement : undefined, report);
+}
+
+/** A refusal without its reason says nothing anyone could check, so it is not accepted at all. */
+export function requireEndorsementReport(endorsement: ChainEndorsement | undefined): void {
     if (endorsement?.endorsement.replay?.findingsMatch === false && endorsement.report === null)
         throw new Error("A replayed endorsement whose findings differ requires the replayed report beside it");
+}
+
+function requireRefusalReport(chain: IChain): void {
+    requireEndorsementReport(chain.endorsements.at(-1));
 }
 
 /** Structural checks only. Authentication is always performed by verifyLongTermEvidence. */

@@ -104,10 +104,18 @@ In the service flow it therefore signs nothing:
    obtains a [time round](LongTermVerification.md#parallel-time-evidence-in-v3)
    over the chain, so the round covers the endorsement. It returns the archive
    with its own replayed report.
-6. The web application checks the endorsement against the service key it
-   knows, and the time round with `verifyLongTermEvidence`, which assesses an
-   unsigned package as [report v4](LongTermVerification.md#unsigned-packages-in-v4).
-   It shows both.
+6. The web application checks with `chainExtends(submitted, answer)` that the
+   answer kept everything it sent and only added entries. It then checks the
+   endorsement against the service key it knows, and the time round with
+   `verifyLongTermEvidence`, which assesses an unsigned package as
+   [report v4](LongTermVerification.md#unsigned-packages-in-v4). It shows both.
+7. The answer stays open for further endorsements, for example an officer's
+   or a second service's. Each is added after the round and covered by the
+   next one ([after a time round](#after-a-time-round)).
+
+A fresh round may read as `unproven` with `NOT_YET_SETTLED` until its time
+uncertainty has passed, typically for some milliseconds. That is not a
+verdict on the evidence: evaluate again, or show it as not settled yet.
 
 ```ts
 // On the service, with chargy-core:
@@ -130,6 +138,8 @@ const tokens = await fetchFromTimeAuthorities(request);  // RFC 3161 and COSE, b
 return appendTimeRound(chain, request, tokens);
 
 // In the web application:
+// `submitted` is what the web application sent, `archive` the answer.
+if (!chainExtends(submitted, archive)) throw new Error("The answer dropped or replaced something");
 const endorsements = verifyEvidenceEndorsements(archive, { endorsers: [{ role: "service", key: knownServiceKey }] });
 const time = await verifyLongTermEvidence(archive, {
     trust: { allowUnsigned: true }, verification, policy, evaluatedAt: Date.now(),
@@ -182,7 +192,7 @@ check, and SHA-256 for reports and policy.
 | `@context` | `https://open.charging.cloud/contexts/evqi/evidenceEndorsement/v1` |
 | `packageDigest` | Digest of the unchanged VEP |
 | `role` | `application`, `service` or `officer` |
-| `statement` | `replayed` or `acknowledged` |
+| `statement` | `replayed` or `acknowledged`; a `service` signs only `replayed` |
 | `replay` | Outcome of the signer's local replay for `replayed`, otherwise null |
 | `applicationCheck` | Outcome of comparing the package's application identity with published releases, the release found and where the reference is published, or null |
 | `authority` | e.g. the calibration authority, or null |
@@ -214,7 +224,9 @@ check, and SHA-256 for reports and policy.
   never reproduces a report byte for byte. `findingsMatch` says whether
   everything else, every decision included, is equal.
 - **`acknowledged`** states explicitly that the signer did not replay the
-  package. It cannot carry a replay.
+  package. It cannot carry a replay. A `service` may not sign it: a service
+  that does not replay has nothing to sign, so the builder, the decoder and the
+  schema reject it.
 - **`applicationCheck`** records that the signer compared the application
   identity claimed in the package with a reference of published releases, for
   example the signed release manifest of a release:
@@ -262,9 +274,9 @@ breaking the chain, and the next timestamp covers it.
   report is required; a confirmation may omit it.
 - A chain without endorsements is unchanged. Decoders before 0.24.0 reject a
   chain with endorsements as having an unexpected entry.
-- `appendEvidenceEndorsement` rejects an endorsement of another package, a
-  repeated endorsement and an archive with parallel time rounds. Add rounds
-  after the last endorsement; each round covers the whole chain.
+- `appendEvidenceEndorsement` rejects an endorsement of another package and a
+  repeated endorsement. On an archive with time rounds it appends after the
+  last round, see [after a time round](#after-a-time-round).
 - `coveringTimestamps` and `coveringTimeRounds` in the result name the
   timestamps and rounds after the endorsement by index. They are structural.
   Only `verifyLongTermEvidence` authenticates the timestamps and assesses their
@@ -276,6 +288,40 @@ breaking the chain, and the next timestamp covers it.
   unauthenticated, so an appended forgery that names the time authority cannot
   block the assessment. The check compares keys, not organizations: a holder
   that endorses with one key and stamps with another is not detected.
+
+
+## After a time round
+
+A [time round](LongTermVerification.md#parallel-time-evidence-in-v3) wraps
+the chain as `base.vepl`. Since 0.25.0 endorsements may follow it: rounds and
+endorsements share one numbering after the base, `rounds/0001.json`,
+`endorsements/0002.cose`, `rounds/0003.json` and so on. The first entry is
+always a round. Each round covers the base and every earlier entry,
+endorsements included, so the next round covers an endorsement added after a
+round. This is how an officer or a second service signs a package a service
+already answered.
+
+- `appendEvidenceEndorsement` adds an endorsement after the last round of an
+  archive, with its report as `endorsements/NNNN.report.json`. The rules of
+  the chain apply: it must bind the same original package, may not repeat any
+  endorsement of the chain or the archive, and a refusal requires its report.
+- Serial timestamps stay in the chain before the first round.
+  `createEvidenceTimeRequest` and `appendEvidenceTimestamp` reject an archive;
+  stamp it with `createTimeRoundRequest` and `appendTimeRound`.
+- `verifyEvidenceEndorsements` lists the endorsements of the chain first, then
+  those after the first round. `position` counts on across both, and
+  `coveringTimeRounds` names only the rounds after an endorsement.
+- `verifyLongTermEvidence` also rejects a time authority whose key signed an
+  endorsement after a round.
+- An archive with rounds only, as written before 0.25.0, is unchanged: each
+  round's `previousDigests` then lists the earlier rounds, as before. Decoders
+  before 0.25.0 reject an archive with an endorsement after a round.
+
+`chainExtends(before, after)` tells whether `after` keeps everything in
+`before` unchanged and in place: the same original package, every timestamp,
+endorsement, stored report and round at its position, then only new entries.
+Equal archives extend each other. Use it to check that an answer dropped or
+replaced nothing. It authenticates nothing; verify the result as usual.
 
 ## Meaning and limits
 

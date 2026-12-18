@@ -25,8 +25,8 @@ import {
     evidenceEndorsementContext, maxEndorsementBytes, packageBinding,
     type ApplicationCheckResult, type EndorsementRole, type IEvidenceEndorsement
 } from "./EvidenceEndorsementFormat";
-import { appendEndorsementEntry, longTermKeyId, readEvidenceChain } from "./EvidenceTimestamps";
-import { readTimeArchive } from "./TimeRounds";
+import { longTermKeyId } from "./EvidenceTimestamps";
+import { appendArchiveEndorsement, readTimeArchive } from "./TimeRounds";
 import { verificationSoftware } from "./VerificationReport";
 import { parseVerificationReport, serializeVerificationReport, type IVerificationReport } from "./VerificationReportSchema";
 import { replayRecordOf, type IEvidenceReproduction } from "./VerificationEvidencePackage";
@@ -96,7 +96,7 @@ export function createEvidenceEndorsement(evidence: Uint8Array, input: IEvidence
 }
 
 function endorsementOf(evidence: Uint8Array, input: IEvidenceEndorsementInput): IEvidenceEndorsement {
-    const original = readEvidenceChain(readTimeArchive(evidence).base).original;
+    const original = readTimeArchive(evidence).chain.original;
     let replay: IEvidenceEndorsement["replay"] = null;
     if (input.statement === "replayed") {
         const record = replayRecordOf(input.reproduction);
@@ -134,16 +134,18 @@ function endorsementOf(evidence: Uint8Array, input: IEvidenceEndorsementInput): 
 }
 
 /**
- * Append a signed endorsement to a VEP or to its serial timestamp chain. Every
- * later timestamp covers it. Parallel time rounds wrap the chain and must be
- * added afterwards. Structural checks only, see `verifyEvidenceEndorsements`.
+ * Append a signed endorsement to a VEP, its serial timestamp chain or a
+ * time-round archive. Every later timestamp or time round covers it: before
+ * the first time round it joins the serial chain, after it the archive, so an
+ * officer or a second service can still sign a package a service answered.
+ * Structural checks only, see `verifyEvidenceEndorsements`.
  *
  * `replayedReport` stores the report of a `replayed` endorsement beside it, such as
  * the `actualReport` of the signer's replay. Its digest must equal the signed
  * `actualReportDigest`. Keep it for a refusal: it shows what the signer found.
  */
 export function appendEvidenceEndorsement(bytes: Uint8Array, endorsement: Uint8Array, replayedReport?: IVerificationReport): Uint8Array {
-    return appendEndorsementEntry(bytes, endorsement,
+    return appendArchiveEndorsement(bytes, endorsement,
         replayedReport === undefined ? undefined : new TextEncoder().encode(serializeVerificationReport(replayedReport)));
 }
 
@@ -166,7 +168,10 @@ export interface IEndorsementTrust {
 export type EndorsementSignature = "verified" | "unknownSigner" | "invalidSignature" | "roleMismatch";
 
 export interface IEndorsementAssessment {
-    /** Zero-based position among all entries of the timestamp chain. */
+    /**
+     * Zero-based position among all entries: those of the serial timestamp chain first,
+     * then those after the first time round.
+     */
     readonly position: number;
     readonly keyId: string;
     /** `verified` only if a locally trusted key for the claimed role signed it. */
@@ -181,7 +186,7 @@ export interface IEndorsementAssessment {
     readonly report: IVerificationReport | null;
     /** Indices into the serial timestamps that come after this endorsement. */
     readonly coveringTimestamps: readonly number[];
-    /** Indices into the parallel time rounds. Each round covers the whole chain. */
+    /** Indices into the parallel time rounds that come after this endorsement. */
     readonly coveringTimeRounds: readonly number[];
 }
 
@@ -208,9 +213,12 @@ export function verifyEvidenceEndorsements(bytes: Uint8Array, trust: IEndorsemen
         trusted.set(keyId, entry);
     }
     const archive = readTimeArchive(bytes);
-    const chain = readEvidenceChain(archive.base);
-    const rounds = archive.rounds.map((_, i) => i);
-    const endorsements = chain.endorsements.map(({ endorsement, keyId, bytes: envelope, position, report: attached }) => {
+    const chain = archive.chain;
+    const serial = chain.entries.length;
+    // Positions of the serial chain come first; every round lies after all of them.
+    const all = [...chain.endorsements.map(e => ({ ...e, inArchive: false })), ...archive.endorsements.map(e => ({ ...e, inArchive: true }))];
+    const endorsements = all.map(({ endorsement, keyId, bytes: envelope, position: local, report: attached, inArchive }) => {
+        const position = inArchive ? serial + local : local;
         const entry = trusted.get(keyId);
         let signature: EndorsementSignature = "unknownSigner";
         let algorithm: string | null = null;
@@ -224,8 +232,8 @@ export function verifyEvidenceEndorsements(bytes: Uint8Array, trust: IEndorsemen
         }
         const report = attached === null ? null : storedReport(attached);
         return { position, keyId, signature, algorithm, claim: endorsement, report,
-            coveringTimestamps: chain.tokens.flatMap((token, i) => token.position > position ? [i] : []),
-            coveringTimeRounds: rounds };
+            coveringTimestamps: chain.tokens.flatMap((token, i) => !inArchive && token.position > local ? [i] : []),
+            coveringTimeRounds: archive.rounds.flatMap((round, i) => !inArchive || round.position > local ? [i] : []) };
     });
     return deepFreeze({ packageSha512: bytesToHex(sha512(chain.original)), endorsements });
 }

@@ -119,7 +119,7 @@ export {
     appendEvidenceEndorsement, createEvidenceEndorsement, previewEvidenceEndorsement, verifyEvidenceEndorsements, type IEvidenceEndorsementInput, type IEndorsementTrust,
     type EndorsementSignature, type IEndorsementAssessment, type IEndorsementsAssessment
 } from "./EvidenceEndorsements";
-export { createTimeRoundRequest, timeRoundBytes, signTimeRound, appendTimeRound, extractOriginalEvidencePackage,
+export { createTimeRoundRequest, timeRoundBytes, signTimeRound, appendTimeRound, extractOriginalEvidencePackage, chainExtends,
          timeTargetsOf, type ITimeToken, type ITimeTarget, type ITimeRoundRequest } from "./TimeRounds";
 export { createRFC3161Request, verifyRFC3161Token, rfc3161KeyId, type IRFC3161Timestamp } from "./RFC3161";
 export * from "./LongTermVerification";

@@ -1,6 +1,6 @@
 # Work plan for signed verification reports in the Chargy apps, and the white paper on them
 
-Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 with application identity and endorsements is tagged (`v0.24.0`, `ed388ca`) but not yet published on npm. On 17 December ChargyGUI.TS was adapted to 0.24.0 and got building blocks for the verification service (`601af41`). On 17 and 18 December it followed the final 0.24.0 (`2842857`, `a6cbd26`). None of these GUI commits is pushed yet. Building them turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
+Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 (application identity and endorsements) and 0.24.1 (build digest) are published on npm. Core master also holds, not yet released, the name `ChargyCore.NET` for reports of the .NET port and the decisions on G22, G23, G26 and G27. ChargyGUI.TS was adapted to 0.24.0 on 17 December (`601af41`) and follows 0.24.1 since 18 December (`4810ad8`); none of the GUI commits is pushed yet. ChargyCore.NET is ported to 0.24.1 on a local branch (`port/ts-8186e88`). Building the GUI turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
 
 **Goal:** Instead of a green tick, a Chargy app produces a verification report that anyone can trace. It contains the original data that was checked, the verification policy, the result, and the identity of the checking software with its hashes. It also carries the signature of a verification service that replayed the package with an independent implementation, and an independently signed time stamp. An officer of a calibration authority can add their own signature. The use case is described first in an English white paper.
 
@@ -270,24 +270,28 @@ Open, found while building the GUI on 17 December:
 
 Open, found while adapting the GUI to the final 0.24.0 on 17 and 18 December:
 
-- [ ] **G22 May a service answer `acknowledged`?** Core allows the statement `acknowledged` for every role. A service could therefore sign that it did not replay at all. Nothing in the flow says whether that is a legitimate answer.
+- [x] **G22 May a service answer `acknowledged`?** Core allows the statement `acknowledged` for every role. A service could therefore sign that it did not replay at all. Nothing in the flow says whether that is a legitimate answer.
   - The GUI shows such an answer as a refusal, never as a confirmation.
   - Options: Core rejects `acknowledged` for the role `service` when signing and when verifying, or the flow defines what it means.
-- [ ] **G23 Nothing compares two chains.** An application has to check that the service's answer kept everything it sent (see G9).
+  - *Decided and built on 18 December, not yet released:* a service signs only `replayed`. The builder, the decoder and the endorsement schema reject `acknowledged` for the role `service`.
+- [x] **G23 Nothing compares two chains.** An application has to check that the service's answer kept everything it sent (see G9).
   - The digests of `createEvidenceTimeRequest` would show it, but the function throws once a time round wraps the chain, and every service answer has that shape.
   - The GUI therefore compares the endorsements by position and signing key, so a dropped time stamp shifts the positions. Its first approach fell back to counting entries and would have accepted a swapped entry.
   - Proposal: a `chainExtends(before, after)` in Core, so that no application has to invent this check.
+  - *Decided and built on 18 December, not yet released:* `chainExtends(before, after)` is true when `after` has the same original package and keeps every timestamp, endorsement, stored report and time round of `before` unchanged at its position, then only new entries. It works across chains and time-round archives and authenticates nothing. The GUI can replace its comparison by position and key with it.
 
 Open, found while building a stand-in verification service for the WebApp on 18 December (ChargyWebApp `dde1736`, not pushed):
 
-- [ ] **G26 A fresh time round reads as `broken`.** `TimeQuorum` reports `broken` with `FUTURE_TIME` when the stamped time plus its declared uncertainty lies after `evaluatedAt` ([TimeQuorum.ts](../src/TimeQuorum.ts), `upper > now`).
+- [x] **G26 A fresh time round reads as `broken`.** `TimeQuorum` reports `broken` with `FUTURE_TIME` when the stamped time plus its declared uncertainty lies after `evaluatedAt` ([TimeQuorum.ts](../src/TimeQuorum.ts), `upper > now`).
   - This happens with every service whose clock runs ahead of the reader's, and with a service on the same machine that answers within its own uncertainty, e.g. 50 ms. The GUI then shows "time evidence: broken", which reads as a verdict on the evidence, not as "too fresh to prove anything yet".
   - A time stamp that lies truly in the future must stay `broken`.
   - Options: a time whose stamp `issuedAt` is not after `evaluatedAt` but whose upper bound is reports `unproven` with a reason of its own, such as `NOT_YET_SETTLED`, instead of `broken`; or applications evaluate a fresh answer only once the uncertainty has passed, and the view explains `FUTURE_TIME`.
-- [ ] **G27 An answered package cannot be endorsed again.** Every service answer wraps the chain in a time round. `appendEvidenceEndorsement` and `createEvidenceTimeRequest` reject such an archive ("Expected an evidence package"), so neither a second service nor an officer can add an endorsement afterwards.
+  - *Decided and built on 18 December, not yet released:* a round whose stamped times lie at or before `evaluatedAt` but whose uncertainty reaches past it is `unproven` with `NOT_YET_SETTLED`. A stamp after `evaluatedAt` stays `broken` with `FUTURE_TIME`, and a conflict between votes stays `TIME_CONFLICT` however fresh the round is. The long-term report schemas v3 and v4 list the new reason.
+- [x] **G27 An answered package cannot be endorsed again.** Every service answer wraps the chain in a time round. `appendEvidenceEndorsement` and `createEvidenceTimeRequest` reject such an archive ("Expected an evidence package"), so neither a second service nor an officer can add an endorsement afterwards.
   - `createEvidenceEndorsement` accepts such an archive for `acknowledged`, so it looks as if appending were possible.
   - The GUI's submission exports a `.vepl` as soon as the review holds a chain, with the note that a service appends its endorsement. That fails for every answered package.
   - This sharpens G9 and G23. Options: endorsements may follow a time round, and a later round covers them; or the order is fixed (all endorsements first, rounds last), and a chain with a round is closed for endorsements; or a service accepts only the original package and the application merges the answers.
+  - *Decided and built on 18 December, not yet released:* endorsements may follow a time round. Rounds and endorsements share one numbering after `base.vepl` (`rounds/0001.json`, `endorsements/0002.cose` with an optional `.report.json`, `rounds/0003.json`, …); the first entry is a round, and each round covers the base and every earlier entry. `appendEvidenceEndorsement` appends there with the chain's rules (same package, no repetition, a refusal with its report); serial timestamps stay before the first round. Archives with rounds only are byte-identical to before. An officer or a second service can therefore sign a package a service answered.
 
 ## 5. GUI: create, view and export a report
 
@@ -355,7 +359,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 - [ ] **G9 What the service accepts.**
   - Only a `.vep`, or also a `.vepl` with earlier signatures, for example an officer's.
   - For a chain, `reproduceEvidencePackage` cannot be called directly. The service first calls `extractOriginalEvidencePackage`, replays, and appends to the chain it received.
-  - It must keep earlier entries. That is nowhere stated yet, and no Core API checks it (G23). The GUI compares the endorsements by position and signing key.
+  - It must keep earlier entries. That is nowhere stated yet. Core checks it with `chainExtends` since 18 December (G23); the GUI still compares the endorsements by position and signing key. Since G27 a chain that already carries a service's time round can be submitted too: the service appends after the last round.
 - [ ] **G10 Replay trust.** `{ trust: { allowUnsigned: true } }` throws on a package whose manifest is signed. A service that accepts both kinds has to choose the trust per package. Define how.
   - *Proposed by the stand-in service on 18 December, for the policy:* the service does not take the sender's verification settings from the package. It keeps a list of policies its operator approved, by the SHA-256 of the archived policy file, and replays with `reproduceEvidencePackage(package, { trust, approvedPolicySha256 })`.
   - A package with a policy that is not approved is replayed with the service's own settings. The findings then differ, and the answer is a signed refusal instead of a confirmation of findings the service never checked.
@@ -508,7 +512,7 @@ Done:
 Next:
 
 1. Publish Core 0.24.0, then push the GUI.
-2. Specify the service API, G7 and G9 to G12, before package 6 starts. Decide G22, G23, G26 and G27 in Core at the same time, since G9 depends on G23 and G27. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
+2. Specify the service API, G7 and G9 to G12, before package 6 starts. G22, G23, G26 and G27 were decided and built in Core on 18 December, not yet released. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
 3. In parallel: ask the PTB about the time stamp service, settle the open points of D6, and write white paper 0.2.
 4. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
 

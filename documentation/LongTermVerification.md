@@ -298,13 +298,19 @@ uses the outer envelope as a conservative bound. For 1000 ± 10 ms and
 **by** 1015 ms under the chosen assumptions. The result establishes neither
 the actual signing time nor the accuracy of the measuring instrument's clock.
 An excessive uncertainty, a future endpoint or an insufficient quorum leaves
-`firstProvenAt` null. Consecutive envelopes must be strictly disjoint in
+`firstProvenAt` null. A round whose stamped times all lie at or before the
+evaluation time, but whose upper bound lies after it, is `unproven` with
+`NOT_YET_SETTLED`: it is too fresh to prove anything yet, and evaluating it
+again once the uncertainty has passed settles it. A stamped time after the
+evaluation time stays `broken` with `FUTURE_TIME`, and a conflict between the
+votes stays `broken` however fresh the round is. Consecutive envelopes must be strictly disjoint in
 chronological order. A serial predecessor must predate the first envelope.
 
 Renew with `createTimeRoundRequest(archive, [], "SHA-512")` and a fresh
 quorum. The base is the complete original VEP or serial VEPL. Each new
-request rehashes the base and **all** earlier round files under the selected
-digest. A new round cannot repair an earlier protection gap. Store
+request rehashes the base and **all** earlier entries under the selected
+digest: the round files and, since 0.25.0, the
+[endorsements after a round](EvidenceEndorsements.md#after-a-time-round). A new round cannot repair an earlier protection gap. Store
 `expectedArchiveSha512` separately to detect a rollback to a valid prefix.
 
 ### Claims and decisions

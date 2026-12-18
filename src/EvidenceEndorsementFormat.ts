@@ -34,7 +34,10 @@ export const evidenceEndorsementContentType = "application/vnd.openchargingcloud
 export const endorsementRoles = ["application", "service", "officer"] as const;
 export type EndorsementRole = typeof endorsementRoles[number];
 
-/** `replayed`: the signer reproduced this package locally. `acknowledged`: no local replay took place. */
+/**
+ * `replayed`: the signer reproduced this package locally. `acknowledged`: no local replay took place.
+ * A `service` signs only `replayed`: a service that does not replay has nothing to sign.
+ */
 export const endorsementStatements = ["replayed", "acknowledged"] as const;
 export type EndorsementStatement = typeof endorsementStatements[number];
 
@@ -298,6 +301,9 @@ export function checkEndorsement(value: unknown): IEvidenceEndorsement {
     const statement = oneOf(value['statement'], endorsementStatements, "statement");
     if ((statement === "replayed") !== (value['replay'] !== null))
         fail("replay must be present exactly for the statement replayed");
+    const role = oneOf(value['role'], endorsementRoles, "role");
+    if (role === "service" && statement !== "replayed")
+        fail("a service signs only the statement replayed");
     const claimedAt = value['claimedAt'];
     if (claimedAt !== null && (typeof claimedAt !== "number" || !Number.isSafeInteger(claimedAt) ||
         claimedAt < 0 || claimedAt > 8640000000000000))
@@ -305,7 +311,7 @@ export function checkEndorsement(value: unknown): IEvidenceEndorsement {
     return deepFreeze({
         "@context": evidenceEndorsementContext,
         packageDigest: digest(value['packageDigest'], "packageDigest"),
-        role: oneOf(value['role'], endorsementRoles, "role"),
+        role,
         statement,
         replay: statement === "replayed" ? replay(value['replay']) : null,
         applicationCheck: applicationCheck(value['applicationCheck']),
