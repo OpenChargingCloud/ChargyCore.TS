@@ -11,7 +11,7 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.25.1 is prepared for release.** This patch release is built from a clean
+**0.25.1 was released on npm on 2026-12-19.** This patch release is built from a clean
 checkout, so the published package can be rebuilt byte for byte from its tag
 again: the source maps of 0.24.0 to 0.25.0 embedded two sources with CRLF line
 endings. Chargy Core's own code and API are unchanged; `file-type` moves to
@@ -281,7 +281,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.25.1 is prepared for npm release. The commands below record the release
+Version 0.25.1 was released on npm on 2026-12-19. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source

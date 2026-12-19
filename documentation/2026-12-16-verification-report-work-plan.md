@@ -1,6 +1,6 @@
 # Work plan for signed verification reports in the Chargy apps, and the white paper on them
 
-Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 (application identity and endorsements), 0.24.1 (build digest) and 0.25.0 (the name `ChargyCore.NET` for reports of the .NET port, and the decisions on G22, G23, G26 and G27) are published on npm. ChargyGUI.TS was adapted to 0.24.0 on 17 December (`80167e7`) and follows 0.25.0 since 18 December (`cadef5b`); its commits were rebased onto `a51dc00` that day, which gave them new IDs, and pushed to GitHub. ChargyWebApp follows 0.25.0 (`c48b514`), pushed to git.graphdefined.com:5001, not yet to GitHub or git2; until chargy-gui is released with `^0.25.0`, its lockfile still names the older published pair, and the new one is overlaid by hand. ChargyCore.NET follows 0.25.0 on `master` (`9e20ccd`, merged as `2a4ca97`). Building the GUI turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
+Status: 19 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 (application identity and endorsements), 0.24.1 (build digest) and 0.25.0 (the name `ChargyCore.NET` for reports of the .NET port, and the decisions on G22, G23, G26 and G27) are published on npm, and so is 0.25.1 (19 December), which is built from a clean checkout again: the source maps of 0.24.0 to 0.25.0 embedded two sources with CRLF, so these packages could not be rebuilt byte for byte from their tags. ChargyGUI.TS was adapted to 0.24.0 on 17 December (`80167e7`) and follows 0.25.0 since 18 December (`cadef5b`); its commits were rebased onto `a51dc00` that day, which gave them new IDs, and pushed to GitHub. ChargyWebApp follows 0.25.0 (`c48b514`), pushed to git.graphdefined.com:5001, not yet to GitHub or git2; until chargy-gui is released with `^0.25.0`, its lockfile still names the older published pair, and the new one is overlaid by hand. ChargyCore.NET follows 0.25.0 on `master` (`9e20ccd`, merged as `2a4ca97`). Building the GUI turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
 
 **Goal:** Instead of a green tick, a Chargy app produces a verification report that anyone can trace. It contains the original data that was checked, the verification policy, the result, and the identity of the checking software with its hashes. It also carries the signature of a verification service that replayed the package with an independent implementation, and an independently signed time stamp. An officer of a calibration authority can add their own signature. The use case is described first in an English white paper.
 
@@ -337,6 +337,7 @@ How it works:
 - The host chooses role, key and texts.
 - For a time stamp only hashes leave the device.
 - The GUI requires Core 0.25.0 since 18 December (`cadef5b`).
+- *Found by the GUI on 19 December:* its pinned integration test compares a digest over the installed `dist/` of Core with the one recorded for its fixtures, and a clean build of `v0.25.0` gave other source maps than the npm package. Core 0.25.1 fixes the build; the GUI still has to move to it (fixtures, `coreBuild` in `SOURCE.json`, `^0.25.1`, the Core pin in `ci.yml` and `test-core-poi.mjs`).
 - *Found when moving to 0.25.0:* the GUI's own check that an answer kept every earlier entry compared serial entries by the digests of the next time request. A time round hides those digests, so for an answer with a round the check accepted anything, and every real answer comes with a round. `chainExtends` from Core replaces it.
 
 ## 6. Verification service
@@ -514,7 +515,7 @@ Done:
 
 Next:
 
-1. Release chargy-gui with `^0.25.0`, so the WebApp's lockfile can name the pair it actually uses instead of overlaying it by hand. Push ChargyWebApp to GitHub and git2.
+1. Move the GUI to Core 0.25.1 (fixtures, `coreBuild`, `^0.25.1` and the Core pin), so its pinned integration test passes. Then release chargy-gui with `^0.25.1`, so the WebApp's lockfile can name the pair it actually uses instead of overlaying it by hand. Push ChargyWebApp to GitHub and git2.
 2. Specify the service API, G7 and G9 to G12, before package 6 starts. G22, G23, G26 and G27 were decided and built in Core on 18 December and released in 0.25.0. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
 3. In parallel: ask the PTB about the time stamp service and settle the open points of D6. White paper 0.2 lists both as open questions (sections 13 and 16).
 4. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
