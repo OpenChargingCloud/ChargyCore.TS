@@ -148,6 +148,44 @@ function packAndHashTarball(keepPath) {
     }
 }
 
+/**
+ * Refuses a working tree whose files differ from what a checkout of the commit gives.
+ *
+ * Both passes below build in this working tree, so they agree with each other even when
+ * the tree does not match the commit. That happened: three files had CRLF line endings on
+ * disk while the repository holds them as LF, `git status` stayed clean because Git
+ * normalises on comparison, and the source maps of 0.24.0 to 0.25.0 embedded the CRLF
+ * sources. A build from a clean checkout of the tag then differed from the published one.
+ * Outside a Git working tree (e.g. an exported source tree) there is nothing to compare.
+ */
+function requireCheckoutLineEndings() {
+    let listing;
+    try {
+        listing = execFileSync("git", ["ls-files", "--eol", "-z"], { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+        console.log("Not a Git working tree: line endings are not compared with a checkout.");
+        return;
+    }
+    const differing = [];
+    for (const entry of listing.split("\0").filter(Boolean)) {
+        const tab = entry.indexOf("\t");
+        const [index, worktree] = entry.slice(0, tab).trim().split(/\s+/);
+        if (index === "i/lf" && (worktree === "w/crlf" || worktree === "w/mixed")) {
+            differing.push(entry.slice(tab + 1));
+        }
+    }
+    if (differing.length > 0) {
+        console.error(`Reproducible build REFUSED: ${differing.length} file(s) have other line endings on disk than in the repository:`);
+        for (const file of differing) {
+            console.error(`  - ${file}`);
+        }
+        console.error("Check them out again (delete them, then `git checkout -- <file>`), so the build matches a clean checkout.");
+        process.exit(1);
+    }
+}
+
+requireCheckoutLineEndings();
+
 let finalHashes;
 let finalTarball;
 

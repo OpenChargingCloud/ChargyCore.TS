@@ -9,6 +9,25 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.25.1] - 2026-12-19
+
+### Fixed
+
+- **The published build is reproducible from its tag again.** Three files,
+  `src/EVMeasurementVerification.ts`, `src/EVDualCTRMerge.ts` and
+  `tests/TimeRoundHashing.tests.ts`, had CRLF line endings in the release
+  working tree, while the repository holds them as LF. Git reported the tree as
+  clean, and the source maps of 0.24.0, 0.24.1 and 0.25.0 embedded the two
+  sources with CRLF. A build from a clean checkout of those tags therefore
+  differs from the published package in `dist/node/index.js.map` and
+  `dist/browser/index.js.map`; every other file, including all code, is
+  identical. 0.25.1 is built from a tree checked out again. Its own code
+  and API are unchanged from 0.25.0; it brings the dependency updates below.
+- `npm run verify:reproducible` refuses a working tree whose files have other
+  line endings than the repository, and names them. Both of its builds run in
+  the same working tree, so they agreed with each other and could not notice.
+
 ### Internal dependencies
 
 - Runtime: `file-type` 22.3.0 → 22.4.0.

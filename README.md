@@ -11,7 +11,14 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.25.0 was released on npm on 2026-12-18.** This minor release completes the chain for
+**0.25.1 is prepared for release.** This patch release is built from a clean
+checkout, so the published package can be rebuilt byte for byte from its tag
+again: the source maps of 0.24.0 to 0.25.0 embedded two sources with CRLF line
+endings. Chargy Core's own code and API are unchanged; `file-type` moves to
+22.4.0 (see the
+[changelog](CHANGELOG.md#0251---2026-12-19)).
+
+0.25.0 was released on npm on 2026-12-18. This minor release completes the chain for
 the verification service. Endorsements may follow a time round, so an officer or
 a second service can sign a package a service already answered, and
 `chainExtends` checks that an answer kept everything that was sent. A service
@@ -274,7 +281,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.25.0 is released on npm. The commands below record the release
+Version 0.25.1 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -297,10 +304,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.25.0 -m "v0.25.0"
-git push origin master v0.25.0
-git push git1 master v0.25.0
-git push git2 master v0.25.0
+git tag -s v0.25.1 -m "v0.25.1"
+git push origin master v0.25.1
+git push git1 master v0.25.1
+git push git2 master v0.25.1
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -308,10 +315,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.25.0.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.25.1.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.25.0` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.25.1` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. The proof verifier loads
 `@open-charging-cloud/wwcp-poi` `^0.8.0` on demand as an optional dependency.
