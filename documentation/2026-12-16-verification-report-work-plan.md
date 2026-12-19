@@ -1,6 +1,6 @@
 # Work plan for signed verification reports in the Chargy apps, and the white paper on them
 
-Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 (application identity and endorsements), 0.24.1 (build digest) and 0.25.0 (the name `ChargyCore.NET` for reports of the .NET port, and the decisions on G22, G23, G26 and G27) are published on npm. ChargyGUI.TS was adapted to 0.24.0 on 17 December (`601af41`) and follows 0.24.1 since 18 December (`4810ad8`); none of the GUI commits is pushed yet. ChargyCore.NET is ported to 0.24.1 on a local branch (`port/ts-8186e88`). Building the GUI turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
+Status: 18 December 2026. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 (application identity and endorsements), 0.24.1 (build digest) and 0.25.0 (the name `ChargyCore.NET` for reports of the .NET port, and the decisions on G22, G23, G26 and G27) are published on npm. ChargyGUI.TS was adapted to 0.24.0 on 17 December (`80167e7`) and follows 0.25.0 since 18 December (`cadef5b`); its commits were rebased onto `a51dc00` that day, which gave them new IDs, and pushed to GitHub. ChargyWebApp follows 0.25.0 (`c48b514`), pushed to git.graphdefined.com:5001, not yet to GitHub or git2; until chargy-gui is released with `^0.25.0`, its lockfile still names the older published pair, and the new one is overlaid by hand. ChargyCore.NET follows 0.25.0 on `master` (`9e20ccd`, merged as `2a4ca97`). Building the GUI turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
 
 **Goal:** Instead of a green tick, a Chargy app produces a verification report that anyone can trace. It contains the original data that was checked, the verification policy, the result, and the identity of the checking software with its hashes. It also carries the signature of a verification service that replayed the package with an independent implementation, and an independently signed time stamp. An officer of a calibration authority can add their own signature. The use case is described first in an English white paper.
 
@@ -24,12 +24,12 @@ In ChargyGUI.TS:
 
 - `VerificationReview` (`src/verificationEvidence.ts`) creates, opens, exports and replays VEPs.
 - `src/longTermReview.ts` shows long-term assessments.
-- Since 17 December (`601af41`): `src/verificationService.ts` and `src/verificationServiceView.ts`. They provide the notice from D6, sending through a transport the host supplies, and checking and showing the answer. `VerificationReview.endorsementPreview` shows what an endorsement would sign.
+- Since 17 December (`80167e7`): `src/verificationService.ts` and `src/verificationServiceView.ts`. They provide the notice from D6, sending through a transport the host supplies, and checking and showing the answer. `VerificationReview.endorsementPreview` shows what an endorsement would sign.
 
 In ChargyCore.NET:
 
 - It verifies charging records, kept in line with ChargyCore.TS up to 0.22.2 and compared through ChargyConformanceTests.
-- It has no reports, evidence packages or endorsements yet.
+- Since 18 December it follows ChargyCore.TS 0.25.0 (`9e20ccd`, on `master` as `2a4ca97`): reports, evidence packages with application identity, endorsements and time-round archives, naming itself `ChargyCore.NET`. Its schemas in `ChargyCore/Audit/` are byte-identical to Core's. By its own report, a cross-check over eight archives gave the same endorsements, time requests, originals and `chainExtends` answers in both implementations. The shared vectors in ChargyConformanceTests are still missing (package 7).
 
 What was missing on 16 December, and where each point stands on 17 December:
 
@@ -280,7 +280,7 @@ Open, found while adapting the GUI to the final 0.24.0 on 17 and 18 December:
   - Proposal: a `chainExtends(before, after)` in Core, so that no application has to invent this check.
   - *Decided and built on 18 December, released in 0.25.0:* `chainExtends(before, after)` is true when `after` has the same original package and keeps every timestamp, endorsement, stored report and time round of `before` unchanged at its position, then only new entries. It works across chains and time-round archives and authenticates nothing. The GUI can replace its comparison by position and key with it.
 
-Open, found while building a stand-in verification service for the WebApp on 18 December (ChargyWebApp `dde1736`, not pushed):
+Open, found while building a stand-in verification service for the WebApp on 18 December (ChargyWebApp `dde1736`):
 
 - [x] **G26 A fresh time round reads as `broken`.** `TimeQuorum` reports `broken` with `FUTURE_TIME` when the stamped time plus its declared uncertainty lies after `evaluatedAt` ([TimeQuorum.ts](../src/TimeQuorum.ts), `upper > now`).
   - This happens with every service whose clock runs ahead of the reader's, and with a service on the same machine that answers within its own uncertainty, e.g. 50 ms. The GUI then shows "time evidence: broken", which reads as a verdict on the evidence, not as "too fresh to prove anything yet".
@@ -314,15 +314,15 @@ Open, found while building a stand-in verification service for the WebApp on 18 
   - a label of its own for the role `service`,
   - show `findingsMatch` and `manifestSignature`.
 
-  *Done on 17 December (ChargyGUI.TS `601af41`).* Every endorsement now shows `reproduced`, `reportMatches`, `findingsMatch`, `policyMatches` with `policySha256`, `manifestSignature` and both report digests. `VerificationReview.packageSha512` takes the digest every endorsement binds from Core.
+  *Done on 17 December (ChargyGUI.TS `80167e7`).* Every endorsement now shows `reproduced`, `reportMatches`, `findingsMatch`, `policyMatches` with `policySha256`, `manifestSignature` and both report digests. `VerificationReview.packageSha512` takes the digest every endorsement binds from Core.
 - [x] Adapt to the changes of 17 December made before 0.24.0 was published (G4, G6, G8): the digest fields with the algorithm in the value, `archivedPolicyDigest`, a display of `applicationCheck`, and a signed refusal shown as a refusal, not as a confirmation.
 
-  *Done on 17 and 18 December (ChargyGUI.TS `2842857` and `a6cbd26`, not pushed).*
+  *Done on 17 and 18 December (ChargyGUI.TS `e4c7fc7` and `a2270dd`).*
   - Whether an answer confirms is read from the signed claim, never from the transport. `ServiceResponse` has only the outcomes `answered` and `failed`.
   - The views write every digest with its algorithm in the value, also those Core still keeps as bare hex.
 - [x] Test against the fixtures in [tests/fixtures/VerificationReportFlow](../tests/fixtures/VerificationReportFlow/README.md): export, reload, deviation, tampering, and the service's answers with `expected.json`. The service's report now travels in the chain beside its endorsement (`endorsements/NNNN.report.json`), not as a separate file. *Done on 17 December:* the GUI keeps a copy of the fixtures with their source commit. A refusal's differences are recomputed from the stored report.
 - [x] Check the service's time round with long-term report v4 instead of reporting it as unchecked (G1), and take the preview from `previewEvidenceEndorsement` instead of assembling it (G5). *Done on 17 December.*
-- **Acceptance:** Tests against the fixtures from Core, and a package created in the GUI is replayed with a separately installed Core version. *Open:* that replay, once Core 0.24.0 is published.
+- **Acceptance:** Tests against the fixtures from Core, and a package created in the GUI is replayed with a separately installed Core version. *Open:* that replay.
 
 Built on 16 December 2026 in ChargyGUI.TS:
 
@@ -336,7 +336,8 @@ How it works:
 - The view derives the statement from the replay in the view: `replayed` with a result, otherwise `acknowledged`.
 - The host chooses role, key and texts.
 - For a time stamp only hashes leave the device.
-- The GUI requires Core 0.24.0. Until it is on npm, `npm ci` fails in ChargyGUI.TS.
+- The GUI requires Core 0.25.0 since 18 December (`cadef5b`).
+- *Found when moving to 0.25.0:* the GUI's own check that an answer kept every earlier entry compared serial entries by the digests of the next time request. A time round hides those digests, so for an answer with a round the check accepted anything, and every real answer comes with a round. `chainExtends` from Core replaces it.
 
 ## 6. Verification service
 
@@ -455,7 +456,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 - [ ] **G17 Wording of the notice.** D6 lists what the notice names, not the text. The purpose and the storage sentence need a reviewed wording in German and English.
 - [ ] Open an existing report by drag and drop and replay it.
 
-*GUI building blocks built on 17 December (ChargyGUI.TS `601af41`):*
+*GUI building blocks built on 17 December (ChargyGUI.TS `80167e7`):*
 - the notice from D6,
 - sending through a transport the host supplies,
 - checking the answer against the pinned key, including that no earlier signature was dropped,
@@ -506,12 +507,14 @@ Done:
 - white paper 0.1 and 0.2,
 - packages 3 and 4,
 - package 5, except the human-readable record,
-- the GUI building blocks for packages 8 and 9 (ChargyGUI.TS `601af41`),
-- the GUI adapted to the final 0.24.0 and tested against the flow fixtures (`2842857`, `a6cbd26`).
+- the GUI building blocks for packages 8 and 9 (ChargyGUI.TS `80167e7`),
+- the GUI adapted to the final 0.24.0 and tested against the flow fixtures (`e4c7fc7`, `a2270dd`),
+- the GUI and the WebApp on Core 0.25.0 and pushed (ChargyGUI.TS `cadef5b`, ChargyWebApp `c48b514`),
+- ChargyCore.NET on 0.25.0 (`2a4ca97`).
 
 Next:
 
-1. Core 0.24.0, 0.24.1 and 0.25.0 are published. Push the GUI once it follows 0.25.0.
+1. Release chargy-gui with `^0.25.0`, so the WebApp's lockfile can name the pair it actually uses instead of overlaying it by hand. Push ChargyWebApp to GitHub and git2.
 2. Specify the service API, G7 and G9 to G12, before package 6 starts. G22, G23, G26 and G27 were decided and built in Core on 18 December and released in 0.25.0. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
 3. In parallel: ask the PTB about the time stamp service and settle the open points of D6. White paper 0.2 lists both as open questions (sections 13 and 16).
 4. Then package 7 (ChargyCore.NET), then 6 (verification service), then 8 (WebApp).
