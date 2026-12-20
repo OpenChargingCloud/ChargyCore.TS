@@ -2232,7 +2232,11 @@
         "src/DCCVerification.ts",
         "src/EVReconciliation.ts",
         "src/EVMeasurementVerification.ts",
-        "src/chargy.ts"
+        "src/chargy.ts",
+        "src/VerificationReportSchema.ts",
+        "src/VerificationReport.ts",
+        "src/VerificationDecisionLog.ts",
+        "src/VerificationEvidencePackage.ts"
       ],
       "fixtures": [
         "tests/fixtures/DCC/dc-overbilling-60kwh/session.json",
@@ -2255,7 +2259,8 @@
             "Scenario 3 (Bidirectional V2G asymmetric bias): exposes +1.4 % import / -1.4 % export calibration curve (2.8 % round-trip driver disadvantage)",
             "enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection",
             "rejects substituted DCCs (serial, manufacturer, model, firmware mismatch), expired/not-yet-valid certificates, out-of-range operation, and understated uncertainty",
-            "supports PEM & raw key descriptors, nested subItems, D-SI lists, ppm/one units, absolute energy uncertainty, inline dccXml, and standalone DCC handling in Chargy"
+            "supports PEM & raw key descriptors, nested subItems, D-SI lists, ppm/one units, absolute energy uncertainty, inline dccXml, and standalone DCC handling in Chargy",
+            "VerificationReport v5 binds DCC trust policy, meters, GUM balances, connector diagnostics, decision log, COSE & VEP replay and rejects tampering"
           ]
         }
       ]

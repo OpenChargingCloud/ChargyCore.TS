@@ -17,9 +17,11 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
 import { Decimal } from "decimal.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
     DCCAdministrativeData,
     DCCCalibrationLaboratory,
@@ -55,14 +57,31 @@ import {
     Chargy,
     collectDocumentPublicKeys,
     computeDCCSha256,
+    createVerificationDecisionLog,
+    createVerificationEvidencePackage,
     createVerificationReport,
+    decodeVerificationEvidencePackage,
+    decodeVerificationReportMcbor,
+    encodeVerificationReportToMcbor,
     evaluateDCCEnergyBalance,
+    evidencePolicySha256,
     IsAChargeTransparencyRecord,
     isDigitalCalibrationCertificateXml,
     normalizeExpectedDccHash,
+    parseVerificationReport,
+    reproduceEvidencePackage,
+    reproduceVerificationReport,
+    serializeVerificationDecisionLog,
+    serializeVerificationReport,
     SessionVerificationResult,
+    signVerificationReportCose,
+    snapshotDCCTrustPolicy,
+    verificationReportContextV5,
+    verificationReportSchemaV5,
     verifyDigitalCalibrationCertificate,
     verifySessionDCCs,
+    verifyVerificationDecisionLog,
+    verifyVerificationReportCose,
     type IChargeTransparencyRecord,
     type IDCCTrustPolicy,
     type IEnergyBalancePolicy
@@ -797,6 +816,156 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
             policy: { tolerance: "0.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent" }
         });
         expect(invalidVehicleTextBalance.budget.decision).toBe("notEvaluated");
+    });
+
+    it("VerificationReport v5 binds DCC trust policy, meters, GUM balances, connector diagnostics, decision log, COSE & VEP replay and rejects tampering", async () => {
+        const schemaV5Disk = JSON.parse(readFileSync(path.resolve(process.cwd(), "schemas/verification-report-v5.schema.json"), "utf8")) as Record<string, unknown>;
+        const logSchema = JSON.parse(readFileSync(path.resolve(process.cwd(), "schemas/verification-decision-log-v1.schema.json"), "utf8")) as Record<string, unknown>;
+        expect(schemaV5Disk).toEqual(verificationReportSchemaV5);
+
+        const ajv = new Ajv();
+        const validateV5 = ajv.compile(schemaV5Disk);
+        const validateLog = ajv.compile(logSchema);
+
+        const balancePolicy: IEnergyBalancePolicy = {
+            tolerance: "1.2 kWh",
+            coverageFactor: "2",
+            unlistedCorrelations: "independent"
+        };
+        const sessionBytes = readFixtureBytes("dc-overbilling-60kwh/session.json");
+        const stationDccBytes = readFixtureBytes("dc-overbilling-60kwh/station-meter-dcc.xml");
+        const evDccBytes = readFixtureBytes("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");
+        const dccTrust = readTrustPolicy("dc-overbilling-60kwh/dcc-trust-policy.json");
+        const evPublicKeys = collectDocumentPublicKeys(JSON.parse(readFixtureText("dc-overbilling-60kwh/session.json")) as IChargeTransparencyRecord);
+
+        const files = [
+            { name: "session.json", type: "application/json", data: sessionBytes },
+            { name: "station-meter-dcc.xml", type: "application/xml", data: stationDccBytes },
+            { name: "ev-inlet-meter-dcc.xml", type: "application/xml", data: evDccBytes }
+        ];
+        const verificationOptions = {
+            validationRules: { chargingSession: { energyBalance: balancePolicy } },
+            evPublicKeys,
+            dccTrust
+        };
+
+        const report = await createVerificationReport(files, verificationOptions);
+        expect(report["@context"]).toBe(verificationReportContextV5);
+        expect(validateV5(report)).toBe(true);
+        expect(report.policy.dccTrustSha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(await reproduceVerificationReport(report, files, verificationOptions)).toBe(true);
+
+        const session = report.sessions[0];
+        expect(session?.dccVerification?.status).toBe("warning");
+        expect(session?.dccVerification?.meters).toHaveLength(2);
+        expect(session?.dccVerification?.balances.charge?.stationDCCTrusted).toBe(true);
+        expect(session?.dccVerification?.balances.charge?.vehicleDCCTrusted).toBe(true);
+        expect(session?.dccVerification?.balances.charge?.budget.decision).toBe("nonConforming");
+        expect(session?.dccVerification?.balances.charge?.budget.expandedUncertainty).toBe("648000 J");
+
+        // Decision log v1 indexes the DCC-authenticated GUM balance and passes the frozen v1 schema
+        const decisionLog = createVerificationDecisionLog(report);
+        expect(validateLog(decisionLog)).toBe(true);
+        expect(verifyVerificationDecisionLog(serializeVerificationDecisionLog(decisionLog), report)).toBe(true);
+        const balanceDecision = decisionLog.decisions.find(d => d.ruleId === "Metrology.EnergyBalance");
+        expect(balanceDecision).toMatchObject({
+            result: "nonConforming",
+            reason: "OUTSIDE_TOLERANCE",
+            guardBand: { direction: "charge", tolerance: "1.2 kWh", expandedUncertainty: "648000 J" }
+        });
+        expect(balanceDecision?.evidence).toContain("/sessions/0/dccVerification/balances/charge");
+        expect(balanceDecision?.evidence).toContain("/policy/dccTrustSha256");
+
+        // mCBOR + COSE_Sign1 + VEP packaging and offline replay (explicit policy & approvedPolicySha256)
+        expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report))).toEqual(report);
+        const signingKey = CoseKey.fromPrivateScalar(CoseCurves.P384, new Uint8Array(48).fill(9), { algorithm: CoseAlgorithms.ES384 });
+        const coseBytes = signVerificationReportCose(report, signingKey);
+        expect(verifyVerificationReportCose(coseBytes, signingKey.publicKey())).toEqual({
+            verified: true,
+            algorithm: "ES384",
+            report
+        });
+
+        const vepBytes = await createVerificationEvidencePackage(files, {
+            verification: verificationOptions,
+            signing: { manifestKey: signingKey, reportKey: signingKey }
+        });
+        const trust = { trustedManifestSigner: signingKey.publicKey(), trustedReportSigner: signingKey.publicKey() };
+        const opened = decodeVerificationEvidencePackage(vepBytes, trust);
+        expect(opened.report).toEqual(report);
+        expect((await reproduceEvidencePackage(vepBytes, { trust, verification: verificationOptions })).reproduced).toBe(true);
+        expect((await reproduceEvidencePackage(vepBytes, { trust, approvedPolicySha256: evidencePolicySha256(verificationOptions) })).reproduced).toBe(true);
+        expect((await reproduceEvidencePackage(vepBytes, { trust })).reproduced).toBe(false);
+
+        // v5 without energyBalance (Scenario 2: HPC connector degradation) + live DCCKey snapshot
+        const hpcFiles = [
+            { name: "session.json", type: "application/json", data: readFixtureBytes("hpc-connector-degradation/session.json") },
+            { name: "hpc-station-cable-dcc.xml", type: "application/xml", data: readFixtureBytes("hpc-connector-degradation/hpc-station-cable-dcc.xml") }
+        ];
+        const hpcReport = await createVerificationReport(hpcFiles, {
+            dccTrust: readTrustPolicy("hpc-connector-degradation/dcc-trust-policy.json"),
+            evPublicKeys: collectDocumentPublicKeys(JSON.parse(readFixtureText("hpc-connector-degradation/session.json")) as IChargeTransparencyRecord)
+        });
+        expect(hpcReport["@context"]).toBe(verificationReportContextV5);
+        expect(validateV5(hpcReport)).toBe(true);
+        expect(hpcReport.sessions[0]?.energyBalances).toBeUndefined();
+        expect(hpcReport.sessions[0]?.dccVerification?.connectorCheck).toMatchObject({
+            status: "degraded",
+            peakExcessHeatPowerWatts: "864 W",
+            estimatedUncompensatedLossKWh: "0.432 kWh"
+        });
+
+        // Live DCCKey snapshot normalization
+        const liveKey = await DCCKey.generateKey(DCCSignatureAlgorithm.Ed25519);
+        const snap = snapshotDCCTrustPolicy({ trustedKeys: [liveKey], certificates: [{ name: "a.xml", xml: "<x/>" }] });
+        expect(snap.trustedKeys[0]?.spkiHex).toBe(bytesToHex(liveKey.exportSubjectPublicKeyInfo()));
+        expect(snap.certificates?.[0]?.xml).toBe("<x/>");
+
+        // Strict parseVerificationReport tamper rejection on v5 invariants
+        const canonical = serializeVerificationReport(report);
+        expect(() => parseVerificationReport(canonical.replace('"decision":"nonConforming"', '"decision":"conforming"'))).toThrow(/DCC energy uncertainty budget/);
+
+        interface MutableDCC {
+            status: string;
+            meters: Record<string, unknown>[];
+            balances: { charge: Record<string, unknown> | null; discharge: Record<string, unknown> | null };
+        }
+        const mutateDcc = (fn: (dcc: MutableDCC) => void): string => {
+            const copy = JSON.parse(canonical) as { sessions: { dccVerification: MutableDCC }[] };
+            const dcc = copy.sessions[0]?.dccVerification;
+            if (dcc !== undefined) fn(dcc);
+            return JSON.stringify(copy);
+        };
+
+        expect(() => parseVerificationReport(mutateDcc(dcc => {
+            if (dcc.meters[0]) dcc.meters[0]["status"] = "expired";
+        }))).toThrow(/Inconsistent DCC meter trust flag/);
+
+        expect(() => parseVerificationReport(mutateDcc(dcc => {
+            if (dcc.meters[0]) dcc.meters.push(structuredClone(dcc.meters[0]));
+        }))).toThrow(/Duplicate DCC meter entry/);
+
+        expect(() => parseVerificationReport(mutateDcc(dcc => {
+            if (dcc.meters[0]) dcc.meters[0]["sha256"] = null;
+        }))).toThrow(/Inconsistent DCC certificate digest/);
+
+        expect(() => parseVerificationReport(mutateDcc(dcc => {
+            if (dcc.meters[0]) dcc.meters[0]["uncertaintyConsistent"] = false;
+        }))).toThrow(/unresolved violations/);
+
+        expect(() => parseVerificationReport(mutateDcc(dcc => {
+            if (dcc.balances.charge) dcc.balances.charge["stationDCCTrusted"] = false;
+        }))).toThrow(/without trusted DCC/);
+
+        expect(() => parseVerificationReport(mutateDcc(dcc => {
+            if (dcc.balances.charge) dcc.balances.charge["stationMeterId"] = "UNKNOWN-METER";
+        }))).toThrow(/Unproven trusted station DCC/);
+
+        expect(() => parseVerificationReport(mutateDcc(dcc => {
+            dcc.meters = [];
+            dcc.balances.charge = null;
+            dcc.status = "verified";
+        }))).toThrow(/without evaluated meters/);
     });
 
 });

@@ -32,7 +32,7 @@ import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive"
 import { archiveWWCPPolicy, createWWCPPOIEvidenceVerifier, type IWWCPPOIEvidencePolicy } from "./WWCPPOIEvidence";
 import type { IEmbeddedEvidencePolicy } from "./EmbeddedEvidence";
 import type { IMeterKeyTrustPolicy } from "./MeterKeyTrust";
-import { createVerificationReport, rerunVerification, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
+import { createVerificationReport, rerunVerification, snapshotDCCTrustPolicy, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
 import { serializeVerificationReport, type IVerificationReport } from "./VerificationReportSchema";
 import { createVerificationDecisionLog, type IVerificationDecisionLog } from "./VerificationDecisionLog";
 import {
@@ -137,10 +137,12 @@ function archivePolicy(options: IVerificationReportOptions): Uint8Array {
             verifier: "wwcp-poi/v1", policy: archiveWWCPPolicy(v)
         }))
     } : trust ?? null;
+    const dccTrust = options.dccTrust === undefined ? undefined : snapshotDCCTrustPolicy(options.dccTrust);
     return canonicalJSONBytes(stripUndefined({
         validationRules: options.validationRules ?? defaultRules,
         evPublicKeys: options.evPublicKeys ?? null,
-        meterKeyTrust
+        meterKeyTrust,
+        ...(dccTrust === undefined ? {} : { dccTrust })
     }));
 }
 
@@ -159,6 +161,7 @@ function restoreApprovedPolicy(json: string, pin: string): IVerificationReportOp
         meterKeyTrust: null | IMeterKeyTrustPolicy | (Omit<IEmbeddedEvidencePolicy, "verifiers"> & {
             verifiers: { verifier: string; policy: IWWCPPOIEvidencePolicy }[]
         });
+        dccTrust?: NonNullable<IVerificationReportOptions["dccTrust"]>;
     };
     const trust = archived.meterKeyTrust;
     const meterKeyTrust = trust && "verifiers" in trust ? {
@@ -167,10 +170,11 @@ function restoreApprovedPolicy(json: string, pin: string): IVerificationReportOp
             return createWWCPPOIEvidenceVerifier(v.policy);
         })
     } : trust;
-    const options = {
+    const options: IVerificationReportOptions = {
         validationRules: archived.validationRules,
         ...(archived.evPublicKeys === null ? {} : { evPublicKeys: archived.evPublicKeys }),
-        ...(meterKeyTrust === null ? {} : { meterKeyTrust })
+        ...(meterKeyTrust === null ? {} : { meterKeyTrust }),
+        ...(archived.dccTrust === undefined ? {} : { dccTrust: archived.dccTrust })
     };
     if (text.decode(archivePolicy(options)) !== json) throw new Error("Invalid archived VEP policy");
     return options;

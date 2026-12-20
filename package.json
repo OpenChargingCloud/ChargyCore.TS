@@ -45,6 +45,7 @@
     "schemas/verification-report-v2.schema.json",
     "schemas/verification-report-v3.schema.json",
     "schemas/verification-report-v4.schema.json",
+    "schemas/verification-report-v5.schema.json",
     "documentation/CTR_EV_JCS.md"
   ],
   "exports": {
@@ -61,6 +62,7 @@
     "./verification-report-v2.schema.json": "./schemas/verification-report-v2.schema.json",
     "./verification-report-v3.schema.json": "./schemas/verification-report-v3.schema.json",
     "./verification-report-v4.schema.json": "./schemas/verification-report-v4.schema.json",
+    "./verification-report-v5.schema.json": "./schemas/verification-report-v5.schema.json",
     "./verification-evidence-package.schema.json": "./schemas/verification-evidence-package-v1.schema.json",
     "./verification-evidence-package-v2.schema.json": "./schemas/verification-evidence-package-v2.schema.json",
     "./application-identity.schema.json": "./schemas/application-identity-v1.schema.json",

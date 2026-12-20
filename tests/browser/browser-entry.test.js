@@ -27,7 +27,8 @@ import {
   generateSignatureKeyPair,
   signJSONMessage,
   verifyJSONMessageSignatures,
-  collectDocumentPublicKeys
+  collectDocumentPublicKeys,
+  verificationReportContextV5
 } from "@open-charging-cloud/chargy-core";
 
 import vepUrl from "../fixtures/time/alfen.vep?url&inline";
@@ -367,6 +368,18 @@ describe("browser package entry", () => {
     expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
     expect(session?.evVerificationResult?.dccVerification?.stationMeters["DE-PTB-DC-2026-8801"]?.isHybridProtected).toBe(true);
     expect(session?.evVerificationResult?.reconciliationResult?.charge?.dccBalance?.budget.decision).toBe("nonConforming");
+
+    const v5Report = await createVerificationReport([
+      { name: "session.json", data: new TextEncoder().encode(dccOverbillingSession) },
+      { name: "station-meter-dcc.xml", data: new TextEncoder().encode(dccStationXml) },
+      { name: "ev-inlet-meter-dcc.xml", data: new TextEncoder().encode(dccEvXml) }
+    ], {
+      validationRules: { chargingSession: { energyBalance: { tolerance: "1.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent" } } },
+      evPublicKeys: evKeys,
+      dccTrust: dccOverbillingTrust
+    });
+    expect(v5Report["@context"]).toBe(verificationReportContextV5);
+    expect(v5Report.sessions[0]?.dccVerification?.balances.charge?.budget.decision).toBe("nonConforming");
   });
 
 });

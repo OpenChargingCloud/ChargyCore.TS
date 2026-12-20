@@ -103,9 +103,16 @@ export function createVerificationDecisionLog(input: IVerificationReport): IVeri
         const d = s + "/dimensions";
         const dim = session.dimensions;
         for (const direction of ["charge", "discharge"] as const) {
-            const balance = session.energyBalances?.[direction];
+            const dccBalance = session.dccVerification?.balances[direction] ?? null;
+            const balance = session.energyBalances?.[direction] ?? null;
             const rule = report.policy.energyBalance;
-            if (balance && rule) {
+            if (dccBalance && rule) {
+                const { decision, reason, residual, expandedUncertainty, varianceJoulesSquared } = dccBalance.budget;
+                add("Metrology.EnergyBalance", decision,
+                    [s + "/dccVerification/balances/" + direction, "/policy/energyBalance", "/policy/dccTrustSha256", d + "/evReconciliation/" + direction],
+                    reason, undefined, { direction, residual, varianceJoulesSquared, expandedUncertainty,
+                        coverageFactor: rule.coverageFactor, tolerance: rule.tolerance });
+            } else if (balance && rule) {
                 const { decision, reason, residual, expandedUncertainty, varianceJoulesSquared } = balance.budget;
                 add("Metrology.EnergyBalance", decision,
                     [s + "/energyBalances/" + direction, "/policy/energyBalance", d + "/evReconciliation/" + direction],

@@ -5,7 +5,9 @@ list of files. Its default context is `https://open.charging.cloud/contexts/Char
 Supplying `meterKeyTrust.bindings` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v2`.
 Supplying `meterKeyTrust.verifiers` selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v3`.
 Choose one key trust mode per run. Adding a local energy balance rule selects
-[v4](#energy-balances-in-v4) with or without either key trust mode.
+[v4](#energy-balances-in-v4) with or without either key trust mode. Supplying
+`dccTrust` selects [v5](#digital-calibration-certificates-in-v5) with offline
+PTB DCC v3.4.0 verification, with or without key trust and energy balance rules.
 
 For offline replay with original files, see the
 [Verification Evidence Package](VerificationEvidencePackage.md). Its
@@ -477,3 +479,31 @@ the budget. Replay with original files to authenticate and reconstruct inputs.
 In mCBOR the normalized residual, standard and expanded uncertainties and
 term energies use tag 44252. Source text and policy strings remain unchanged.
 See the [tests](../tests/MeasurementUncertainty.tests.ts) for boundary cases.
+
+## Digital Calibration Certificates in v5
+
+Supplying `dccTrust` (`IDCCTrustPolicy`) in `IVerificationReportOptions`
+selects `https://open.charging.cloud/contexts/ChargyVerificationReport/v5`
+([schema](../schemas/verification-report-v5.schema.json)). Reports created
+without `dccTrust` continue to emit v1 to v4 byte-identically.
+
+v5 adds two closed fields:
+
+- `policy.dccTrustSha256`: SHA-256 digest of the canonical JSON snapshot of
+  the caller's pinned laboratory keys and DCC policy (`snapshotDCCTrustPolicy`).
+  No embedded laboratory key is trusted without being pinned here (zero TOFU).
+- `sessions[].dccVerification`: per-meter PTB DCC v3.4.0 / D-SI v2.3.0
+  verification outcomes (`meters[]`, sorted by `(role, meterId)`), directional
+  DCC-authenticated GUM energy balances (`balances.charge` / `balances.discharge`
+  when an `energyBalance` policy is configured), 4-wire cable/connector
+  resistance checks (`connectorCheck`), and finding codes.
+
+The parser (`parseVerificationReport`) enforces that `trusted === (status === "verified")`,
+rejects duplicate meters or unresolved violations on trusted entries, allows a
+station or vehicle delta term in `dccVerification.balances` to carry an
+uncertainty only when backed by a trusted DCC meter, and recomputes every GUM
+budget identically to v4. Decision log v1 indexes DCC-backed balances under
+`Metrology.EnergyBalance` pointing to `/sessions/<i>/dccVerification/balances/<dir>`
+and `/policy/dccTrustSha256`. VEP archives pin and replay `dccTrust` via
+`evidencePolicySha256` and `reproduceEvidencePackage`. See
+[DCCVerification.tests.ts](../tests/DCCVerification.tests.ts).

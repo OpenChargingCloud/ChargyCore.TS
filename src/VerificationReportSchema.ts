@@ -21,7 +21,8 @@ import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoU
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
-import { calculateEnergyBalance, type IMetrologicalBalance, type normalizeBalancePolicy } from "./MeasurementUncertainty";
+import { calculateEnergyBalance, type IEnergyBudget, type IMetrologicalBalance, type normalizeBalancePolicy } from "./MeasurementUncertainty";
+import type { DCCVerificationOutcome, IDCCCableResistanceProfile, IDCCRangeViolation } from "./DCCVerification";
 import { energyCoverageFactor, energyUncertaintyJoules, parseMetrologicalEnergyToJoules } from "./EVMetrologicalCBOR";
 import { ocmfSessionContext, readingOutcome } from "./SessionVerification";
 import { evidenceFailure, type IProofCheck } from "./EmbeddedEvidence";
@@ -35,6 +36,7 @@ export const verificationReportContext = "https://open.charging.cloud/contexts/C
 export const verificationReportContextV2 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v2";
 export const verificationReportContextV3 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v3";
 export const verificationReportContextV4 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v4";
+export const verificationReportContextV5 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v5";
 
 /**
  * Implementations that may name themselves in `software.name` of a report: ChargyCore.TS by its
@@ -74,8 +76,76 @@ export interface IVerificationReportMeasurement {
     readonly readings: readonly IVerificationReportReading[];
 }
 
+export interface IVerificationReportDCCDirection {
+    readonly relativePercent: string | null;
+    readonly absoluteEnergyJoules: string | null;
+    readonly coverageFactor: string;
+    readonly systematicBiasPercent: string | null;
+}
+
+export interface IVerificationReportDCCMeter {
+    readonly meterId: string;
+    readonly role: "station" | "vehicle";
+    readonly status: DCCVerificationOutcome;
+    readonly trusted: boolean;
+    readonly sha256: string | null;
+    readonly certificateId: string | null;
+    readonly schemaVersion: string | null;
+    readonly laboratoryName: string | null;
+    readonly laboratoryCode: string | null;
+    readonly beginPerformanceDate: string | null;
+    readonly endPerformanceDate: string | null;
+    readonly validUntilDate: string | null;
+    readonly signatureAlgorithms: readonly string[];
+    readonly isHybridProtected: boolean;
+    readonly isQuantumResistant: boolean;
+    readonly matchedItemIdentifications: readonly string[];
+    readonly matchedModel: string | null;
+    readonly matchedFirmwareVersions: readonly string[];
+    readonly uncertaintyConsistent: boolean;
+    readonly chargeCalibration: IVerificationReportDCCDirection | null;
+    readonly dischargeCalibration: IVerificationReportDCCDirection | null;
+    readonly v2gRoundTripBiasPercent: string | null;
+    readonly cableResistance: IDCCCableResistanceProfile | null;
+    readonly rangeViolations: readonly IDCCRangeViolation[];
+    readonly findingCodes: readonly string[];
+}
+
+export interface IVerificationReportDCCBalance {
+    readonly direction: "charge" | "discharge";
+    readonly stationMeterId: string | null;
+    readonly vehicleMeterId: string | null;
+    readonly stationDCCTrusted: boolean;
+    readonly vehicleDCCTrusted: boolean;
+    readonly budget: IEnergyBudget;
+    readonly estimatedStationSystematicBiasKWh: string | null;
+    readonly biasCorrectedResidualKWh: string | null;
+    readonly findingCodes: readonly string[];
+}
+
+export interface IVerificationReportConnectorCheck {
+    readonly status: "withinCalibratedBounds" | "degraded";
+    readonly calibratedResistance: string;
+    readonly observedResistance: string;
+    readonly excessResistanceOhm: string;
+    readonly peakExcessHeatPowerWatts: string | null;
+    readonly estimatedUncompensatedLossKWh: string | null;
+}
+
+export interface IVerificationReportDCC {
+    readonly status: "verified" | "warning" | "invalid" | "not-evaluated";
+    readonly meters: readonly IVerificationReportDCCMeter[];
+    readonly balances: {
+        readonly charge: IVerificationReportDCCBalance | null;
+        readonly discharge: IVerificationReportDCCBalance | null;
+    };
+    readonly connectorCheck: IVerificationReportConnectorCheck | null;
+    readonly findingCodes: readonly string[];
+}
+
 export interface IVerificationReportSession {
     readonly energyBalances?: { charge: IMetrologicalBalance | null; discharge: IMetrologicalBalance | null };
+    readonly dccVerification?: IVerificationReportDCC;
     readonly id: string;
     readonly context: string | null;
     readonly evseId: string | null;
@@ -96,10 +166,11 @@ export interface IVerificationReportPolicy {
     } | null;
     readonly evPublicKeysSha256: string | null;
     readonly meterKeyTrustSha256?: string;
+    readonly dccTrustSha256?: string;
 }
 
 export interface IVerificationReport {
-    readonly "@context": typeof verificationReportContext | typeof verificationReportContextV2 | typeof verificationReportContextV3 | typeof verificationReportContextV4;
+    readonly "@context": typeof verificationReportContext | typeof verificationReportContextV2 | typeof verificationReportContextV3 | typeof verificationReportContextV4 | typeof verificationReportContextV5;
     readonly software: { readonly name: string; readonly version: string };
     /** Optional caller-supplied UTC instant. No wall clock is read by the report writer. */
     readonly createdAt: string | null;
@@ -197,42 +268,121 @@ const balancePolicy = object<ReturnType<typeof normalizeBalancePolicy>>({
     correlations: list(object({ a: text, b: text, rho: text })),
     quantization: list(object({ id: text, step: text, included: { type: "boolean" } }))
 });
+const budgetField = object<IEnergyBudget>({
+    terms: list(object<IEnergyBudget["terms"][number]>({
+        id: text, sign: choice("+", "-"), source: nullable(text), energy: text,
+        uncertainty: nullable(text), coverageFactor: text, standardUncertainty: energy
+    })),
+    residual: energy, varianceJoulesSquared: nullable(text), combinedStandardUncertainty: energy,
+    expandedUncertainty: energy, decision: choice("conforming", "nonConforming", "indeterminate", "notEvaluated"), reason: text
+});
 const balance = nullable(object<IMetrologicalBalance>({
     interval: nullable(object({ begin: text, end: text })),
     stationMeterId: nullable(text), vehicleMeterId: nullable(text), auxiliaryMeterId: nullable(text),
     calibration: object<IMetrologicalBalance["calibration"]>({
         declared: nullable({ type: "boolean" }), dccHash: nullable(text), dccUrl: nullable(text), verification: choice("notEvaluated")
     }),
-    budget: object<IMetrologicalBalance["budget"]>({
-        terms: list(object<IMetrologicalBalance["budget"]["terms"][number]>({
-            id: text, sign: choice("+", "-"), source: nullable(text), energy: text,
-            uncertainty: nullable(text), coverageFactor: text, standardUncertainty: energy
-        })),
-        residual: energy, varianceJoulesSquared: nullable(text), combinedStandardUncertainty: energy,
-        expandedUncertainty: energy, decision: choice("conforming", "nonConforming", "indeterminate", "notEvaluated"), reason: text
-    })
+    budget: budgetField
 }));
-function reportSchema(context: IVerificationReport["@context"], dimensions: Field): Field {
+const dccOutcomes = [
+    "verified", "missing-certificate", "hash-mismatch", "schema-invalid", "unsigned",
+    "signature-invalid", "untrusted-signer", "device-mismatch", "firmware-mismatch",
+    "not-yet-valid", "expired", "out-of-range", "uncertainty-understated"
+] as const;
+const dccDirectionField = nullable(object<IVerificationReportDCCDirection>({
+    relativePercent: nullable(text),
+    absoluteEnergyJoules: nullable(text),
+    coverageFactor: text,
+    systematicBiasPercent: nullable(text)
+}));
+const dccCableResistanceField = nullable(object<IDCCCableResistanceProfile>({
+    resistanceOhm: text,
+    standardUncertaintyOhm: text,
+    coverageFactor: text,
+    displayText: text
+}));
+const dccRangeViolationField = object<IDCCRangeViolation>({
+    quantity: choice("current", "voltage", "power", "temperature"),
+    observed: text,
+    calibratedMin: text,
+    calibratedMax: text
+});
+const dccMeterField = object<IVerificationReportDCCMeter>({
+    meterId: text,
+    role: choice("station", "vehicle"),
+    status: choice(...dccOutcomes),
+    trusted: { type: "boolean" },
+    sha256: nullable(hash),
+    certificateId: nullable(text),
+    schemaVersion: nullable(text),
+    laboratoryName: nullable(text),
+    laboratoryCode: nullable(text),
+    beginPerformanceDate: nullable(text),
+    endPerformanceDate: nullable(text),
+    validUntilDate: nullable(text),
+    signatureAlgorithms: list(text),
+    isHybridProtected: { type: "boolean" },
+    isQuantumResistant: { type: "boolean" },
+    matchedItemIdentifications: list(text),
+    matchedModel: nullable(text),
+    matchedFirmwareVersions: list(text),
+    uncertaintyConsistent: { type: "boolean" },
+    chargeCalibration: dccDirectionField,
+    dischargeCalibration: dccDirectionField,
+    v2gRoundTripBiasPercent: nullable(text),
+    cableResistance: dccCableResistanceField,
+    rangeViolations: list(dccRangeViolationField),
+    findingCodes: list(text)
+});
+const dccBalanceField = nullable(object<IVerificationReportDCCBalance>({
+    direction: choice("charge", "discharge"),
+    stationMeterId: nullable(text),
+    vehicleMeterId: nullable(text),
+    stationDCCTrusted: { type: "boolean" },
+    vehicleDCCTrusted: { type: "boolean" },
+    budget: budgetField,
+    estimatedStationSystematicBiasKWh: nullable(text),
+    biasCorrectedResidualKWh: nullable(text),
+    findingCodes: list(text)
+}));
+const dccConnectorCheckField = nullable(object<IVerificationReportConnectorCheck>({
+    status: choice("withinCalibratedBounds", "degraded"),
+    calibratedResistance: text,
+    observedResistance: text,
+    excessResistanceOhm: text,
+    peakExcessHeatPowerWatts: nullable(text),
+    estimatedUncompensatedLossKWh: nullable(text)
+}));
+const dccVerificationField = object<IVerificationReportDCC>({
+    status: choice("verified", "warning", "invalid", "not-evaluated"),
+    meters: list(dccMeterField),
+    balances: object({ charge: dccBalanceField, discharge: dccBalanceField }),
+    connectorCheck: dccConnectorCheckField,
+    findingCodes: list(text)
+});
+function reportSchema(context: IVerificationReport["@context"], dimensions: Field, withBalance = context === verificationReportContextV4): Field {
     const withTrust = dimensions !== dimensionsV1;
-    const withBalance = context === verificationReportContextV4;
+    const withDCC = context === verificationReportContextV5;
     return object<IVerificationReport>({
         "@context": choice(context),
         software: object<IVerificationReport["software"]>({ name: choice(...verificationImplementations), version: text }),
         createdAt: nullable({ type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" }),
         inputs: list(object<IVerificationReportInput>({ name: text, mediaType: nullable(text), bytes: count, sha256: hash })),
-        policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256" | "energyBalance">>({
+        policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256" | "energyBalance" | "dccTrustSha256">>({
             ...(withBalance ? { energyBalance: balancePolicy } : {}),
             totalEnergy: nullable(object<NonNullable<IVerificationReportPolicy["totalEnergy"]>>({
                 operator: choice(">", ">=", "<", "<=", "=", "=="), threshold: text, unit: text, level: choice(...Object.values(WarningLevel))
             })),
             evPublicKeysSha256: nullable(hash),
-            ...(withTrust ? { meterKeyTrustSha256: hash } : {})
+            ...(withTrust ? { meterKeyTrustSha256: hash } : {}),
+            ...(withDCC ? { dccTrustSha256: hash } : {})
         }),
         policySha256: hash, recordId: nullable(text),
         importStatus: choice("record", "unsupported", ...Object.values(SessionVerificationResult).filter(s => s !== SessionVerificationResult.ValidSignature)),
         invalidDataSetCount: count, recordWarningCount: count, recordErrorCount: count,
-        sessions: list(object<Omit<IVerificationReportSession, "energyBalances">>({
+        sessions: list(object<Omit<IVerificationReportSession, "energyBalances" | "dccVerification">>({
             ...(withBalance ? { energyBalances: object({ charge: balance, discharge: balance }) } : {}),
+            ...(withDCC ? { dccVerification: dccVerificationField } : {}),
             id: text, context: nullable(text), evseId: nullable(text), status: sessionStatus, dimensions,
             errorCodes: list(text), evFindingCodes: list(text), measurements: list(measurement)
         }))
@@ -241,7 +391,11 @@ function reportSchema(context: IVerificationReport["@context"], dimensions: Fiel
 const schema = reportSchema(verificationReportContext, dimensionsV1);
 const schemaV2 = reportSchema(verificationReportContextV2, dimensionsV2);
 const schemaV3 = reportSchema(verificationReportContextV3, dimensionsV3);
-const schemasV4 = [dimensionsV1, dimensionsV2, dimensionsV3].map(d => reportSchema(verificationReportContextV4, d));
+const schemasV4 = [dimensionsV1, dimensionsV2, dimensionsV3].map(d => reportSchema(verificationReportContextV4, d, true));
+const schemasV5 = [dimensionsV1, dimensionsV2, dimensionsV3].flatMap(d => [
+    reportSchema(verificationReportContextV5, d, false),
+    reportSchema(verificationReportContextV5, d, true)
+]);
 
 function freeze<T>(value: T): T {
     if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
@@ -273,6 +427,12 @@ export const verificationReportSchemaV4: Readonly<Record<string, unknown>> = fre
     $schema: "http://json-schema.org/draft-07/schema#",
     title: "Chargy verification report v4 with metrological energy balances",
     anyOf: schemasV4
+});
+
+export const verificationReportSchemaV5: Readonly<Record<string, unknown>> = freeze({
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "Chargy verification report v5 with offline PTB DCC v3.4.0 verification",
+    anyOf: schemasV5
 });
 
 function conforms(field: Field, value: unknown): boolean {
@@ -389,11 +549,55 @@ function checkBalance(item: IMetrologicalBalance, direction: "charge" | "dischar
         throw new Error("Inconsistent energy uncertainty budget");
 }
 
+/** Cross-check DCC verification claims and replay DCC-backed GUM energy budgets. */
+function checkDCCVerification(dcc: IVerificationReportDCC, policy: ReturnType<typeof normalizeBalancePolicy> | undefined): void {
+    const seen = new Set<string>();
+    const trustedStations = new Set<string>();
+    const trustedVehicles = new Set<string>();
+    for (const meter of dcc.meters) {
+        const key = `${meter.role}:${meter.meterId}`;
+        if (seen.has(key)) throw new Error("Duplicate DCC meter entry");
+        seen.add(key);
+        if (meter.trusted !== (meter.status === "verified"))
+            throw new Error("Inconsistent DCC meter trust flag");
+        if (meter.status === "missing-certificate" ? meter.sha256 !== null : meter.sha256 === null)
+            throw new Error("Inconsistent DCC certificate digest");
+        if (meter.trusted && (!meter.uncertaintyConsistent || meter.rangeViolations.length > 0 || meter.signatureAlgorithms.length === 0))
+            throw new Error("Trusted DCC meter carries unresolved violations");
+        if (meter.trusted) {
+            if (meter.role === "station") trustedStations.add(meter.meterId);
+            else trustedVehicles.add(meter.meterId);
+        }
+    }
+    if (dcc.meters.length === 0 && (dcc.status !== "not-evaluated" || dcc.balances.charge !== null || dcc.balances.discharge !== null))
+        throw new Error("Unexpected DCC status or balance without evaluated meters");
+    for (const direction of ["charge", "discharge"] as const) {
+        const item = dcc.balances[direction];
+        if (item === null) continue;
+        if (policy === undefined) throw new Error("DCC energy balance requires energyBalance policy");
+        if (item.direction !== direction) throw new Error("Mismatched DCC balance direction");
+        if (item.stationDCCTrusted && (item.stationMeterId === null || !trustedStations.has(item.stationMeterId)))
+            throw new Error("Unproven trusted station DCC in balance");
+        if (item.vehicleDCCTrusted && (item.vehicleMeterId === null || !trustedVehicles.has(item.vehicleMeterId)))
+            throw new Error("Unproven trusted vehicle DCC in balance");
+        for (const term of item.budget.terms) {
+            if (term.id === "station.delta" && term.uncertainty !== null && !item.stationDCCTrusted)
+                throw new Error("Station DCC balance term carries uncertainty without trusted DCC");
+            if (term.id === "vehicle.delta" && term.uncertainty !== null && !item.vehicleDCCTrusted)
+                throw new Error("Vehicle DCC balance term carries uncertainty without trusted DCC");
+        }
+        const computed = calculateEnergyBalance(item.budget.terms, policy);
+        if (canonicalJSONStringify(computed) !== canonicalJSONStringify(item.budget))
+            throw new Error("Inconsistent DCC energy uncertainty budget");
+    }
+}
+
 /** Structural validation never authenticates the report or its measurements. */
 export function parseVerificationReport(json: string): IVerificationReport {
     const value = parseJSONWithoutDuplicateKeys(json);
     if (!conforms(schema, value) && !conforms(schemaV2, value) && !conforms(schemaV3, value) &&
-        !schemasV4.some(candidate => conforms(candidate, value))) throw new Error("Invalid Chargy verification report");
+        !schemasV4.some(candidate => conforms(candidate, value)) &&
+        !schemasV5.some(candidate => conforms(candidate, value))) throw new Error("Invalid Chargy verification report");
     const report = value as IVerificationReport;
     if (report.createdAt !== null && new Date(report.createdAt).toISOString() !== report.createdAt)
         throw new Error("Invalid report timestamp");
@@ -410,6 +614,7 @@ export function parseVerificationReport(json: string): IVerificationReport {
                 if (item) checkBalance(item, direction, report.policy.energyBalance);
             }
         }
+        if (session.dccVerification) checkDCCVerification(session.dccVerification, report.policy.energyBalance);
         if (session.dimensions.keyEvidence) checkKeyEvidence(session, session.dimensions.keyEvidence);
         const counts = session.dimensions.readings;
         const actual = { valid: 0, invalid: 0, notEvaluated: 0 };

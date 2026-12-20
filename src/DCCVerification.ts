@@ -121,6 +121,15 @@ export interface IDCCTrustPolicy {
     readonly certificates?: readonly IDCCDocumentInput[] | undefined;
 }
 
+export interface IDCCTrustPolicySnapshot {
+    readonly trustedKeys: readonly IDCCTrustedKeyDescriptor[];
+    readonly signaturePolicy?: DCCSignaturePolicy | undefined;
+    readonly allowFinalReleaseVersion?: boolean | undefined;
+    readonly maxCalibrationAgeDays?: number | undefined;
+    readonly requireFirmwareMatch?: boolean | undefined;
+    readonly certificates?: readonly { readonly name?: string | undefined; readonly xml: string }[] | undefined;
+}
+
 export type DCCOperatingQuantityKind = "current" | "voltage" | "power" | "temperature";
 
 export interface IDCCRangeInterval {
@@ -316,6 +325,41 @@ export function isDigitalCalibrationCertificateXml(input: string | Uint8Array): 
 function isLiveVerificationKey(entry: DCCTrustedKeyInput): entry is DCCVerificationKey {
     return typeof (entry as { verify?: unknown }).verify === "function" &&
            typeof (entry as { exportSubjectPublicKeyInfo?: unknown }).exportSubjectPublicKeyInfo === "function";
+}
+
+/**
+ * Produces a deterministic, JSON-serializable snapshot of a caller's DCC trust
+ * policy suitable for canonical hashing (`policy.dccTrustSha256`) and VEP archiving.
+ */
+export function snapshotDCCTrustPolicy(policy: IDCCTrustPolicy): IDCCTrustPolicySnapshot {
+    const trustedKeys: IDCCTrustedKeyDescriptor[] = policy.trustedKeys.map(entry => {
+        if (isLiveVerificationKey(entry)) {
+            return {
+                algorithm: entry.algorithm,
+                spkiHex: bytesToHex(entry.exportSubjectPublicKeyInfo())
+            };
+        }
+        return {
+            ...(entry.keyId !== undefined ? { keyId: entry.keyId } : {}),
+            ...(entry.laboratoryCode !== undefined ? { laboratoryCode: entry.laboratoryCode } : {}),
+            algorithm: entry.algorithm,
+            ...(entry.spkiHex !== undefined ? { spkiHex: entry.spkiHex.trim().toLowerCase() } : {}),
+            ...(entry.publicKeyPem !== undefined ? { publicKeyPem: entry.publicKeyPem } : {}),
+            ...(entry.rawPublicKeyHex !== undefined ? { rawPublicKeyHex: entry.rawPublicKeyHex.trim().toLowerCase() } : {})
+        };
+    });
+    const certificates = policy.certificates?.map(c => ({
+        ...(c.name !== undefined ? { name: c.name } : {}),
+        xml: rawXmlTextOf(c.xml)
+    }));
+    return {
+        trustedKeys,
+        ...(policy.signaturePolicy !== undefined ? { signaturePolicy: policy.signaturePolicy } : {}),
+        ...(policy.allowFinalReleaseVersion !== undefined ? { allowFinalReleaseVersion: policy.allowFinalReleaseVersion } : {}),
+        ...(policy.maxCalibrationAgeDays !== undefined ? { maxCalibrationAgeDays: policy.maxCalibrationAgeDays } : {}),
+        ...(policy.requireFirmwareMatch !== undefined ? { requireFirmwareMatch: policy.requireFirmwareMatch } : {}),
+        ...(certificates !== undefined && certificates.length > 0 ? { certificates } : {})
+    };
 }
 
 async function resolveTrustedKeys(policy: IDCCTrustPolicy): Promise<{ keys: DCCVerificationKey[]; errors: string[] }> {
