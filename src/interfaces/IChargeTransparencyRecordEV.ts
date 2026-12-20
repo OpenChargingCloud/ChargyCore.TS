@@ -21,6 +21,7 @@ import type * as publicKeyInfo             from './IPublicKeyInfo';
 import type { IDocumentSignaturesResult }  from '../DocumentSignatures';
 import type { IEVSignaturesResult, IEVSignatureContext } from '../EVSignaturePolicy';
 import type { IMetrologicalBalance } from "../MeasurementUncertainty";
+import type { IDCCBackedEnergyBalanceResult, ISessionDCCVerificationResult } from "../DCCVerification";
 
 
 export const CTREVExtensionContext: string = "https://open.charging.cloud/contexts/CTR-EV/v1+json";
@@ -522,6 +523,7 @@ export interface IEVDirectionReconciliationVerification {
     residual?: chargyInterfaces.WattHour | undefined;
     uncertaintyBound?: chargyInterfaces.WattHour | undefined;
     metrology?: IMetrologicalBalance;
+    dccBalance?: IDCCBackedEnergyBalanceResult | undefined;
     verdict?: "withinTolerance" | "deviation" | "unknown" | undefined;
     declaredVerdict?: IEVReconciliationDirectionSummary["verdict"];
     declaredResidual?:              chargyInterfaces.WattHour | undefined;
@@ -572,6 +574,7 @@ export interface IEVSessionVerificationResult {
     scheduledReadingResults?:       Array<IScheduledReadingVerificationResult>     | undefined;
     controlPilotResult?:            ICPSessionEventsVerificationResult             | undefined;
     reconciliationResult?:          IEVReconciliationVerificationResult            | undefined;
+    dccVerification?:               ISessionDCCVerificationResult                  | undefined;
     findings:                       Array<IEVFinding>;
 }
 

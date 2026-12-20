@@ -19,6 +19,7 @@ import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings
 import { joulesToKWh, stationDeltaEnergy, stationEnergyDirection, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
 import Decimal from 'decimal.js';
 import { calculateEnergyBalance, type IEnergyBalancePolicy, type IEnergyBalanceTerm } from "./MeasurementUncertainty";
+import type { ISessionDCCVerificationResult } from "./DCCVerification";
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {
@@ -149,7 +150,9 @@ export function verifyEVReconciliation(
     session: IChargingSession,
     evResults: readonly IEVMeasurementSeriesVerificationResult[],
     options: IClockComparisonVerificationOptions & {
-        document?: chargyLib.JSONObject; energyBalance?: IEnergyBalancePolicy | undefined
+        document?: chargyLib.JSONObject;
+        energyBalance?: IEnergyBalancePolicy | undefined;
+        dccVerification?: ISessionDCCVerificationResult | undefined;
     } = {}
 ): IEVReconciliationVerificationResult | undefined {
     const model = session.evReconciliation;
@@ -172,9 +175,11 @@ export function verifyEVReconciliation(
         const findings: IEVFinding[] = [];
         const unresolved = (details: string): void => { findings.push({ code: "RECONCILIATION_UNRESOLVED", severity: "warning", details }); };
         const independent = ev?.independentOfEVSE === true;
+        const evDcc = ev !== undefined ? options.dccVerification?.evMeters[ev.energyMeterId] : undefined;
+        const evCalibrated = evDcc !== undefined ? evDcc.trusted : ev?.calibrated === true;
         const result: IEVDirectionReconciliationVerification = {
             direction, status: worstStatus("unsigned", ev?.status ?? "warning"), independentOfEVSE: independent,
-            calibrated: ev?.calibrated === true, verdict: "unknown", findings
+            calibrated: evCalibrated, verdict: "unknown", findings
         };
         if (declared?.verdict) result.declaredVerdict = declared.verdict;
         if (declared?.residual !== undefined) result.declaredResidual = declared.residual;
@@ -296,6 +301,16 @@ export function verifyEVReconciliation(
                 },
                 budget: calculateEnergyBalance(inputs, options.energyBalance)
             };
+        }
+        const dccBalance = direction === "charge"
+            ? options.dccVerification?.chargeBalance
+            : options.dccVerification?.dischargeBalance;
+        if (dccBalance !== undefined) {
+            result.dccBalance = dccBalance;
+            for (const f of dccBalance.findings) {
+                if (!findings.some(existing => existing.code === f.code && existing.details === f.details))
+                    findings.push(f);
+            }
         }
         if (declared?.verdict !== undefined && declared.verdict !== result.verdict) {
             const directContradiction =

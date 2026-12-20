@@ -1,0 +1,11 @@
+{
+  "signaturePolicy": "RequireAllPresentValid",
+  "trustedKeys": [
+    {
+      "keyId": "dakks-hpc-ed25519",
+      "laboratoryCode": "D-K-19210-02-00",
+      "algorithm": "ed25519",
+      "spkiHex": "302a300506032b6570032100eb2083c43a374230470922e9813a3987513ba8e57ccdf9b6f298ad4cc5f03e1e"
+    }
+  ]
+}

@@ -56,6 +56,7 @@ import { verifySessionEVData }              from './EVMeasurementVerification'
 import { chargePointSessionContext, ocmfSessionContext, sessionVerificationDimensions } from './SessionVerification'
 import { evaluateMeterKeyTrust, summarizeMeterKeyTrust } from './MeterKeyTrust'
 import { evidenceFailure, indexEmbeddedProofs, resolveEmbeddedProofs, snapshotKeyPolicy, type MeterKeyPolicy, type ProofIndex } from './EmbeddedEvidence'
+import { isDigitalCalibrationCertificateXml, verifySessionDCCs, type IDCCDocumentInput, type IDCCTrustPolicy } from './DCCVerification'
 
 // PDF.js only fills 'content' when the bytes happen to be loaded already;
 // otherwise they have to be fetched via PDFDocumentProxy.getAttachmentContent().
@@ -76,6 +77,7 @@ function isPdfAttachment(value: unknown): value is PdfAttachment {
 // Which embedded file types are extracted from a PDF/A-3 container.
 const pdfAttachmentTypes: ReadonlyArray<{ extension: string, type: string, info: string }> = [
     { extension: '.chargy', type: "application/chargy", info: "A CHARGY file extracted from a PDF/A-3 or newer attachment" },
+    { extension: '.dcc',    type: "application/xml",    info: "A DCC file extracted from a PDF/A-3 or newer attachment"    },
     { extension: '.xml',    type: "application/xml",    info: "A XML file extracted from a PDF/A-3 or newer attachment"    },
     { extension: '.json',   type: "application/json",   info: "A JSON file extracted from a PDF/A-3 or newer attachment"   },
     { extension: '.csv',    type: "text/csv",           info: "A CSV file extracted from a PDF/A-3 or newer attachment"    }
@@ -201,6 +203,7 @@ export class Chargy {
     public  readonly resolveURLs:      boolean;
     public  readonly urlResolver:      simpleURL.URLResolver | undefined;
     private readonly evPublicKeys:     readonly documentSignatures.IDocumentPublicKey[] | undefined;
+    private readonly dccTrust:         IDCCTrustPolicy | undefined;
 
     private index = new RecordIndex();
 
@@ -222,7 +225,8 @@ export class Chargy {
                 validationRules:  chargyInterfaces.IValidationRules = defaultValidationRules as chargyInterfaces.IValidationRules,
                 resolveURLs:      boolean = false,
                 urlResolver?:     simpleURL.URLResolver,
-                evPublicKeys?:    readonly documentSignatures.IDocumentPublicKey[]) {
+                evPublicKeys?:    readonly documentSignatures.IDocumentPublicKey[],
+                dccTrust?:        IDCCTrustPolicy) {
 
         this.i18n             = i18n;
         this.uiLanguages      = this.NormalizeUILanguages(UILanguages);
@@ -230,6 +234,7 @@ export class Chargy {
         this.resolveURLs      = resolveURLs;
         this.urlResolver      = urlResolver;
         this.evPublicKeys     = evPublicKeys;
+        this.dccTrust         = dccTrust;
 
     }
 
@@ -1581,7 +1586,7 @@ export class Chargy {
 
     //#region DetectAndConvertContentFormat(FileInfos)
 
-    public async DetectAndConvertContentFormat(FileInfos: Array<chargyInterfaces.IFileInfo>, meterKeyTrust?: MeterKeyPolicy)
+    public async DetectAndConvertContentFormat(FileInfos: Array<chargyInterfaces.IFileInfo>, meterKeyTrust?: MeterKeyPolicy, dccTrust?: IDCCTrustPolicy)
 
         : Promise<chargeTransparencyRecord.  IChargeTransparencyRecord   |
                   chargeTransparencyLiveLink.IChargeTransparencyLiveLink |
@@ -1605,6 +1610,8 @@ export class Chargy {
 
         let expandedFiles    = new Array<chargyInterfaces.IFileInfo>();
         const processedFiles = new Array<chargeTransparencyRecord.IExtendedFileInfo>();
+        const companionDCCs  = new Array<IDCCDocumentInput>();
+        const activeDccTrust = dccTrust ?? this.dccTrust;
 
         //#endregion
 
@@ -1734,6 +1741,14 @@ export class Chargy {
 
             if (textContent.startsWith("<?xml") || textContent.startsWith("<"))
             {
+                if (isDigitalCalibrationCertificateXml(textContent))
+                {
+                    companionDCCs.push({
+                        name: expandedFile.name,
+                        xml:  expandedFile.data !== undefined ? this.toUint8Array(expandedFile.data) : textContent
+                    });
+                    continue;
+                }
                 try
                 {
 
@@ -2106,6 +2121,19 @@ export class Chargy {
         //#endregion
 
 
+        const effectiveDccTrust: IDCCTrustPolicy | undefined = activeDccTrust === undefined
+            ? undefined
+            : companionDCCs.length === 0
+                ? activeDccTrust
+                : { ...activeDccTrust, certificates: [...(activeDccTrust.certificates ?? []), ...companionDCCs] };
+
+        if (processedFiles.length === 0 && companionDCCs.length > 0)
+            return {
+                status:    chargyInterfaces.SessionVerificationResult.NoChargeTransparencyRecordsFound,
+                message:   this.GetMultilanguageText("No charge transparency records found!"),
+                certainty: 0
+            };
+
         //#region If a single CTR had been found...
 
         if (processedFiles.length == 1)
@@ -2114,7 +2142,7 @@ export class Chargy {
             const processedFile = chargyLib.getFirstArrayElement(processedFiles, "Missing processed file");
 
             if (chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFile.result))
-                return this.processChargeTransparencyRecord(processedFile.result, keyPolicy, proofIndex);
+                return this.processChargeTransparencyRecord(processedFile.result, keyPolicy, proofIndex, undefined, effectiveDccTrust);
 
             if (chargeTransparencyLiveLink.IsAChargeTransparencyLiveLink(processedFile.result))
                 return processedFile.result;
@@ -2154,7 +2182,7 @@ export class Chargy {
                     // and key ID pipeline before combining any presentation data.
                     const checked = await this.processChargeTransparencyRecord(processedFileResult, keyPolicy, proofIndex,
                         { index: combinedIndex, detachedKeys: scopes.of(processedFile).chargePoint,
-                          ambiguous: ambiguousKeys.has(processedFileResult) });
+                          ambiguous: ambiguousKeys.has(processedFileResult) }, effectiveDccTrust);
                     if (!chargeTransparencyRecord.IsAChargeTransparencyRecord(checked)) {
                         mergedCTR.invalidDataSets ??= [];
                         mergedCTR.invalidDataSets.push({ ...processedFile, result: checked });
@@ -2591,7 +2619,8 @@ export class Chargy {
 
     private async processChargeTransparencyRecord(CTR: chargeTransparencyRecord.IChargeTransparencyRecord,
                                                   keyPolicy?: MeterKeyPolicy, proofIndex?: ProofIndex,
-                                                  aggregate?: { index: RecordIndex; detachedKeys: publicKeyInfo.IPublicKey[]; ambiguous: boolean }
+                                                  aggregate?: { index: RecordIndex; detachedKeys: publicKeyInfo.IPublicKey[]; ambiguous: boolean },
+                                                  dccTrust?: IDCCTrustPolicy
     ): Promise<chargeTransparencyRecord.IChargeTransparencyRecord|chargyInterfaces.ISessionCryptoResult>
     {
 
@@ -2884,8 +2913,16 @@ export class Chargy {
                             : station.status
                     };
 
+                    const dccVerification = dccTrust !== undefined
+                        ? await verifySessionDCCs(chargingSession, record, dccTrust, {
+                              energyBalance: this.validationRules.chargingSession?.energyBalance
+                          })
+                        : undefined;
+
                     const evResult = verifySessionEVData(chargingSession, record, {
-                        publicKeys: this.evPublicKeys, energyBalance: this.validationRules.chargingSession?.energyBalance
+                        publicKeys: this.evPublicKeys,
+                        energyBalance: this.validationRules.chargingSession?.energyBalance,
+                        dccVerification
                     });
                     const dimensions = sessionVerificationDimensions(
                         chargingSession, station.status, energy, index.conflictingMeterIds, evResult

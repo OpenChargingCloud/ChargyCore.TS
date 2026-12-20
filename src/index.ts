@@ -126,6 +126,7 @@ export * from "./LongTermVerification";
 export type { ILongTermPolicy, IAlgorithmHistory, IKeyHistory, ICryptoAssessment } from "./LongTermPolicy";
 export * from "./VerificationDecisionLog";
 export * from "./MeasurementUncertainty";
+export * from "./DCCVerification";
 export { createVerificationReport, reproduceVerificationReport, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
 export * from "./SessionPriceContext";
 export * from "./LiveSessionContinuity";

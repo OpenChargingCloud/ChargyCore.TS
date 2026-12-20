@@ -398,6 +398,10 @@ export interface IEnergyMeter
     signatureFormat?:             string                                       | undefined;
     publicKeys?:                  Array<IPublicKey>                            | undefined;
 
+    dccHash?:                     string                                       | undefined;
+    dccUrl?:                      string                                       | undefined;
+    dccXml?:                      string                                       | undefined;
+
 
     // Internal references
     chargingPoolId?:              string                                       | undefined;
@@ -512,6 +516,10 @@ export interface ITemperatureSensor {
     signatureInfos?:              ISignatureInfos                              | undefined;
     signatureFormat?:             string                                       | undefined;
     publicKeys?:                  Array<IPublicKey>                            | undefined;
+
+    dccHash?:                     string                                       | undefined;
+    dccUrl?:                      string                                       | undefined;
+    dccXml?:                      string                                       | undefined;
 
 }
 

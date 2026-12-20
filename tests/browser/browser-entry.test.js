@@ -26,7 +26,8 @@ import {
   VerificationResult,
   generateSignatureKeyPair,
   signJSONMessage,
-  verifyJSONMessageSignatures
+  verifyJSONMessageSignatures,
+  collectDocumentPublicKeys
 } from "@open-charging-cloud/chargy-core";
 
 import vepUrl from "../fixtures/time/alfen.vep?url&inline";
@@ -47,6 +48,10 @@ import compositeSession from "../fixtures/POISession/composite/MLDSA65-ECDSA-P38
 import compositeTrust from "../fixtures/POISession/composite/policy.json";
 import meterKeyTrust from "../fixtures/VerificationReport/historical.key-policy.json";
 import localTrust from "../fixtures/VerificationReport/poi-trust.json";
+import dccOverbillingSession from "../fixtures/DCC/dc-overbilling-60kwh/session.json?raw";
+import dccStationXml from "../fixtures/DCC/dc-overbilling-60kwh/station-meter-dcc.xml?raw";
+import dccEvXml from "../fixtures/DCC/dc-overbilling-60kwh/ev-inlet-meter-dcc.xml?raw";
+import dccOverbillingTrust from "../fixtures/DCC/dc-overbilling-60kwh/dcc-trust-policy.json";
 
 describe("browser package entry", () => {
   test("verifies the EDL XML profile and rejects tampered signatures in Chromium", async () => {
@@ -340,6 +345,28 @@ describe("browser package entry", () => {
       expect(await signJSONMessage(doc, [keyPair], { algorithm })).toBe(true);
       expect(await verifyJSONMessageSignatures(doc)).toBe(true);
     }
+  });
+
+  test("verifies RFC 10073 hybrid & P-256 PTB DCC v3.4.0 certificates and proves 60 kWh DC overbilling in Chromium", async () => {
+    const evKeys = collectDocumentPublicKeys(JSON.parse(dccOverbillingSession));
+    const chargy = new Chargy(
+      i18n,
+      ["en"],
+      { chargingSession: { energyBalance: { tolerance: "1.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent" } } },
+      false,
+      undefined,
+      evKeys,
+      dccOverbillingTrust
+    );
+    const record = await chargy.DetectAndConvertContentFormat([
+      { name: "session.json", data: new TextEncoder().encode(dccOverbillingSession) },
+      { name: "station-meter-dcc.xml", data: new TextEncoder().encode(dccStationXml) },
+      { name: "ev-inlet-meter-dcc.xml", data: new TextEncoder().encode(dccEvXml) }
+    ]);
+    const session = record.chargingSessions?.[0];
+    expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+    expect(session?.evVerificationResult?.dccVerification?.stationMeters["DE-PTB-DC-2026-8801"]?.isHybridProtected).toBe(true);
+    expect(session?.evVerificationResult?.reconciliationResult?.charge?.dccBalance?.budget.decision).toBe("nonConforming");
   });
 
 });

@@ -18,6 +18,7 @@
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings, type EVSessionIdentity } from './EVSignaturePolicy';
 import { sourceDocument } from './CTRSource';
 import type { IEnergyBalancePolicy } from "./MeasurementUncertainty";
+import type { ISessionDCCVerificationResult } from "./DCCVerification";
 import { sameUnitQuantity, Units, type UnitRef } from '@vanaheimr/metrological-cbor';
 import { joulesToKWh, subtractQuantities } from './EnergyQuantities';
 import type Decimal from 'decimal.js';
@@ -61,6 +62,7 @@ import type { IEVSessionDetailSummary } from './MeasurementDetails';
 
 export interface IEVMeasurementVerificationOptions {
     energyBalance?: IEnergyBalancePolicy | undefined;
+    dccVerification?: ISessionDCCVerificationResult | undefined;
     session?: EVSessionIdentity | undefined;
     /** Caller-supplied public keys (overrides document key discovery when provided). */
     publicKeys?:            readonly IDocumentPublicKey[] | undefined;
@@ -433,8 +435,9 @@ export function verifySessionEVData(
     const hasScheduled = Array.isArray(session.scheduledReadingRequests) && session.scheduledReadingRequests.length > 0;
     const hasCP        = (session.legallyRelevantLogMessages ?? []).some(m => m.code === "CP_STATE_CHANGED");
     const hasRecon     = session.evReconciliation !== undefined;
+    const hasDcc       = options.dccVerification !== undefined && options.dccVerification.status !== "not-evaluated";
 
-    if (!hasClock && !hasEV && !hasConfirm && !hasScheduled && !hasCP && !hasRecon)
+    if (!hasClock && !hasEV && !hasConfirm && !hasScheduled && !hasCP && !hasRecon && !hasDcc)
         return undefined;
 
     const docAsJSON = enclosingDocument;
@@ -505,8 +508,15 @@ export function verifySessionEVData(
         : undefined;
 
     const reconciliationResult = verifyEVReconciliation(session, evMeasurementResults, {
-        ...clockOptions, document: docAsJSON, energyBalance: options.energyBalance
+        ...clockOptions, document: docAsJSON, energyBalance: options.energyBalance, dccVerification: options.dccVerification
     });
+
+    if (hasDcc && options.dccVerification !== undefined) {
+        for (const f of options.dccVerification.findings) {
+            if (!findings.some(existing => existing.code === f.code && existing.details === f.details))
+                findings.push(f);
+        }
+    }
 
     let overallStatus: EVVerificationStatus = "valid";
     for (const cr of clockComparisonResults) {
@@ -542,6 +552,7 @@ export function verifySessionEVData(
         ...(scheduledReadingResults !== undefined ? { scheduledReadingResults } : {}),
         ...(controlPilotResult      !== undefined ? { controlPilotResult }      : {}),
         ...(reconciliationResult    !== undefined ? { reconciliationResult }    : {}),
+        ...(hasDcc && options.dccVerification !== undefined ? { dccVerification: options.dccVerification } : {}),
         findings
     };
 
@@ -576,6 +587,8 @@ export function buildEVSessionDetailSummary(result: IEVSessionVerificationResult
     for (const f of result.reconciliationResult?.charge?.findings ?? [])
         findingCodes.add(f.code);
     for (const f of result.reconciliationResult?.discharge?.findings ?? [])
+        findingCodes.add(f.code);
+    for (const f of result.dccVerification?.findings ?? [])
         findingCodes.add(f.code);
 
     return {

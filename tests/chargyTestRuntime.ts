@@ -4,7 +4,9 @@ import type {
     LanguageStrings,
     IValidationRules,
     URLResolver,
-    SignedJSONMessage
+    SignedJSONMessage,
+    IDocumentPublicKey,
+    IDCCTrustPolicy
 } from "@open-charging-cloud/chargy-core";
 
 type ChargyConstructorArguments = ConstructorParameters<typeof Chargy>;
@@ -17,6 +19,8 @@ type CreateTestChargyOptions = {
     validationRules?: IValidationRules;
     resolveURLs?:     boolean;
     urlResolver?:     URLResolver;
+    evPublicKeys?:    readonly IDocumentPublicKey[];
+    dccTrust?:        IDCCTrustPolicy;
 };
 
 export function createTestChargy(ChargyClass: ChargyConstructor,
@@ -28,7 +32,9 @@ export function createTestChargy(ChargyClass: ChargyConstructor,
         options.uiLanguages     ?? [ "en" ],
         options.validationRules,
         options.resolveURLs,
-        options.urlResolver
+        options.urlResolver,
+        options.evPublicKeys,
+        options.dccTrust
     );
 
 }

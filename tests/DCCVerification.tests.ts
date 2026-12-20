@@ -1,0 +1,802 @@
+/*
+ * Copyright (c) 2018-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of ChargyCore <https://github.com/OpenChargingCloud/ChargyCore.TS>
+ *
+ * Licensed under the Affero GPL license, Version 3.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.gnu.org/licenses/agpl.html
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { Decimal } from "decimal.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import {
+    DCCAdministrativeData,
+    DCCCalibrationLaboratory,
+    DCCContact,
+    DCCContactNotStrict,
+    DCCCoreData,
+    DCCData,
+    DCCIdentification,
+    DCCInfluenceCondition,
+    DCCItem,
+    DCCItemList,
+    DCCList,
+    DCCLocation,
+    DCCMeasurementResult,
+    DCCQuantity,
+    DCCRelativeUncertainty,
+    DCCRespPerson,
+    DCCResult,
+    DCCSignatureAlgorithm,
+    DCCSignaturePolicy,
+    DCCSoftware,
+    DCCStatementMetaData,
+    DCCUncertainty,
+    DSIExpandedMU,
+    DSIReal,
+    DSIRealListXmlList,
+    DSIStandardMU,
+    DigitalCalibrationCertificate
+} from "@vanaheimr/dcc";
+import { DCCKey } from "@vanaheimr/dcc/crypto";
+import {
+    calculateEnergyBalance,
+    Chargy,
+    collectDocumentPublicKeys,
+    computeDCCSha256,
+    createVerificationReport,
+    evaluateDCCEnergyBalance,
+    IsAChargeTransparencyRecord,
+    isDigitalCalibrationCertificateXml,
+    normalizeExpectedDccHash,
+    SessionVerificationResult,
+    verifyDigitalCalibrationCertificate,
+    verifySessionDCCs,
+    type IChargeTransparencyRecord,
+    type IDCCTrustPolicy,
+    type IEnergyBalancePolicy
+} from "../src/index";
+import coreI18n from "../i18n.json";
+import { createTestChargy } from "./chargyTestRuntime";
+
+const dccFixturesRoot = path.resolve(process.cwd(), "tests/fixtures/DCC");
+
+function readFixtureBytes(relPath: string): Uint8Array {
+    return new Uint8Array(readFileSync(path.join(dccFixturesRoot, relPath)));
+}
+
+function readFixtureText(relPath: string): string {
+    return readFileSync(path.join(dccFixturesRoot, relPath), "utf8");
+}
+
+function readTrustPolicy(relPath: string): IDCCTrustPolicy {
+    return JSON.parse(readFixtureText(relPath)) as IDCCTrustPolicy;
+}
+
+describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verification & EV-Driver Scenarios", () => {
+
+    it("Scenario 1 (60 kWh DC overbilling): shrinks the GUM guard band from 'indeterminate' to 'nonConforming' using verified hybrid & P-256 DCCs", async () => {
+        const balancePolicy: IEnergyBalancePolicy = {
+            tolerance: "1.2 kWh",
+            coverageFactor: "2",
+            unlistedCorrelations: "independent"
+        };
+
+        // 1. Without DCC: generic ±2.0 % (k=2) station class limit & ±1.0 % (k=2) EV tolerance
+        //    leaves a 2.4 kWh (+4.17 %) overbilling trapped in the 'indeterminate' guard band!
+        const withoutDccBudget = calculateEnergyBalance([
+            { id: "station.delta", sign: "+", energy: "60 kWh", uncertainty: "2 %", coverageFactor: "2" },
+            { id: "vehicle.delta", sign: "-", energy: "57.6 kWh", uncertainty: "1 %", coverageFactor: "2" }
+        ], balancePolicy);
+        expect(withoutDccBudget.decision).toBe("indeterminate");
+        expect(withoutDccBudget.reason).toBe("UNCERTAINTY_OVERLAPS_TOLERANCE");
+
+        // 2. With attached signed PTB DCC v3.4.0 certificates (RFC 10073 hybrid ML-DSA-44+P-256 + PTB P-256):
+        const sessionBytes = readFixtureBytes("dc-overbilling-60kwh/session.json");
+        const stationDccBytes = readFixtureBytes("dc-overbilling-60kwh/station-meter-dcc.xml");
+        const evDccBytes = readFixtureBytes("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");
+        const dccTrust = readTrustPolicy("dc-overbilling-60kwh/dcc-trust-policy.json");
+
+        const ctrObj = JSON.parse(readFixtureText("dc-overbilling-60kwh/session.json")) as IChargeTransparencyRecord;
+        const evPublicKeys = collectDocumentPublicKeys(ctrObj);
+
+        const chargy = createTestChargy(Chargy, {
+            i18n: coreI18n,
+            uiLanguages: ["en", "de"],
+            validationRules: { chargingSession: { energyBalance: balancePolicy } },
+            evPublicKeys,
+            dccTrust
+        });
+
+        const result = await chargy.DetectAndConvertContentFormat([
+            { name: "session.json", type: "application/json", data: sessionBytes },
+            { name: "station-meter-dcc.xml", type: "application/xml", data: stationDccBytes },
+            { name: "ev-inlet-meter-dcc.xml", type: "application/xml", data: evDccBytes }
+        ]);
+
+        expect(IsAChargeTransparencyRecord(result)).toBe(true);
+        if (!IsAChargeTransparencyRecord(result)) return;
+        expect(result.invalidDataSets ?? []).toHaveLength(0);
+
+        const session = result.chargingSessions?.[0];
+        expect(session).toBeDefined();
+        if (session === undefined) return;
+
+        // Station OCMF signature is cryptographically valid
+        expect(session.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+
+        const dccResult = session.evVerificationResult?.dccVerification;
+        expect(dccResult).toBeDefined();
+
+        const stDcc = dccResult?.stationMeters["DE-PTB-DC-2026-8801"];
+        expect(stDcc?.status).toBe("verified");
+        expect(stDcc?.trusted).toBe(true);
+        expect(stDcc?.isHybridProtected).toBe(true);
+        expect(stDcc?.isQuantumResistant).toBe(true);
+        expect(stDcc?.signatureAlgorithms).toEqual([DCCSignatureAlgorithm.MLDSA44_WITH_ECDSA_P256]);
+        expect(stDcc?.chargeCalibration?.relativePercent).toBe("0.18 %");
+        // 2028 is a leap year: policy maxCalibrationAgeDays=730 caps P2Y (2028-06-15) by 1 day to 2028-06-14
+        expect(stDcc?.validUntilDate).toBe("2028-06-14");
+
+        const evDcc = dccResult?.evMeters["EV-INLET-REF-4401"];
+        expect(evDcc?.status).toBe("verified");
+        expect(evDcc?.trusted).toBe(true);
+        expect(evDcc?.chargeCalibration?.relativePercent).toBe("0.25 %");
+
+        // Exact 3-4-5 Pythagorean GUM uncertainty: u_st = 54 Wh, u_ev = 72 Wh -> u_c = 90 Wh (324 000 J), U(k=2) = 180 Wh (648 000 J)
+        const chargeDccBalance = session.evVerificationResult?.reconciliationResult?.charge?.dccBalance;
+        expect(chargeDccBalance).toBeDefined();
+        expect(chargeDccBalance?.budget.combinedStandardUncertainty).toBe("324000 J");
+        expect(chargeDccBalance?.budget.expandedUncertainty).toBe("648000 J");
+        expect(chargeDccBalance?.budget.decision).toBe("nonConforming");
+        expect(chargeDccBalance?.budget.reason).toBe("OUTSIDE_TOLERANCE");
+        expect(session.evVerificationResult?.findings.some(f => f.code === "DCC_BALANCE_NON_CONFORMING")).toBe(true);
+
+        // Frozen VerificationReport v4 remains 100 % schema-valid when created on the same files!
+        const v4Report = await createVerificationReport(
+            [
+                { name: "session.json", type: "application/json", data: sessionBytes },
+                { name: "station-meter-dcc.xml", type: "application/xml", data: stationDccBytes }
+            ],
+            { validationRules: { chargingSession: { energyBalance: balancePolicy } }, evPublicKeys }
+        );
+        expect(v4Report.importStatus).toBe("record");
+        expect(v4Report.invalidDataSetCount).toBe(0);
+    });
+
+    it("Scenario 2 (400 A HPC connector degradation): detects 6.50 mΩ live loop resistance against (1.10 ±0.05) mΩ DCC calibration (864 W contact heating)", async () => {
+        const sessionBytes = readFixtureBytes("hpc-connector-degradation/session.json");
+        const hpcDccBytes = readFixtureBytes("hpc-connector-degradation/hpc-station-cable-dcc.xml");
+        const dccTrust = readTrustPolicy("hpc-connector-degradation/dcc-trust-policy.json");
+
+        const ctrObj = JSON.parse(readFixtureText("hpc-connector-degradation/session.json")) as IChargeTransparencyRecord;
+        const evPublicKeys = collectDocumentPublicKeys(ctrObj);
+
+        const chargy = createTestChargy(Chargy, {
+            i18n: coreI18n,
+            uiLanguages: ["en"],
+            evPublicKeys
+        });
+
+        const result = await chargy.DetectAndConvertContentFormat(
+            [
+                { name: "session.json", type: "application/json", data: sessionBytes },
+                { name: "hpc-station-cable-dcc.xml", type: "application/xml", data: hpcDccBytes }
+            ],
+            undefined,
+            dccTrust
+        );
+
+        expect(IsAChargeTransparencyRecord(result)).toBe(true);
+        if (!IsAChargeTransparencyRecord(result)) return;
+
+        const session = result.chargingSessions?.[0];
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+
+        const stDcc = session?.evVerificationResult?.dccVerification?.stationMeters["DE-HPC-METER-9902"];
+        expect(stDcc?.status).toBe("verified");
+        expect(stDcc?.trusted).toBe(true);
+        expect(stDcc?.cableResistance?.displayText).toBe("(1.1 ±0.05) mΩ, k=2");
+
+        const check = session?.evVerificationResult?.dccVerification?.connectorCheck;
+        expect(check).toBeDefined();
+        expect(check?.status).toBe("degraded");
+        expect(check?.observedResistance).toBe("6.5 mΩ");
+        expect(check?.excessResistanceOhm).toBe("0.0054");
+        expect(check?.peakExcessHeatPowerWatts).toBe("864 W");
+        expect(check?.estimatedUncompensatedLossKWh).toBe("0.432 kWh");
+        expect(session?.evVerificationResult?.findings.some(f => f.code === "DCC_CONNECTOR_RESISTANCE_EXCEEDED")).toBe(true);
+
+        // Healthy connector within calibrated GUM guard band reports 'withinCalibratedBounds'
+        const healthyCheck = await verifyDigitalCalibrationCertificate(hpcDccBytes, dccTrust, {
+            meterId: "DE-HPC-METER-9902",
+            observedTelemetry: {
+                observedLoopResistanceOhm: new Decimal("0.00113"),
+                observedLoopResistanceStandardUncertaintyOhm: new Decimal("0.00001"),
+                currentsAmpere: [new Decimal(400)]
+            }
+        });
+        expect(healthyCheck.status).toBe("verified");
+        expect(healthyCheck.connectorCheck?.status).toBe("withinCalibratedBounds");
+    });
+
+    it("Scenario 3 (Bidirectional V2G asymmetric bias): exposes +1.4 % import / -1.4 % export calibration curve (2.8 % round-trip driver disadvantage)", async () => {
+        const balancePolicy: IEnergyBalancePolicy = {
+            tolerance: "0.5 kWh",
+            coverageFactor: "2",
+            unlistedCorrelations: "independent"
+        };
+        const sessionBytes = readFixtureBytes("v2g-asymmetric-bias/session.json");
+        const v2gDccBytes = readFixtureBytes("v2g-asymmetric-bias/v2g-station-meter-dcc.xml");
+        const dccTrust = readTrustPolicy("v2g-asymmetric-bias/dcc-trust-policy.json");
+
+        const ctrObj = JSON.parse(readFixtureText("v2g-asymmetric-bias/session.json")) as IChargeTransparencyRecord;
+        const evPublicKeys = collectDocumentPublicKeys(ctrObj);
+
+        const chargy = createTestChargy(Chargy, {
+            i18n: coreI18n,
+            uiLanguages: ["en"],
+            validationRules: { chargingSession: { energyBalance: balancePolicy } },
+            evPublicKeys,
+            dccTrust
+        });
+
+        const result = await chargy.DetectAndConvertContentFormat([
+            { name: "session.json", type: "application/json", data: sessionBytes },
+            { name: "v2g-station-meter-dcc.xml", type: "application/xml", data: v2gDccBytes }
+        ]);
+
+        expect(IsAChargeTransparencyRecord(result)).toBe(true);
+        if (!IsAChargeTransparencyRecord(result)) return;
+
+        const session = result.chargingSessions?.[0];
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+
+        const dccResult = session?.evVerificationResult?.dccVerification;
+        const stDcc = dccResult?.stationMeters["DE-V2G-METER-7703"];
+        expect(stDcc?.status).toBe("verified");
+        expect(stDcc?.chargeCalibration?.systematicBiasPercent).toBe("1.4 %");
+        expect(stDcc?.dischargeCalibration?.systematicBiasPercent).toBe("-1.4 %");
+        expect(stDcc?.v2gRoundTripBiasPercent).toBe("2.8 %");
+        expect(stDcc?.findings.some(f => f.code === "DCC_V2G_ASYMMETRIC_BIAS")).toBe(true);
+
+        // Both +0.7 kWh charge overbilling and -0.7 kWh discharge undercrediting are proven nonConforming,
+        // and bias-corrected residuals equal 0 kWh once the DCC's calibration curve is accounted for!
+        expect(dccResult?.chargeBalance?.budget.decision).toBe("nonConforming");
+        expect(dccResult?.chargeBalance?.estimatedStationSystematicBiasKWh).toBe("0.7 kWh");
+        expect(dccResult?.chargeBalance?.biasCorrectedResidualKWh).toBe("0 kWh");
+
+        expect(dccResult?.dischargeBalance?.budget.decision).toBe("nonConforming");
+        expect(dccResult?.dischargeBalance?.estimatedStationSystematicBiasKWh).toBe("-0.7 kWh");
+        expect(dccResult?.dischargeBalance?.biasCorrectedResidualKWh).toBe("0 kWh");
+    });
+
+    it("enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection", async () => {
+        const stationDccXml = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
+        const evDccXml = readFixtureText("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");
+        const dccTrust = readTrustPolicy("dc-overbilling-60kwh/dcc-trust-policy.json");
+
+        expect(isDigitalCalibrationCertificateXml("\uFEFF" + stationDccXml)).toBe(true);
+        expect(isDigitalCalibrationCertificateXml(new TextEncoder().encode("\uFEFF" + stationDccXml))).toBe(true);
+        expect(isDigitalCalibrationCertificateXml("<signedMeterValues/>")).toBe(false);
+        expect(isDigitalCalibrationCertificateXml("<digitalCalibrationCertificate xmlns=\"https://evil.example/dcc\"/>")).toBe(false);
+        expect(isDigitalCalibrationCertificateXml("not xml")).toBe(false);
+        expect(normalizeExpectedDccHash("md5:1234")).toBeNull();
+
+        // 1. Empty trust anchors -> fail closed (no TOFU!)
+        const noAnchors = await verifyDigitalCalibrationCertificate(stationDccXml, { trustedKeys: [] });
+        expect(noAnchors.status).toBe("untrusted-signer");
+        expect(noAnchors.trusted).toBe(false);
+        expect(noAnchors.findings.some(f => f.code === "DCC_NO_TRUST_ANCHORS")).toBe(true);
+
+        // 2. Valid DCC signed by an untrusted foreign laboratory key -> 'untrusted-signer'
+        const foreignKey = await DCCKey.generateKey(DCCSignatureAlgorithm.Ed25519);
+        const untrusted = await verifyDigitalCalibrationCertificate(stationDccXml, { trustedKeys: [foreignKey] });
+        expect(untrusted.status).toBe("untrusted-signer");
+        expect(untrusted.findings.some(f => f.code === "DCC_UNTRUSTED_SIGNER")).toBe(true);
+
+        // 3. Tampered signed DCC XML -> 'signature-invalid'
+        const tamperedXml = stationDccXml.replace("0.18", "0.01");
+        const tampered = await verifyDigitalCalibrationCertificate(tamperedXml, dccTrust);
+        expect(tampered.status).toBe("signature-invalid");
+        expect(tampered.findings.some(f => f.code === "DCC_SIGNATURE_INVALID")).toBe(true);
+
+        // 4. Unsigned DCC XML -> 'unsigned'
+        const unsignedXml = evDccXml.replace(/<Signature xmlns="http:\/\/www\.w3\.org\/2000\/09\/xmldsig#">[\s\S]*?<\/Signature>/, "");
+        const unsignedRes = await verifyDigitalCalibrationCertificate(unsignedXml, dccTrust);
+        expect(unsignedRes.status).toBe("unsigned");
+        expect(unsignedRes.findings.some(f => f.code === "DCC_UNSIGNED")).toBe(true);
+
+        // 5. RequireHybrid policy accepts RFC 10073 composite DCC and rejects classical P-256 DCC
+        const hybridPolicy: IDCCTrustPolicy = { ...dccTrust, signaturePolicy: DCCSignaturePolicy.RequireHybrid };
+        const hybridOk = await verifyDigitalCalibrationCertificate(stationDccXml, hybridPolicy);
+        expect(hybridOk.status).toBe("verified");
+        const classicalRejected = await verifyDigitalCalibrationCertificate(evDccXml, hybridPolicy);
+        expect(classicalRejected.status).toBe("signature-invalid");
+        expect(classicalRejected.findings.some(f => f.code === "DCC_SIGNATURE_POLICY_UNSATISFIED")).toBe(true);
+
+        // 6. Hash mismatch & missing certificate
+        const wrongHash = await verifyDigitalCalibrationCertificate(stationDccXml, dccTrust, {
+            expectedDccHash: "sha256:" + "00".repeat(32)
+        });
+        expect(wrongHash.status).toBe("hash-mismatch");
+        expect(wrongHash.findings.some(f => f.code === "DCC_HASH_MISMATCH")).toBe(true);
+
+        const missing = await verifyDigitalCalibrationCertificate(undefined, dccTrust, { meterId: "M-404" });
+        expect(missing.status).toBe("missing-certificate");
+        expect(missing.findings.some(f => f.code === "DCC_CERTIFICATE_MISSING")).toBe(true);
+
+        // 7. XXE / DOCTYPE prohibition & XSD schema violation
+        const xxeXml = `<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe "bar">]>${stationDccXml}`;
+        const xxeRes = await verifyDigitalCalibrationCertificate(xxeXml, dccTrust);
+        expect(xxeRes.status).toBe("schema-invalid");
+
+        const brokenXsdXml = stationDccXml.replace(/<dcc:customer>[\s\S]*?<\/dcc:customer>/, "");
+        const brokenXsdRes = await verifyDigitalCalibrationCertificate(brokenXsdXml, dccTrust);
+        expect(brokenXsdRes.status).toBe("schema-invalid");
+    });
+
+    it("rejects substituted DCCs (serial, manufacturer, model, firmware mismatch), expired/not-yet-valid certificates, out-of-range operation, and understated uncertainty", async () => {
+        const stationDccXml = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
+        const evDccXml = readFixtureText("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");
+        const dccTrust = readTrustPolicy("dc-overbilling-60kwh/dcc-trust-policy.json");
+
+        // 1. Device serial substitution (transplanted valid DCC from another meter!)
+        const wrongSerial = await verifyDigitalCalibrationCertificate(stationDccXml, dccTrust, {
+            meter: {
+                "@id": "DE-CHEAP-UNVERIFIED-9999",
+                manufacturer: { name: "AST International GmbH" },
+                model: { name: "AST-DC650" },
+                firmware: { version: "2.4.1" }
+            }
+        });
+        expect(wrongSerial.status).toBe("device-mismatch");
+        expect(wrongSerial.trusted).toBe(false);
+        expect(wrongSerial.findings.some(f => f.code === "DCC_DEVICE_MISMATCH")).toBe(true);
+
+        // Fail-closed GUM balance when station DCC failed device binding
+        const failClosedBalance = evaluateDCCEnergyBalance({
+            direction: "charge",
+            stationDeltaJoules: new Decimal("216000000"),
+            vehicleDeltaJoules: new Decimal("207360000"),
+            policy: { tolerance: "1.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent" },
+            stationDCC: wrongSerial
+        });
+        expect(failClosedBalance.budget.decision).toBe("notEvaluated");
+        expect(failClosedBalance.budget.reason).toBe("UNCERTAINTY_UNAVAILABLE");
+
+        // 2. Manufacturer, model, and firmware mismatches
+        const wrongMfg = await verifyDigitalCalibrationCertificate(stationDccXml, dccTrust, {
+            meter: { "@id": "DE-PTB-DC-2026-8801", manufacturer: { name: "CounterfeitMeters Ltd" } }
+        });
+        expect(wrongMfg.status).toBe("device-mismatch");
+        expect(wrongMfg.findings.some(f => f.code === "DCC_MANUFACTURER_MISMATCH")).toBe(true);
+
+        const wrongModel = await verifyDigitalCalibrationCertificate(stationDccXml, dccTrust, {
+            meter: { "@id": "DE-PTB-DC-2026-8801", model: { name: "AST-AC11" } }
+        });
+        expect(wrongModel.status).toBe("device-mismatch");
+        expect(wrongModel.findings.some(f => f.code === "DCC_MODEL_MISMATCH")).toBe(true);
+
+        const wrongFirmware = await verifyDigitalCalibrationCertificate(stationDccXml, dccTrust, {
+            meter: { "@id": "DE-PTB-DC-2026-8801", firmware: { version: "3.0.0-uncalibrated" } }
+        });
+        expect(wrongFirmware.status).toBe("firmware-mismatch");
+        expect(wrongFirmware.findings.some(f => f.code === "DCC_FIRMWARE_MISMATCH")).toBe(true);
+
+        // 3. Temporal window: session before calibration ('not-yet-valid') & after expiration ('expired')
+        const beforeCal = await verifyDigitalCalibrationCertificate(stationDccXml, dccTrust, {
+            meterId: "DE-PTB-DC-2026-8801",
+            sessionInterval: { begin: "2026-06-14T22:00:00.000Z", end: "2026-06-14T22:40:00.000Z" }
+        });
+        expect(beforeCal.status).toBe("not-yet-valid");
+        expect(beforeCal.findings.some(f => f.code === "DCC_NOT_YET_VALID")).toBe(true);
+
+        const afterPeriod = await verifyDigitalCalibrationCertificate(evDccXml, dccTrust, {
+            meterId: "EV-INLET-REF-4401",
+            sessionInterval: { begin: "2027-09-02T10:00:00.000Z", end: "2027-09-02T10:30:00.000Z" }
+        });
+        expect(afterPeriod.status).toBe("expired");
+        expect(afterPeriod.findings.some(f => f.code === "DCC_EXPIRED")).toBe(true);
+
+        const ageCapExpired = await verifyDigitalCalibrationCertificate(
+            stationDccXml,
+            { ...dccTrust, maxCalibrationAgeDays: 90 },
+            {
+                meterId: "DE-PTB-DC-2026-8801",
+                sessionInterval: { begin: "2026-12-10T14:00:00.000Z", end: "2026-12-10T14:40:00.000Z" }
+            }
+        );
+        expect(ageCapExpired.status).toBe("expired");
+
+        const invalidAgePolicy = await verifyDigitalCalibrationCertificate(
+            stationDccXml,
+            { ...dccTrust, maxCalibrationAgeDays: 0 },
+            { meterId: "DE-PTB-DC-2026-8801" }
+        );
+        expect(invalidAgePolicy.status).toBe("expired");
+
+        // 4. Operating range exceeded (580 A > 500 A max, 65 °C = 338.15 K > 328.15 K max)
+        const outOfRange = await verifyDigitalCalibrationCertificate(stationDccXml, dccTrust, {
+            meterId: "DE-PTB-DC-2026-8801",
+            observedTelemetry: {
+                currentsAmpere: [new Decimal(580)],
+                voltagesVolt: [new Decimal(1050)],
+                temperaturesKelvin: [new Decimal("338.15")]
+            }
+        });
+        expect(outOfRange.status).toBe("out-of-range");
+        expect(outOfRange.trusted).toBe(false);
+        expect(outOfRange.rangeViolations).toHaveLength(3);
+        expect(outOfRange.findings.filter(f => f.code === "DCC_OPERATING_RANGE_EXCEEDED")).toHaveLength(3);
+
+        // 5. Anti-understatement of uncertainty (claiming ±0.05 %, k=2 when DCC certifies ±0.25 %, k=2)
+        const understatedMeter = await verifyDigitalCalibrationCertificate(evDccXml, dccTrust, {
+            meterId: "EV-INLET-REF-4401",
+            declaredRelativeUncertaintyText: "(0.0 ±0.05) %, k=2"
+        });
+        expect(understatedMeter.status).toBe("uncertainty-understated");
+        expect(understatedMeter.uncertaintyConsistent).toBe(false);
+        expect(understatedMeter.findings.some(f => f.code === "DCC_UNCERTAINTY_UNDERSTATED")).toBe(true);
+
+        const understatedBarePercent = await verifyDigitalCalibrationCertificate(evDccXml, dccTrust, {
+            meterId: "EV-INLET-REF-4401",
+            declaredRelativeUncertaintyText: "0.05 %"
+        });
+        expect(understatedBarePercent.status).toBe("uncertainty-understated");
+
+        const understatedReading = await verifyDigitalCalibrationCertificate(evDccXml, dccTrust, {
+            meterId: "EV-INLET-REF-4401",
+            declaredSeriesUncertainties: [{
+                deltaJoules: new Decimal("200000000"),
+                endpointStandardUncertaintyJoules: new Decimal("10000") // 0.005 % << 0.125 %
+            }]
+        });
+        expect(understatedReading.status).toBe("uncertainty-understated");
+        expect(understatedReading.uncertaintyConsistent).toBe(false);
+    });
+
+    it("supports PEM & raw key descriptors, nested subItems, D-SI lists, ppm/one units, absolute energy uncertainty, inline dccXml, and standalone DCC handling in Chargy", async () => {
+        const key = await DCCKey.generateKey(DCCSignatureAlgorithm.Ed25519);
+        const pem = key.exportSubjectPublicKeyInfoPem();
+        const rawHex = bytesToHex(key.exportRawPublicKey());
+
+        const customCert = new DigitalCalibrationCertificate({
+            administrativeData: new DCCAdministrativeData({
+                dccSoftware: [new DCCSoftware({ name: "TestGen", release: "1.0" })],
+                coreData: new DCCCoreData({
+                    countryCodeISO3166_1: "DE",
+                    usedLangCodeISO639_1: ["en"],
+                    mandatoryLangCodeISO639_1: ["en"],
+                    uniqueIdentifier: "DCC-CUSTOM-SUBITEM-01",
+                    beginPerformanceDate: "2026-03-01",
+                    endPerformanceDate: "2026-03-02",
+                    performanceLocation: "laboratory"
+                }),
+                items: new DCCItemList({
+                    items: [
+                        new DCCItem({
+                            name: "Charging Dispenser Enclosure",
+                            identifications: [new DCCIdentification({ issuer: "manufacturer", value: "DISP-01" })],
+                            subItems: [
+                                new DCCItem({
+                                    name: "Embedded DC Sub-Meter",
+                                    identifications: [new DCCIdentification({ issuer: "manufacturer", value: "SUB-METER-77" })]
+                                })
+                            ]
+                        })
+                    ]
+                }),
+                calibrationLaboratory: new DCCCalibrationLaboratory({
+                    calibrationLaboratoryCode: "LAB-77",
+                    contact: new DCCContact({ name: "Lab 77", location: new DCCLocation({ city: "Berlin", countryCode: "DE" }) })
+                }),
+                respPersons: [new DCCRespPerson({ person: new DCCContactNotStrict({ name: "Tester" }), mainSigner: true })],
+                customer: new DCCContact({ name: "Customer", location: new DCCLocation({ city: "Berlin", countryCode: "DE" }) }),
+                statements: [new DCCStatementMetaData({ valid: false, conformity: "fail", period: "P1Y6M15D" })]
+            }),
+            measurementResults: [
+                new DCCMeasurementResult({
+                    name: "Composite D-SI Coverage",
+                    influenceConditions: [
+                        new DCCInfluenceCondition({
+                            name: "Power & Kelvin Limits",
+                            data: new DCCData([
+                                new DCCQuantity({
+                                    refType: "chargy_operatingRange",
+                                    value: new DSIRealListXmlList({
+                                        values: ["1000", "150000"],
+                                        units: ["\\watt"]
+                                    })
+                                }),
+                                new DCCQuantity({
+                                    refType: "chargy_operatingRange",
+                                    value: new DSIReal({ value: "300", unit: "\\kelvin" })
+                                })
+                            ])
+                        })
+                    ],
+                    results: [
+                        new DCCResult({
+                            name: "Nested Lists & Units",
+                            data: new DCCData([
+                                new DCCList({
+                                    name: "Charge Error & Absolute Uncertainty",
+                                    refType: "chargy_charge",
+                                    items: [
+                                        new DCCQuantity({
+                                            refType: "basic_measurementErrorRelative",
+                                            value: new DSIReal({
+                                                value: "500",
+                                                unit: "\\ppm",
+                                                uncertainty: new DSIStandardMU("250")
+                                            })
+                                        }),
+                                        new DCCQuantity({
+                                            refType: "chargy_absoluteEnergyUncertainty",
+                                            value: new DSIReal({
+                                                value: "36000",
+                                                unit: "\\joule",
+                                                uncertainty: new DSIExpandedMU({ valueExpandedMU: "36000", coverageFactor: "2" })
+                                            })
+                                        }),
+                                        new DCCQuantity({
+                                            value: new DSIReal({ value: "1.5", unit: "\\ohm" })
+                                        })
+                                    ],
+                                    uncertainties: [
+                                        new DCCUncertainty({
+                                            content: new DCCRelativeUncertainty({
+                                                value: "0.001",
+                                                unit: "\\one",
+                                                coverageFactor: "2"
+                                            })
+                                        })
+                                    ]
+                                })
+                            ])
+                        })
+                    ]
+                })
+            ]
+        });
+
+        const signedCustomXml = await customCert.signToXmlString({ signingKey: key });
+        const customHash = computeDCCSha256(signedCustomXml);
+
+        // Verify with PEM, rawPublicKeyHex, invalid descriptor, requireFirmwareMatch=true, and failed statement
+        const res = await verifyDigitalCalibrationCertificate(
+            signedCustomXml,
+            {
+                requireFirmwareMatch: true,
+                trustedKeys: [
+                    { keyId: "missing-material", algorithm: DCCSignatureAlgorithm.Ed25519 },
+                    { keyId: "bad-hex", algorithm: DCCSignatureAlgorithm.Ed25519, rawPublicKeyHex: "00" },
+                    { keyId: "pem-key", algorithm: DCCSignatureAlgorithm.Ed25519, publicKeyPem: pem },
+                    { keyId: "raw-key", algorithm: DCCSignatureAlgorithm.Ed25519, rawPublicKeyHex: rawHex }
+                ]
+            },
+            {
+                expectedDccHash: customHash,
+                meterId: "SUB-METER-77",
+                observedTelemetry: {
+                    powersWatt: [new Decimal(200000)],
+                    observedLoopResistanceOhm: new Decimal("2.5")
+                }
+            }
+        );
+
+        expect(res.matchedItemIdentifications).toContain("SUB-METER-77");
+        expect(res.chargeCalibration?.relativePercent).toBe("0.1 %");
+        expect(res.chargeCalibration?.absoluteEnergyJoules).toBe("36000 J");
+        expect(res.chargeCalibration?.systematicBiasPercent).toBe("0.05 %");
+        expect(res.cableResistance?.displayText).toBe("(1.5 ±0) Ω, k=1");
+        expect(res.findings.map(f => f.code)).toEqual(expect.arrayContaining([
+            "DCC_TRUST_KEY_INVALID",
+            "DCC_FIRMWARE_MISMATCH",
+            "DCC_STATEMENT_INVALID",
+            "DCC_OPERATING_RANGE_EXCEEDED"
+        ]));
+
+        // Inline dccXml on a CTR session + EV_POWER_ACTIVE + °C telemetry + alignment uncertainty
+        const okCert = new DigitalCalibrationCertificate({
+            administrativeData: new DCCAdministrativeData({
+                dccSoftware: [new DCCSoftware({ name: "TestGen", release: "1.0" })],
+                coreData: new DCCCoreData({
+                    countryCodeISO3166_1: "DE",
+                    usedLangCodeISO639_1: ["en"],
+                    mandatoryLangCodeISO639_1: ["en"],
+                    uniqueIdentifier: "DCC-INLINE-01",
+                    beginPerformanceDate: "2026-01-01",
+                    endPerformanceDate: "2026-01-01",
+                    performanceLocation: "laboratory"
+                }),
+                items: new DCCItemList({
+                    items: [new DCCItem({
+                        name: "Inline Meter",
+                        identifications: [new DCCIdentification({ issuer: "manufacturer", value: "M-INLINE-1" })]
+                    })]
+                }),
+                calibrationLaboratory: new DCCCalibrationLaboratory({
+                    contact: new DCCContact({ name: "Inline Lab", location: new DCCLocation({ city: "Jena", countryCode: "DE" }) })
+                }),
+                respPersons: [new DCCRespPerson({ person: new DCCContactNotStrict({ name: "Signer" }) })],
+                customer: new DCCContact({ name: "Cust", location: new DCCLocation({ city: "Jena", countryCode: "DE" }) })
+            }),
+            measurementResults: [
+                new DCCMeasurementResult({
+                    name: "Energy",
+                    results: [
+                        new DCCResult({
+                            name: "Abs",
+                            data: new DCCData([
+                                new DCCQuantity({
+                                    refType: "chargy_absoluteEnergyUncertainty",
+                                    value: new DSIReal({ value: "18000", unit: "\\joule" })
+                                })
+                            ])
+                        })
+                    ]
+                })
+            ]
+        });
+        const inlineXml = await okCert.signToXmlString({ signingKey: key });
+
+        const inlineCtr: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:inline:1",
+            "@context": "https://open.charging.cloud/contexts/CTR+json",
+            certainty: 100,
+            energyMeters: [{ "@id": "M-INLINE-1", dccXml: inlineXml }],
+            electricVehicles: [{
+                "@id": "urn:ev:inline:1",
+                energyMeters: [{ "@id": "EV-M-1", measuringPoint: "inlet", estimatedRelativeUncertainty: "0.5 %" }]
+            }],
+            chargingSessions: [{
+                "@id": "urn:session:inline:1",
+                electricVehicleId: "urn:ev:inline:1",
+                measurements: [{
+                    energyMeterId: "M-INLINE-1",
+                    name: "ENERGY_CHARGED",
+                    obis: "1-0:1.8.0",
+                    unit: "kWh",
+                    scale: 0,
+                    alreadyScaled: true,
+                    values: [
+                        { timestamp: "2026-12-10T10:00:00.000Z", value: new Decimal("100.000") },
+                        { timestamp: "2026-12-10T10:30:00.000Z", value: new Decimal("110.000") }
+                    ]
+                }],
+                evMeasurements: [
+                    {
+                        energyMeterId: "EV-M-1",
+                        name: "EV_ENERGY_CHARGED",
+                        obis: "1-0:1.8.0*255",
+                        measuringPoint: "inlet",
+                        direction: "charge",
+                        independentOfEVSE: true,
+                        values: [
+                            { timestamp: "2026-12-10T10:00:00.000Z", value: "(50.000 ±0.010) kWh, k=2", contextTelemetry: { batteryTemperature: "25 °C" } },
+                            { timestamp: "2026-12-10T10:30:00.000Z", value: "(60.000 ±0.010) kWh, k=2", contextTelemetry: { batteryTemperature: "28 °C" } }
+                        ]
+                    },
+                    {
+                        energyMeterId: "EV-M-1",
+                        name: "EV_POWER_ACTIVE",
+                        obis: "1-0:1.7.0*255",
+                        valueType: "gauge",
+                        measuringPoint: "inlet",
+                        direction: "charge",
+                        independentOfEVSE: true,
+                        values: [{ timestamp: "2026-12-10T10:15:00.000Z", value: "20 kW" }]
+                    }
+                ]
+            }]
+        };
+
+        const firstInlineSession = inlineCtr.chargingSessions?.[0];
+        expect(firstInlineSession).toBeDefined();
+        if (firstInlineSession !== undefined) {
+            const inlineSessionRes = await verifySessionDCCs(
+                firstInlineSession,
+                inlineCtr,
+                { trustedKeys: [{ algorithm: DCCSignatureAlgorithm.Ed25519, publicKeyPem: pem }] },
+                { energyBalance: { tolerance: "0.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent", alignmentUncertainty: "1000 J" } }
+            );
+            expect(inlineSessionRes.status).toBe("verified");
+            expect(inlineSessionRes.chargeBalance?.budget.decision).toBe("conforming");
+
+            const withAlign = evaluateDCCEnergyBalance({
+                direction: "charge",
+                stationDeltaJoules: new Decimal("36000000"),
+                vehicleBeginText: "(50.000 ±0.010) kWh, k=2",
+                vehicleEndText: "(60.000 ±0.010) kWh, k=2",
+                vehicleDeltaJoules: new Decimal("36000000"),
+                policy: { tolerance: "0.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent", alignmentUncertainty: "1000 J" },
+                stationDCC: inlineSessionRes.stationMeters["M-INLINE-1"],
+                includeAlignmentUncertainty: true
+            });
+            expect(withAlign.budget.decision).toBe("conforming");
+        }
+
+        // Standalone DCC XML passed to Chargy without any CTR returns NoChargeTransparencyRecordsFound
+        const chargy = createTestChargy(Chargy, { i18n: coreI18n, uiLanguages: ["en"] });
+        const standalone = await chargy.DetectAndConvertContentFormat([
+            { name: "only-dcc.xml", type: "application/xml", data: new TextEncoder().encode(inlineXml) }
+        ]);
+        expect(standalone).toMatchObject({ status: SessionVerificationResult.NoChargeTransparencyRecordsFound });
+
+        // Session without any DCC claims returns 'not-evaluated'; untrusted vehicleDCC fails closed in evaluateDCCEnergyBalance
+        const plainCtr: IChargeTransparencyRecord = {
+            "@id": "urn:ctr:plain:1",
+            "@context": "https://open.charging.cloud/contexts/CTR+json",
+            certainty: 100,
+            chargingPools: [{
+                "@id": "urn:pool:top:1",
+                chargingStations: [{ "@id": "urn:st:top:1", energyMeters: [{ "@id": "M-POOL-1" }] }]
+            }],
+            chargingStationOperators: [{
+                "@id": "urn:cso:1",
+                description: { en: "CSO" },
+                chargingPools: [{
+                    "@id": "urn:pool:1",
+                    chargingStations: [{
+                        "@id": "urn:st:1",
+                        EVSEs: [{ "@id": "DE*OCC*E1", energyMeters: [{ "@id": "M-PLAIN-1" }] }]
+                    }]
+                }]
+            }],
+            chargingSessions: [{
+                "@id": "urn:session:plain:1",
+                measurements: [{
+                    energyMeterId: "M-PLAIN-1",
+                    name: "ENERGY_CHARGED",
+                    obis: "1-0:1.8.0",
+                    unit: "kWh",
+                    scale: 0,
+                    alreadyScaled: true,
+                    values: [
+                        { timestamp: "2026-12-10T10:00:00.000Z", value: new Decimal("10.0") },
+                        { timestamp: "2026-12-10T10:15:00.000Z", value: new Decimal("15.0") }
+                    ]
+                }]
+            }]
+        };
+        const plainSession = plainCtr.chargingSessions?.[0];
+        if (plainSession !== undefined) {
+            const notEvaluated = await verifySessionDCCs(plainSession, plainCtr, { trustedKeys: [key] });
+            expect(notEvaluated.status).toBe("not-evaluated");
+        }
+
+        const untrustedEvBalance = evaluateDCCEnergyBalance({
+            direction: "discharge",
+            stationDeltaJoules: new Decimal("36000000"),
+            vehicleDeltaJoules: new Decimal("36000000"),
+            policy: { tolerance: "0.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent" },
+            stationDCC: res,
+            vehicleDCC: res
+        });
+        expect(untrustedEvBalance.budget.decision).toBe("notEvaluated");
+
+        const invalidVehicleTextBalance = evaluateDCCEnergyBalance({
+            direction: "charge",
+            stationDeltaJoules: new Decimal("36000000"),
+            vehicleBeginText: "not-a-quantity",
+            vehicleEndText: "not-a-quantity",
+            vehicleDeltaJoules: new Decimal("36000000"),
+            policy: { tolerance: "0.2 kWh", coverageFactor: "2", unlistedCorrelations: "independent" }
+        });
+        expect(invalidVehicleTextBalance.budget.decision).toBe("notEvaluated");
+    });
+
+});

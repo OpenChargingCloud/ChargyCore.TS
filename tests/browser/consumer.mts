@@ -1,4 +1,5 @@
 import signedEVRecord from "../fixtures/CTR-EV/signed-reading.json" with { type: "json" };
+import dccTrustJson from "../fixtures/DCC/dc-overbilling-60kwh/dcc-trust-policy.json" with { type: "json" };
 import schema from "@open-charging-cloud/chargy-core/verification-report.schema.json" with { type: "json" };
 import schemaV2 from "@open-charging-cloud/chargy-core/verification-report-v2.schema.json" with { type: "json" };
 import schemaV3 from "@open-charging-cloud/chargy-core/verification-report-v3.schema.json" with { type: "json" };
@@ -16,7 +17,8 @@ import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerifi
          applicationArtifact, applicationIdentityContext, evidencePackageContextV2, evidenceEndorsementContext,
          createEvidenceEndorsement, verifyEvidenceEndorsements,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";
-import { Chargy, IsAChargeTransparencyRecord, parseMetrologicalEnergyToKWh, SessionVerificationResult } from "@open-charging-cloud/chargy-core";
+import { Chargy, IsAChargeTransparencyRecord, parseMetrologicalEnergyToKWh, SessionVerificationResult,
+         isDigitalCalibrationCertificateXml, verifyDigitalCalibrationCertificate, type IDCCTrustPolicy } from "@open-charging-cloud/chargy-core";
 import type { IChargeTransparencyRecord, ISessionVerificationDimensions } from "@open-charging-cloud/chargy-core";
 
 const result = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([]);
@@ -52,3 +54,10 @@ if (manifestSchemaV2.properties["@context"].const !== evidencePackageContextV2 |
 if (endorsementSchema.properties["@context"].const !== evidenceEndorsementContext ||
     typeof createEvidenceEndorsement !== "function" || typeof verifyEvidenceEndorsements !== "function")
     throw new Error("Missing packaged evidence endorsement schema or API");
+
+const probeDccXml = '<dcc:digitalCalibrationCertificate xmlns:dcc="https://ptb.de/dcc" schemaVersion="3.4.0-rc.4"/>';
+if (!isDigitalCalibrationCertificateXml(probeDccXml))
+    throw new Error("Expected PTB DCC XML root detection from packed package");
+const checkedDcc = await verifyDigitalCalibrationCertificate(probeDccXml, dccTrustJson as unknown as IDCCTrustPolicy);
+if (checkedDcc.status !== "schema-invalid" || checkedDcc.trusted)
+    throw new Error("Expected offline PTB DCC v3.4.0 XSD rejection on incomplete XML from packed package");

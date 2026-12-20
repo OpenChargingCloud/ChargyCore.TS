@@ -1,0 +1,11 @@
+{
+  "signaturePolicy": "RequireAllPresentValid",
+  "trustedKeys": [
+    {
+      "keyId": "dakks-v2g-p256",
+      "laboratoryCode": "D-K-14400-01-00",
+      "algorithm": "p256",
+      "spkiHex": "3059301306072a8648ce3d020106082a8648ce3d030107034200044d5ae32df1535ddcac1922530f1e6989e40d7fcfa5ec0da0d781cbc91b32a15c67d05218cb2dece91f88b68787a2fa05e26ff3ccf38772a7f100a4e7393ac852"
+    }
+  ]
+}

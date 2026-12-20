@@ -1,0 +1,378 @@
+{
+  "@id": "urn:ctr:dcc:hpc-connector-degradation",
+  "@context": [
+    "https://open.charging.cloud/contexts/CTR+json",
+    "https://open.charging.cloud/contexts/CTR-EV/v1+json"
+  ],
+  "begin": "2026-12-12T09:00:00.000Z",
+  "end": "2026-12-12T09:30:00.000Z",
+  "description": {
+    "de": "Alle OCMF-Ladevorgänge"
+  },
+  "contract": {
+    "@id": "DE-OCC-CHPC9902",
+    "type": "ISO15118"
+  },
+  "ocmf": {
+    "formatVersion": "1.0",
+    "gatewayInformation": "HPC-400-LC",
+    "gatewaySerial": "DE-HPC-METER-9902",
+    "gatewayVersion": "4.1.0",
+    "meterVendor": "HyperCharge Systems GmbH",
+    "meterModel": "HPC-400-LC",
+    "meterSerial": "DE-HPC-METER-9902",
+    "meterFirmware": "4.1.0"
+  },
+  "chargingSessions": [
+    {
+      "@id": "urn:session:dcc:hpc-connector-degradation",
+      "@context": "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json",
+      "begin": "2026-12-12T09:00:00.000Z",
+      "end": "2026-12-12T09:30:00.000Z",
+      "authorizationStart": {
+        "@id": "DE-OCC-CHPC9902",
+        "type": "ISO15118",
+        "identificationStatus": true,
+        "identificationFlags": []
+      },
+      "measurements": [
+        {
+          "name": "ENERGY_TOTAL",
+          "scale": 0,
+          "energyMeterId": "DE-HPC-METER-9902",
+          "@context": "https://open.charging.cloud/contexts/EnergyMeterSignatureFormats/OCMFv1.0+json",
+          "obis": "1-0:1.8.0",
+          "unit": "kWh",
+          "values": [
+            {
+              "timestamp": "2026-12-12T09:00:00.000+00:00",
+              "timeSync": "syncronized",
+              "transaction": "B",
+              "value": "84000",
+              "transactionType": "transaction",
+              "pagination": 202,
+              "status": "G",
+              "result": {
+                "status": "ValidSignature"
+              },
+              "ocmfDocument": {
+                "@context": "OCMF",
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"HPC-400-LC\",\"GS\":\"DE-HPC-METER-9902\",\"GV\":\"4.1.0\",\"PG\":\"T202\",\"MV\":\"HyperCharge Systems GmbH\",\"MM\":\"HPC-400-LC\",\"MS\":\"DE-HPC-METER-9902\",\"MF\":\"4.1.0\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CHPC9902\",\"RD\":[{\"TM\":\"2026-12-12T09:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":84000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-12T09:30:00,000+0000 S\",\"TX\":\"E\",\"RV\":84160.432,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}|{\"SA\":\"ECDSA-secp256r1-SHA256\",\"SD\":\"3046022100F12C1B6C1BA08866B0522C70A4C2F6679F28F4BFB409F486E88DDDF451CD590A022100943CEC74AD11C12C17ECEAF3F3B6E04B0D984B4BA80FE524AE2846520D69094C\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"HPC-400-LC\",\"GS\":\"DE-HPC-METER-9902\",\"GV\":\"4.1.0\",\"PG\":\"T202\",\"MV\":\"HyperCharge Systems GmbH\",\"MM\":\"HPC-400-LC\",\"MS\":\"DE-HPC-METER-9902\",\"MF\":\"4.1.0\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CHPC9902\",\"RD\":[{\"TM\":\"2026-12-12T09:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":84000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-12T09:30:00,000+0000 S\",\"TX\":\"E\",\"RV\":84160.432,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}",
+                "payload": {
+                  "FV": "1.0",
+                  "GI": "HPC-400-LC",
+                  "GS": "DE-HPC-METER-9902",
+                  "GV": "4.1.0",
+                  "PG": "T202",
+                  "MV": "HyperCharge Systems GmbH",
+                  "MM": "HPC-400-LC",
+                  "MS": "DE-HPC-METER-9902",
+                  "MF": "4.1.0",
+                  "IS": true,
+                  "IT": "ISO15118",
+                  "ID": "DE-OCC-CHPC9902",
+                  "RD": [
+                    {
+                      "TM": "2026-12-12T09:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 84000,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-12T09:30:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 84160.432,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    }
+                  ]
+                },
+                "signature": {
+                  "SA": "ECDSA-secp256r1-SHA256",
+                  "SD": "3046022100F12C1B6C1BA08866B0522C70A4C2F6679F28F4BFB409F486E88DDDF451CD590A022100943CEC74AD11C12C17ECEAF3F3B6E04B0D984B4BA80FE524AE2846520D69094C"
+                },
+                "hashAlgorithm": "SHA256",
+                "hashValue": "a8cd6a52ff8ce35f16e6da900f9ec22a16782c9d1032448daddc61a46a8d9824",
+                "publicKey": {
+                  "algorithm": "secp256r1",
+                  "encoding": "hex",
+                  "format": "XY",
+                  "value": "3059301306072a8648ce3d020106082a8648ce3d0301070342000421103b96b6e8e721a32e46332fcb9f2bdf802bb05d95f8f55c0d9fd51d0be654bd9a97cc1ef62a22fdb6429e7414a3d2c3827eae9d71540864ddaff4db277db0",
+                  "x": "21103b96b6e8e721a32e46332fcb9f2bdf802bb05d95f8f55c0d9fd51d0be654",
+                  "y": "bd9a97cc1ef62a22fdb6429e7414a3d2c3827eae9d71540864ddaff4db277db0"
+                },
+                "publicKeyEncoding": "hex",
+                "validationStatus": "ValidSignature",
+                "signatureRS": {
+                  "value": "3046022100F12C1B6C1BA08866B0522C70A4C2F6679F28F4BFB409F486E88DDDF451CD590A022100943CEC74AD11C12C17ECEAF3F3B6E04B0D984B4BA80FE524AE2846520D69094C",
+                  "r": "f12c1b6c1ba08866b0522c70a4c2f6679f28f4bfb409f486e88dddf451cd590a",
+                  "s": "943cec74ad11c12c17eceaf3f3b6e04b0d984b4ba80fe524ae2846520d69094c"
+                }
+              }
+            },
+            {
+              "timestamp": "2026-12-12T09:30:00.000+00:00",
+              "timeSync": "syncronized",
+              "transaction": "E",
+              "value": "84160.432",
+              "transactionType": "transaction",
+              "pagination": 202,
+              "status": "G",
+              "result": {
+                "status": "ValidSignature"
+              },
+              "ocmfDocument": {
+                "@context": "OCMF",
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"HPC-400-LC\",\"GS\":\"DE-HPC-METER-9902\",\"GV\":\"4.1.0\",\"PG\":\"T202\",\"MV\":\"HyperCharge Systems GmbH\",\"MM\":\"HPC-400-LC\",\"MS\":\"DE-HPC-METER-9902\",\"MF\":\"4.1.0\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CHPC9902\",\"RD\":[{\"TM\":\"2026-12-12T09:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":84000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-12T09:30:00,000+0000 S\",\"TX\":\"E\",\"RV\":84160.432,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}|{\"SA\":\"ECDSA-secp256r1-SHA256\",\"SD\":\"3046022100F12C1B6C1BA08866B0522C70A4C2F6679F28F4BFB409F486E88DDDF451CD590A022100943CEC74AD11C12C17ECEAF3F3B6E04B0D984B4BA80FE524AE2846520D69094C\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"HPC-400-LC\",\"GS\":\"DE-HPC-METER-9902\",\"GV\":\"4.1.0\",\"PG\":\"T202\",\"MV\":\"HyperCharge Systems GmbH\",\"MM\":\"HPC-400-LC\",\"MS\":\"DE-HPC-METER-9902\",\"MF\":\"4.1.0\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CHPC9902\",\"RD\":[{\"TM\":\"2026-12-12T09:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":84000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-12T09:30:00,000+0000 S\",\"TX\":\"E\",\"RV\":84160.432,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}",
+                "payload": {
+                  "FV": "1.0",
+                  "GI": "HPC-400-LC",
+                  "GS": "DE-HPC-METER-9902",
+                  "GV": "4.1.0",
+                  "PG": "T202",
+                  "MV": "HyperCharge Systems GmbH",
+                  "MM": "HPC-400-LC",
+                  "MS": "DE-HPC-METER-9902",
+                  "MF": "4.1.0",
+                  "IS": true,
+                  "IT": "ISO15118",
+                  "ID": "DE-OCC-CHPC9902",
+                  "RD": [
+                    {
+                      "TM": "2026-12-12T09:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 84000,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-12T09:30:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 84160.432,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    }
+                  ]
+                },
+                "signature": {
+                  "SA": "ECDSA-secp256r1-SHA256",
+                  "SD": "3046022100F12C1B6C1BA08866B0522C70A4C2F6679F28F4BFB409F486E88DDDF451CD590A022100943CEC74AD11C12C17ECEAF3F3B6E04B0D984B4BA80FE524AE2846520D69094C"
+                },
+                "hashAlgorithm": "SHA256",
+                "hashValue": "a8cd6a52ff8ce35f16e6da900f9ec22a16782c9d1032448daddc61a46a8d9824",
+                "publicKey": {
+                  "algorithm": "secp256r1",
+                  "encoding": "hex",
+                  "format": "XY",
+                  "value": "3059301306072a8648ce3d020106082a8648ce3d0301070342000421103b96b6e8e721a32e46332fcb9f2bdf802bb05d95f8f55c0d9fd51d0be654bd9a97cc1ef62a22fdb6429e7414a3d2c3827eae9d71540864ddaff4db277db0",
+                  "x": "21103b96b6e8e721a32e46332fcb9f2bdf802bb05d95f8f55c0d9fd51d0be654",
+                  "y": "bd9a97cc1ef62a22fdb6429e7414a3d2c3827eae9d71540864ddaff4db277db0"
+                },
+                "publicKeyEncoding": "hex",
+                "validationStatus": "ValidSignature",
+                "signatureRS": {
+                  "value": "3046022100F12C1B6C1BA08866B0522C70A4C2F6679F28F4BFB409F486E88DDDF451CD590A022100943CEC74AD11C12C17ECEAF3F3B6E04B0D984B4BA80FE524AE2846520D69094C",
+                  "r": "f12c1b6c1ba08866b0522c70a4c2f6679f28f4bfb409f486e88dddf451cd590a",
+                  "s": "943cec74ad11c12c17eceaf3f3b6e04b0d984b4ba80fe524ae2846520d69094c"
+                }
+              }
+            }
+          ],
+          "clockId": "urn:clock:meter:9902"
+        }
+      ],
+      "EVSEId": "DE*OCC*E9902*1",
+      "chargingStationId": "urn:station:occ:9902",
+      "electricVehicleId": "urn:ev:driver:800v",
+      "evMeasurements": [
+        {
+          "energyMeterId": "EV-INLET-800V-01",
+          "electricVehicleId": "urn:ev:driver:800v",
+          "name": "EV_ENERGY_CHARGED",
+          "obis": "1-0:1.8.0*255",
+          "valueType": "counter",
+          "measuringPoint": "inlet",
+          "direction": "charge",
+          "clockId": "urn:clock:meter:9902",
+          "independentOfEVSE": true,
+          "verifyChain": true,
+          "values": [
+            {
+              "timestamp": "2026-12-12T09:00:00.000Z",
+              "value": "(12000.000 ±0.000) kWh, k=2",
+              "trigger": "B",
+              "contextTelemetry": {
+                "current": "400 A",
+                "voltage": "800 V",
+                "batteryTemperature": "301.15 K"
+              },
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:dcc:hpc-connector-degradation",
+                "electricVehicleId": "urn:ev:driver:800v",
+                "chargingStationId": "urn:station:occ:9902",
+                "seriesHash": "sha256:fd4aa4504e0ece1dc8deaa2745976eead20dea3505d463c463c85e7737e60b59"
+              },
+              "previousValueHash": null,
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:800v",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEUCIQDLK26Ut/neBmj3oZpAf+xdSDk9aMnxKIUb6ryrN7ETwAIgU7SYMZgXvQEatLn3qWOY0TWZpQMxSyASDIrAGX0JJPY="
+                }
+              ]
+            },
+            {
+              "timestamp": "2026-12-12T09:30:00.000Z",
+              "value": "(12160.000 ±0.480) kWh, k=2",
+              "trigger": "E",
+              "contextTelemetry": {
+                "current": "400 A",
+                "voltage": "800 V",
+                "batteryTemperature": "308.15 K"
+              },
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:dcc:hpc-connector-degradation",
+                "electricVehicleId": "urn:ev:driver:800v",
+                "chargingStationId": "urn:station:occ:9902",
+                "seriesHash": "sha256:fd4aa4504e0ece1dc8deaa2745976eead20dea3505d463c463c85e7737e60b59"
+              },
+              "previousValueHash": "sha256:d3e28c7ad335dc70433c6f073a0baa0bdddde536253e81ad13f4272ef1415b93",
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:800v",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEQCIDP9VkfWcYo3pD8+gBBf3lM48ddgCp10kgDOn9L5jl0NAiAH2hOzMXC1cA1nl5fkzceyGFDm6P2o9y55GfYvPI3XAg=="
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "evReconciliation": {
+        "stationEnergyMeterId": "DE-HPC-METER-9902",
+        "evPrimaryEnergyMeterId": "EV-INLET-800V-01",
+        "directions": {
+          "charge": {
+            "stationEnergy": "160.432 kWh",
+            "evEnergy": "160 kWh",
+            "estimatedCableLoss": "0.432 kWh",
+            "verdict": "unknown"
+          }
+        },
+        "connectorDiagnostics": {
+          "estimatedContactAndCableResistance": "(6.50 ±0.20) mΩ, k=2",
+          "maxCurrentObserved": "400 A"
+        }
+      }
+    }
+  ],
+  "certainty": 1,
+  "status": "ValidSignature",
+  "chargingStations": [
+    {
+      "@id": "urn:station:occ:9902",
+      "energyMeters": [
+        {
+          "@id": "DE-HPC-METER-9902",
+          "manufacturer": {
+            "name": "HyperCharge Systems GmbH"
+          },
+          "model": {
+            "name": "HPC-400-LC"
+          },
+          "firmware": {
+            "version": "4.1.0"
+          },
+          "hardware": {
+            "serialNumber": "DE-HPC-METER-9902"
+          },
+          "powerType": "DC",
+          "dccHash": "sha256:2fa9bb1c9eece8cf84ca8027e0abf5fe53d90b57aa43f3ea022594b54457f80c"
+        }
+      ]
+    }
+  ],
+  "electricVehicles": [
+    {
+      "@id": "urn:ev:driver:800v",
+      "role": "consumerVehicle",
+      "clockId": "urn:clock:meter:9902",
+      "energyMeters": [
+        {
+          "@id": "EV-INLET-800V-01",
+          "measuringPoint": "inlet",
+          "calibrated": true,
+          "estimatedRelativeUncertainty": "0.3 %",
+          "publicKeyIds": [
+            "urn:key:ev:800v"
+          ]
+        }
+      ],
+      "publicKeys": [
+        {
+          "@id": "urn:key:ev:800v",
+          "subject": "urn:ev:driver:800v",
+          "certificateRole": "oem-measurement",
+          "keyUsage": [
+            "signEVMeasurements"
+          ],
+          "algorithm": "ECDSA-secp256r1",
+          "encodings": [
+            "raw",
+            "hex"
+          ],
+          "value": "047fb08c09c0a8680c94eddd3feabf784f07950ffcd4011655cf43761492ddf5df3470395f1724b0f4c1b7cf06f27bca72351da27d2ce211340a9e9baa85f35c83"
+        }
+      ]
+    }
+  ]
+}

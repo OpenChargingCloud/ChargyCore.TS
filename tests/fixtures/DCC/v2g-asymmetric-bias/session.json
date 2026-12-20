@@ -1,0 +1,679 @@
+{
+  "@id": "urn:ctr:dcc:v2g-asymmetric-bias",
+  "@context": [
+    "https://open.charging.cloud/contexts/CTR+json",
+    "https://open.charging.cloud/contexts/CTR-EV/v1+json"
+  ],
+  "begin": "2026-12-15T18:00:00.000Z",
+  "end": "2026-12-15T20:00:00.000Z",
+  "description": {
+    "de": "Alle OCMF-Ladevorgänge"
+  },
+  "contract": {
+    "@id": "DE-OCC-CV2G7703",
+    "type": "ISO15118"
+  },
+  "ocmf": {
+    "formatVersion": "1.0",
+    "gatewayInformation": "GB-V2G-30",
+    "gatewaySerial": "DE-V2G-METER-7703",
+    "gatewayVersion": "3.0.2",
+    "meterVendor": "GridBridge Metering AG",
+    "meterModel": "GB-V2G-30",
+    "meterSerial": "DE-V2G-METER-7703",
+    "meterFirmware": "3.0.2"
+  },
+  "chargingSessions": [
+    {
+      "@id": "urn:session:dcc:v2g-asymmetric-bias",
+      "@context": "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json",
+      "begin": "2026-12-15T18:00:00.000Z",
+      "end": "2026-12-15T20:00:00.000Z",
+      "authorizationStart": {
+        "@id": "DE-OCC-CV2G7703",
+        "type": "ISO15118",
+        "identificationStatus": true,
+        "identificationFlags": []
+      },
+      "measurements": [
+        {
+          "name": "ENERGY_TOTAL",
+          "scale": 0,
+          "energyMeterId": "DE-V2G-METER-7703",
+          "@context": "https://open.charging.cloud/contexts/EnergyMeterSignatureFormats/OCMFv1.0+json",
+          "obis": "1-0:1.8.0",
+          "unit": "kWh",
+          "values": [
+            {
+              "timestamp": "2026-12-15T18:00:00.000+00:00",
+              "timeSync": "syncronized",
+              "transaction": "B",
+              "value": "5000",
+              "transactionType": "transaction",
+              "pagination": 303,
+              "status": "G",
+              "result": {
+                "status": "ValidSignature"
+              },
+              "ocmfDocument": {
+                "@context": "OCMF",
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}|{\"SA\":\"ECDSA-secp256r1-SHA256\",\"SD\":\"304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}",
+                "payload": {
+                  "FV": "1.0",
+                  "GI": "GB-V2G-30",
+                  "GS": "DE-V2G-METER-7703",
+                  "GV": "3.0.2",
+                  "PG": "T303",
+                  "MV": "GridBridge Metering AG",
+                  "MM": "GB-V2G-30",
+                  "MS": "DE-V2G-METER-7703",
+                  "MF": "3.0.2",
+                  "IS": true,
+                  "IT": "ISO15118",
+                  "ID": "DE-OCC-CV2G7703",
+                  "RD": [
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 5000,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 5050.7,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 2000,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 2049.3,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    }
+                  ]
+                },
+                "signature": {
+                  "SA": "ECDSA-secp256r1-SHA256",
+                  "SD": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25"
+                },
+                "hashAlgorithm": "SHA256",
+                "hashValue": "15331aa8139ab11cf161726dc1e47be44e01678133ceeed687bb356e515af9c2",
+                "publicKey": {
+                  "algorithm": "secp256r1",
+                  "encoding": "hex",
+                  "format": "XY",
+                  "value": "3059301306072a8648ce3d020106082a8648ce3d0301070342000410fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243",
+                  "x": "10fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f",
+                  "y": "6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243"
+                },
+                "publicKeyEncoding": "hex",
+                "validationStatus": "ValidSignature",
+                "signatureRS": {
+                  "value": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25",
+                  "r": "3761bdb5a5c91fd5d99ef1bcdd7236f03e6f04ee4c64ae86628298c448b944b1",
+                  "s": "593945ee2cc33d591ed627423baf00f22721103d2487f639c70357cf543bcf25"
+                }
+              }
+            },
+            {
+              "timestamp": "2026-12-15T20:00:00.000+00:00",
+              "timeSync": "syncronized",
+              "transaction": "E",
+              "value": "5050.7",
+              "transactionType": "transaction",
+              "pagination": 303,
+              "status": "G",
+              "result": {
+                "status": "ValidSignature"
+              },
+              "ocmfDocument": {
+                "@context": "OCMF",
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}|{\"SA\":\"ECDSA-secp256r1-SHA256\",\"SD\":\"304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}",
+                "payload": {
+                  "FV": "1.0",
+                  "GI": "GB-V2G-30",
+                  "GS": "DE-V2G-METER-7703",
+                  "GV": "3.0.2",
+                  "PG": "T303",
+                  "MV": "GridBridge Metering AG",
+                  "MM": "GB-V2G-30",
+                  "MS": "DE-V2G-METER-7703",
+                  "MF": "3.0.2",
+                  "IS": true,
+                  "IT": "ISO15118",
+                  "ID": "DE-OCC-CV2G7703",
+                  "RD": [
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 5000,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 5050.7,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 2000,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 2049.3,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    }
+                  ]
+                },
+                "signature": {
+                  "SA": "ECDSA-secp256r1-SHA256",
+                  "SD": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25"
+                },
+                "hashAlgorithm": "SHA256",
+                "hashValue": "15331aa8139ab11cf161726dc1e47be44e01678133ceeed687bb356e515af9c2",
+                "publicKey": {
+                  "algorithm": "secp256r1",
+                  "encoding": "hex",
+                  "format": "XY",
+                  "value": "3059301306072a8648ce3d020106082a8648ce3d0301070342000410fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243",
+                  "x": "10fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f",
+                  "y": "6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243"
+                },
+                "publicKeyEncoding": "hex",
+                "validationStatus": "ValidSignature",
+                "signatureRS": {
+                  "value": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25",
+                  "r": "3761bdb5a5c91fd5d99ef1bcdd7236f03e6f04ee4c64ae86628298c448b944b1",
+                  "s": "593945ee2cc33d591ed627423baf00f22721103d2487f639c70357cf543bcf25"
+                }
+              }
+            }
+          ],
+          "clockId": "urn:clock:meter:7703"
+        },
+        {
+          "name": "ENERGY_DISCHARGED",
+          "scale": 0,
+          "energyMeterId": "DE-V2G-METER-7703",
+          "@context": "https://open.charging.cloud/contexts/EnergyMeterSignatureFormats/OCMFv1.0+json",
+          "obis": "1-0:2.8.0",
+          "unit": "kWh",
+          "values": [
+            {
+              "timestamp": "2026-12-15T18:00:00.000+00:00",
+              "timeSync": "syncronized",
+              "transaction": "B",
+              "value": "2000",
+              "transactionType": "transaction",
+              "pagination": 303,
+              "status": "G",
+              "result": {
+                "status": "ValidSignature"
+              },
+              "ocmfDocument": {
+                "@context": "OCMF",
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}|{\"SA\":\"ECDSA-secp256r1-SHA256\",\"SD\":\"304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}",
+                "payload": {
+                  "FV": "1.0",
+                  "GI": "GB-V2G-30",
+                  "GS": "DE-V2G-METER-7703",
+                  "GV": "3.0.2",
+                  "PG": "T303",
+                  "MV": "GridBridge Metering AG",
+                  "MM": "GB-V2G-30",
+                  "MS": "DE-V2G-METER-7703",
+                  "MF": "3.0.2",
+                  "IS": true,
+                  "IT": "ISO15118",
+                  "ID": "DE-OCC-CV2G7703",
+                  "RD": [
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 5000,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 5050.7,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 2000,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 2049.3,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    }
+                  ]
+                },
+                "signature": {
+                  "SA": "ECDSA-secp256r1-SHA256",
+                  "SD": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25"
+                },
+                "hashAlgorithm": "SHA256",
+                "hashValue": "15331aa8139ab11cf161726dc1e47be44e01678133ceeed687bb356e515af9c2",
+                "publicKey": {
+                  "algorithm": "secp256r1",
+                  "encoding": "hex",
+                  "format": "XY",
+                  "value": "3059301306072a8648ce3d020106082a8648ce3d0301070342000410fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243",
+                  "x": "10fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f",
+                  "y": "6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243"
+                },
+                "publicKeyEncoding": "hex",
+                "validationStatus": "ValidSignature",
+                "signatureRS": {
+                  "value": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25",
+                  "r": "3761bdb5a5c91fd5d99ef1bcdd7236f03e6f04ee4c64ae86628298c448b944b1",
+                  "s": "593945ee2cc33d591ed627423baf00f22721103d2487f639c70357cf543bcf25"
+                }
+              }
+            },
+            {
+              "timestamp": "2026-12-15T20:00:00.000+00:00",
+              "timeSync": "syncronized",
+              "transaction": "E",
+              "value": "2049.3",
+              "transactionType": "transaction",
+              "pagination": 303,
+              "status": "G",
+              "result": {
+                "status": "ValidSignature"
+              },
+              "ocmfDocument": {
+                "@context": "OCMF",
+                "raw": "OCMF|{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}|{\"SA\":\"ECDSA-secp256r1-SHA256\",\"SD\":\"304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25\"}",
+                "rawPayload": "{\"FV\":\"1.0\",\"GI\":\"GB-V2G-30\",\"GS\":\"DE-V2G-METER-7703\",\"GV\":\"3.0.2\",\"PG\":\"T303\",\"MV\":\"GridBridge Metering AG\",\"MM\":\"GB-V2G-30\",\"MS\":\"DE-V2G-METER-7703\",\"MF\":\"3.0.2\",\"IS\":true,\"IT\":\"ISO15118\",\"ID\":\"DE-OCC-CV2G7703\",\"RD\":[{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":5000,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":5050.7,\"RI\":\"1-0:1.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T18:00:00,000+0000 S\",\"TX\":\"B\",\"RV\":2000,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"},{\"TM\":\"2026-12-15T20:00:00,000+0000 S\",\"TX\":\"E\",\"RV\":2049.3,\"RI\":\"1-0:2.8.0\",\"RU\":\"kWh\",\"ST\":\"G\"}]}",
+                "payload": {
+                  "FV": "1.0",
+                  "GI": "GB-V2G-30",
+                  "GS": "DE-V2G-METER-7703",
+                  "GV": "3.0.2",
+                  "PG": "T303",
+                  "MV": "GridBridge Metering AG",
+                  "MM": "GB-V2G-30",
+                  "MS": "DE-V2G-METER-7703",
+                  "MF": "3.0.2",
+                  "IS": true,
+                  "IT": "ISO15118",
+                  "ID": "DE-OCC-CV2G7703",
+                  "RD": [
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 5000,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 5050.7,
+                      "RI": "1-0:1.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T18:00:00,000+0000 S",
+                      "TX": "B",
+                      "RV": 2000,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    },
+                    {
+                      "TM": "2026-12-15T20:00:00,000+0000 S",
+                      "TX": "E",
+                      "RV": 2049.3,
+                      "RI": "1-0:2.8.0",
+                      "RU": "kWh",
+                      "ST": "G"
+                    }
+                  ]
+                },
+                "signature": {
+                  "SA": "ECDSA-secp256r1-SHA256",
+                  "SD": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25"
+                },
+                "hashAlgorithm": "SHA256",
+                "hashValue": "15331aa8139ab11cf161726dc1e47be44e01678133ceeed687bb356e515af9c2",
+                "publicKey": {
+                  "algorithm": "secp256r1",
+                  "encoding": "hex",
+                  "format": "XY",
+                  "value": "3059301306072a8648ce3d020106082a8648ce3d0301070342000410fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243",
+                  "x": "10fd3ccac8f0b7c479ff567ed6addf7b49bd1a7c32fc1095e506c65683954a7f",
+                  "y": "6a9a1f53bfe2710c769345714c6008ec51ad60be999338990a5d71978db9c243"
+                },
+                "publicKeyEncoding": "hex",
+                "validationStatus": "ValidSignature",
+                "signatureRS": {
+                  "value": "304402203761BDB5A5C91FD5D99EF1BCDD7236F03E6F04EE4C64AE86628298C448B944B10220593945EE2CC33D591ED627423BAF00F22721103D2487F639C70357CF543BCF25",
+                  "r": "3761bdb5a5c91fd5d99ef1bcdd7236f03e6f04ee4c64ae86628298c448b944b1",
+                  "s": "593945ee2cc33d591ed627423baf00f22721103d2487f639c70357cf543bcf25"
+                }
+              }
+            }
+          ],
+          "clockId": "urn:clock:meter:7703"
+        }
+      ],
+      "EVSEId": "DE*OCC*E7703*1",
+      "chargingStationId": "urn:station:occ:7703",
+      "electricVehicleId": "urn:ev:v2g:7703",
+      "evMeasurements": [
+        {
+          "energyMeterId": "EV-V2G-REF-7703",
+          "electricVehicleId": "urn:ev:v2g:7703",
+          "name": "EV_ENERGY_CHARGED",
+          "obis": "1-0:1.8.0*255",
+          "valueType": "counter",
+          "measuringPoint": "referenceMeter",
+          "direction": "charge",
+          "clockId": "urn:clock:meter:7703",
+          "independentOfEVSE": true,
+          "verifyChain": true,
+          "values": [
+            {
+              "timestamp": "2026-12-15T18:00:00.000Z",
+              "value": "(3000.000 ±0.000) kWh, k=2",
+              "trigger": "B",
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:dcc:v2g-asymmetric-bias",
+                "electricVehicleId": "urn:ev:v2g:7703",
+                "chargingStationId": "urn:station:occ:7703",
+                "seriesHash": "sha256:2a820b325fa01a578d4ceee8782feb6289a2080a4f048461602c6ff07350e692"
+              },
+              "previousValueHash": null,
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:v2g:7703",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEYCIQCbgNwbkY3RRcWquhn58swDYfvBO/+DkWvfA3ZBLuMCLQIhAJkZkkeO681EzylRAP+4zwG//B0FBl/8+bhmLSNSe/tt"
+                }
+              ]
+            },
+            {
+              "timestamp": "2026-12-15T20:00:00.000Z",
+              "value": "(3050.000 ±0.100) kWh, k=2",
+              "trigger": "E",
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:dcc:v2g-asymmetric-bias",
+                "electricVehicleId": "urn:ev:v2g:7703",
+                "chargingStationId": "urn:station:occ:7703",
+                "seriesHash": "sha256:2a820b325fa01a578d4ceee8782feb6289a2080a4f048461602c6ff07350e692"
+              },
+              "previousValueHash": "sha256:d9c124d825af79804a1ee32369872eba84eb81b77b366f2bc905512fcf88b64e",
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:v2g:7703",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEUCIDBE2GR83k+/0xa80lkGky9GuLW8gFNxxFozUFT3hSRbAiEAgLHQGNgIP/oqJrlkxIowdZZtTrGZHLZLZt3aL+oTpfg="
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "energyMeterId": "EV-V2G-REF-7703",
+          "electricVehicleId": "urn:ev:v2g:7703",
+          "name": "EV_ENERGY_DISCHARGED",
+          "obis": "1-0:2.8.0*255",
+          "valueType": "counter",
+          "measuringPoint": "referenceMeter",
+          "direction": "discharge",
+          "clockId": "urn:clock:meter:7703",
+          "independentOfEVSE": true,
+          "verifyChain": true,
+          "values": [
+            {
+              "timestamp": "2026-12-15T18:00:00.000Z",
+              "value": "(1000.000 ±0.000) kWh, k=2",
+              "trigger": "B",
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:dcc:v2g-asymmetric-bias",
+                "electricVehicleId": "urn:ev:v2g:7703",
+                "chargingStationId": "urn:station:occ:7703",
+                "seriesHash": "sha256:0447d08831ee5770b2cca387669241c5bdc4903faefd74ab409e894601d506af"
+              },
+              "previousValueHash": null,
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:v2g:7703",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEYCIQDYKGqPK0DXgnMX8t6yo5Met0z4UFOqj01uwI6+sC5v3gIhAIEN3dkPrJT44VYMUfXJYkvMtiAF/Qj9bSOz/XRNL98Q"
+                }
+              ]
+            },
+            {
+              "timestamp": "2026-12-15T20:00:00.000Z",
+              "value": "(1050.000 ±0.100) kWh, k=2",
+              "trigger": "E",
+              "signatureContext": {
+                "version": 1,
+                "receipt": "measurement",
+                "sessionId": "urn:session:dcc:v2g-asymmetric-bias",
+                "electricVehicleId": "urn:ev:v2g:7703",
+                "chargingStationId": "urn:station:occ:7703",
+                "seriesHash": "sha256:0447d08831ee5770b2cca387669241c5bdc4903faefd74ab409e894601d506af"
+              },
+              "previousValueHash": "sha256:78c2f8bae67f734b3b375ca8687b54b260eb78596fbf402c4897891a2f666227",
+              "signatures": [
+                {
+                  "keyId": "urn:key:ev:v2g:7703",
+                  "signerRole": "electricVehicle",
+                  "certificateRole": "oem-measurement",
+                  "algorithm": "ECDSA-secp256r1-SHA256",
+                  "signedData": {
+                    "excludedProperties": [
+                      "signatures",
+                      "stationCountersignatures",
+                      "result"
+                    ],
+                    "encodings": [
+                      "JSON",
+                      "JCS",
+                      "UTF-8"
+                    ]
+                  },
+                  "encodings": [
+                    "Ecdsa-Sig-Value",
+                    "DER",
+                    "base64"
+                  ],
+                  "value": "MEQCIFqu8Xwy6M5QNDNjC3VG9zK0DnoJs524ryu3ojio1+XwAiBYZ0wNYZDEeEASjXLnRX27ghg3fCYdGYNqPUUFuv6UGQ=="
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "evReconciliation": {
+        "stationEnergyMeterId": "DE-V2G-METER-7703",
+        "evPrimaryEnergyMeterId": "EV-V2G-REF-7703",
+        "directions": {
+          "charge": {
+            "stationEnergy": "50.7 kWh",
+            "evEnergy": "50 kWh",
+            "residual": "0.7 kWh",
+            "verdict": "unknown"
+          },
+          "discharge": {
+            "stationEnergy": "49.3 kWh",
+            "evEnergy": "50 kWh",
+            "residual": "0.7 kWh",
+            "verdict": "unknown"
+          }
+        }
+      }
+    }
+  ],
+  "certainty": 1,
+  "status": "ValidSignature",
+  "chargingStations": [
+    {
+      "@id": "urn:station:occ:7703",
+      "energyMeters": [
+        {
+          "@id": "DE-V2G-METER-7703",
+          "manufacturer": {
+            "name": "GridBridge Metering AG"
+          },
+          "model": {
+            "name": "GB-V2G-30"
+          },
+          "firmware": {
+            "version": "3.0.2"
+          },
+          "hardware": {
+            "serialNumber": "DE-V2G-METER-7703"
+          },
+          "powerType": "DC",
+          "dccHash": "sha256:5f5c0f2673bfd9832f2808d4671f0fb12c6445429a8f07cb1a74adbe81dddd7d"
+        }
+      ]
+    }
+  ],
+  "electricVehicles": [
+    {
+      "@id": "urn:ev:v2g:7703",
+      "role": "referenceVehicle",
+      "clockId": "urn:clock:meter:7703",
+      "energyMeters": [
+        {
+          "@id": "EV-V2G-REF-7703",
+          "measuringPoint": "referenceMeter",
+          "calibrated": true,
+          "estimatedRelativeUncertainty": "(0.0 ±0.20) %, k=2",
+          "publicKeyIds": [
+            "urn:key:ev:v2g:7703"
+          ]
+        }
+      ],
+      "publicKeys": [
+        {
+          "@id": "urn:key:ev:v2g:7703",
+          "subject": "urn:ev:v2g:7703",
+          "certificateRole": "iso15118-20-vehicle",
+          "keyUsage": [
+            "signEVMeasurements"
+          ],
+          "algorithm": "ECDSA-secp256r1",
+          "encodings": [
+            "raw",
+            "hex"
+          ],
+          "value": "040283d68a0d6c26252dcbbc2c65e3c58cfa8025bd9ac039d3dae228ed53a7d3196cc6ea5b34b0e724daede525db1ff775191375c081feafcced6995e1a95ff8d3"
+        }
+      ]
+    }
+  ]
+}

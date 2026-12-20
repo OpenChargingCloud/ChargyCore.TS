@@ -2218,6 +2218,49 @@
       ]
     },
     {
+      "id": "CHARGY-DCC-001",
+      "category": "metrology",
+      "requirement": {
+        "en": "Verify PTB DCC v3.4.0 / D-SI v2.3.0 XML certificates offline against pinned laboratory keys, hash references, meter serial/model/firmware identity, validity intervals and operating ranges; reject understated uncertainties and derive authenticated GUM energy balances, V2G import/export bias and 4-wire connector degradation only from verified certificates.",
+        "de": "PTB-DCC-v3.4.0-/D-SI-v2.3.0-XML-Zertifikate offline gegen festgelegte Laborschlüssel, Hashverweise, Zähler-Seriennummer/Modell/Firmware, Gültigkeitszeiträume und Betriebsbereiche prüfen; zu klein angegebene Unsicherheiten ablehnen und authentifizierte GUM-Energiebilanzen, asymmetrische V2G-Fehlerkurven und 4-Leiter-Steckerdegradation nur aus bestätigten Zertifikaten ableiten."
+      },
+      "threats": [
+        "T-03",
+        "T-07"
+      ],
+      "implementation": [
+        "src/DCCVerification.ts",
+        "src/EVReconciliation.ts",
+        "src/EVMeasurementVerification.ts",
+        "src/chargy.ts"
+      ],
+      "fixtures": [
+        "tests/fixtures/DCC/dc-overbilling-60kwh/session.json",
+        "tests/fixtures/DCC/dc-overbilling-60kwh/station-meter-dcc.xml",
+        "tests/fixtures/DCC/dc-overbilling-60kwh/ev-inlet-meter-dcc.xml",
+        "tests/fixtures/DCC/dc-overbilling-60kwh/dcc-trust-policy.json",
+        "tests/fixtures/DCC/hpc-connector-degradation/session.json",
+        "tests/fixtures/DCC/hpc-connector-degradation/hpc-station-cable-dcc.xml",
+        "tests/fixtures/DCC/hpc-connector-degradation/dcc-trust-policy.json",
+        "tests/fixtures/DCC/v2g-asymmetric-bias/session.json",
+        "tests/fixtures/DCC/v2g-asymmetric-bias/v2g-station-meter-dcc.xml",
+        "tests/fixtures/DCC/v2g-asymmetric-bias/dcc-trust-policy.json"
+      ],
+      "tests": [
+        {
+          "file": "tests/DCCVerification.tests.ts",
+          "cases": [
+            "Scenario 1 (60 kWh DC overbilling): shrinks the GUM guard band from 'indeterminate' to 'nonConforming' using verified hybrid & P-256 DCCs",
+            "Scenario 2 (400 A HPC connector degradation): detects 6.50 mΩ live loop resistance against (1.10 ±0.05) mΩ DCC calibration (864 W contact heating)",
+            "Scenario 3 (Bidirectional V2G asymmetric bias): exposes +1.4 % import / -1.4 % export calibration curve (2.8 % round-trip driver disadvantage)",
+            "enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection",
+            "rejects substituted DCCs (serial, manufacturer, model, firmware mismatch), expired/not-yet-valid certificates, out-of-range operation, and understated uncertainty",
+            "supports PEM & raw key descriptors, nested subItems, D-SI lists, ppm/one units, absolute energy uncertainty, inline dccXml, and standalone DCC handling in Chargy"
+          ]
+        }
+      ]
+    },
+    {
       "id": "CHARGY-REPORT-001",
       "category": "audit",
       "requirement": {
