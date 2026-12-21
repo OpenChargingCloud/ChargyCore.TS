@@ -11,7 +11,19 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.25.1 was released on npm on 2026-12-19.** This patch release is built from a clean
+**0.26.0 is prepared for release.** This minor release adds offline verification
+of PTB Digital Calibration Certificates (**DCC v3.4.0 / D-SI v2.3.0** XML and
+binary `mCBOR-DCC` with RFC 9052 `COSE_Sign` Tag `98`, classical, post-quantum
+`ML-DSA` / `HashML-DSA` / `SLH-DSA` / `HashSLH-DSA` and RFC 10073 hybrid
+composite signatures via `@vanaheimr/dcc` `^0.3.0`), **Verification Report v5**
+(`./verification-report-v5.schema.json`) with VEP policy binding and offline
+replay, DOM-free DCC session detail summaries (`buildDCCSessionDetailSummary`)
+and localized `DCC_*` diagnostic codes. Reports and packages created without
+`dccTrust` stay byte-identical to v1–v4; decoders up to 0.25.1 reject v5
+reports and archives (see the
+[changelog](CHANGELOG.md#0260---2026-12-21)).
+
+0.25.1 was released on npm on 2026-12-19. This patch release is built from a clean
 checkout, so the published package can be rebuilt byte for byte from its tag
 again: the source maps of 0.24.0 to 0.25.0 embedded two sources with CRLF line
 endings. Chargy Core's own code and API are unchanged; `file-type` moves to
@@ -121,6 +133,11 @@ Currently supported formats include:
   - **Hybrid Post-Quantum Cryptography** with ML-DSA and Ed25519, Ed448 or ECDSA P-384
     ([five composite signature profiles](documentation/OCMF/README.md#hybrid-ocmf-signatures))
 - **Porsche Charging Data Format (PCDF)**
+- **PTB Digital Calibration Certificates (DCC v3.4.0 / D-SI v2.3.0)** as
+  companion XML (W3C XMLDSig) or deterministic binary `mCBOR-DCC` (`COSE_Sign`
+  CBOR Tag `98` / Tag `55799`), verified offline against pinned laboratory keys
+  for GUM energy-balance uncertainty budgets, V2G import/export bias curves and
+  4-wire HPC connector resistance diagnostics
 
 Detailed per-format documentation (data structures, signed payloads and signature verification) is available in [`documentation/`](documentation/README.md).
 
@@ -281,7 +298,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.25.1 was released on npm on 2026-12-19. The commands below record the release
+Version 0.26.0 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -304,10 +321,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.25.1 -m "v0.25.1"
-git push origin master v0.25.1
-git push git1 master v0.25.1
-git push git2 master v0.25.1
+git tag -s v0.26.0 -m "v0.26.0"
+git push origin master v0.26.0
+git push git1 master v0.26.0
+git push git2 master v0.26.0
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -315,10 +332,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.25.1.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.26.0.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.25.1` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.26.0` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. The proof verifier loads
 `@open-charging-cloud/wwcp-poi` `^0.8.0` on demand as an optional dependency.

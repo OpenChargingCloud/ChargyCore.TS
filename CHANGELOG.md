@@ -10,6 +10,71 @@ versions and are always listed first below.
 ## [Unreleased]
 
 
+## [0.26.0] - 2026-12-21
+
+### Added
+
+- **Offline PTB Digital Calibration Certificate (DCC v3.4.0 / D-SI v2.3.0)
+  verification (`src/DCCVerification.ts`, `@vanaheimr/dcc@^0.3.0`):**
+  - `verifyDigitalCalibrationCertificate`, `verifySessionDCCs`,
+    `evaluateDCCEnergyBalance`, `snapshotDCCTrustPolicy`, `computeDCCSha256`,
+    `normalizeExpectedDccHash`, `isDigitalCalibrationCertificate`,
+    `isDigitalCalibrationCertificateXml` and
+    `isDigitalCalibrationCertificateMcbor`; requirement `CHARGY-DCC-001` and
+    property invariants `CHARGY-INV-013` and `CHARGY-INV-014`.
+  - Verifies both standard PTB DCC-XML (W3C XMLDSig) and deterministic binary
+    `mCBOR-DCC (v1)` (`application/vnd.ptb.dcc+cbor`, RFC 9052 `COSE_Sign` CBOR
+    Tag `98` and Self-Described CBOR Tag `55799`, including preserved canonical
+    XMLDSig blocks) strictly offline against caller-pinned laboratory public
+    keys (zero TOFU, XXE/DTD prohibited).
+  - Supports classical (`p256`, `p384`, `p521`, `ed25519`, `ed448`, RSA),
+    post-quantum (`ML-DSA`, `HashML-DSA`, `SLH-DSA`, RFC 9909 `HashSLH-DSA`),
+    dual-hybrid co-signatures and all 18 RFC 10073 hybrid composite profiles
+    under `RequireAllPresentValid`, `RequirePostQuantum` and `RequireHybrid`.
+  - Enforces `dccHash` SHA-256 pinning, meter serial/manufacturer/model/firmware
+    binding (including nested `subItems`), calibration validity windows and
+    `maxCalibrationAgeDays`, operating range intervals (`current`, `voltage`,
+    `power`, `temperature`) and anti-understatement of declared uncertainties.
+  - Derives authenticated GUM energy-balance uncertainty budgets, bidirectional
+    V2G import/export systematic bias curves (`v2gRoundTripBiasPercent`,
+    `estimatedStationSystematicBiasKWh`, `biasCorrectedResidualKWh`) and 4-wire
+    DC cable / HPC connector resistance degradation diagnostics
+    (`peakExcessHeatPowerWatts`, `estimatedUncompensatedLossKWh`).
+  - `Chargy.DetectAndConvertContentFormat` auto-detects companion PTB DCC XML
+    and binary `.mcbor` / `.cbor` certificates across multi-file, archive and
+    PDF/A-3 imports and threads `dccVerification` into `verifySessionEVData`
+    and `verifyEVReconciliation`.
+- **`VerificationReport` v5 (`verificationReportContextV5`,
+  `./verification-report-v5.schema.json`):**
+  - Selected when `options.dccTrust` is passed to `createVerificationReport` or
+    `createVerificationEvidencePackage`. Binds `policy.dccTrustSha256` and
+    `sessions[].dccVerification` (verified meters, per-direction DCC-backed GUM
+    balances, 4-wire connector diagnostics and finding codes) across canonical
+    JSON, mCBOR (CBOR Tag `44252`), `COSE_Sign1`, `VerificationDecisionLog` and
+    `.vep` offline replay (`reproduceEvidencePackage`).
+  - Reports and packages created without `options.dccTrust` stay byte-identical
+    to v1–v4. Decoders up to 0.25.1 reject v5 reports and packages.
+- **DOM-free DCC detail summary & localized diagnostic codes:**
+  - `IDCCSessionDetailSummary`, `IDCCMeterDetailSummary`,
+    `IDCCEnergyBalanceDetailSummary` and `IDCCConnectorCheckDetailSummary` in
+    `src/MeasurementDetails.ts` (`IEVSessionDetailSummary.dcc`), built by
+    `buildDCCSessionDetailSummary` with lossless `Decimal` `J → kWh`
+    conversions for downstream rendering in `ChargyGUI.TS`.
+  - Exported `DCCFindingCode` / `dccFindingCodes` and bilingual (`de` / `en`)
+    entries for all 22 `DCC_*` verification finding codes in `i18n.json`.
+
+### Fixed
+
+- `scripts/verify-reproducible-build.mjs` now includes
+  `schemas/verification-report-v5.schema.json` in `staticFiles` so all 40
+  published package files are covered by `SHA256SUMS.txt`, `SHA512SUMS.txt` and
+  `build-manifest.json`.
+
+### Internal dependencies
+
+- Runtime: added `@vanaheimr/dcc` `^0.3.0`.
+
+
 ## [0.25.1] - 2026-12-19
 
 ### Fixed
