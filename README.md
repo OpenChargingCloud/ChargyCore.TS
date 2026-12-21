@@ -11,7 +11,7 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.26.0 is prepared for release.** This minor release adds offline verification
+**0.26.0 was released on npm on 2026-12-21.** This minor release adds offline verification
 of PTB Digital Calibration Certificates (**DCC v3.4.0 / D-SI v2.3.0** XML and
 binary `mCBOR-DCC` with RFC 9052 `COSE_Sign` Tag `98`, classical, post-quantum
 `ML-DSA` / `HashML-DSA` / `SLH-DSA` / `HashSLH-DSA` and RFC 10073 hybrid
@@ -298,7 +298,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.26.0 is prepared for npm release. The commands below record the release
+Version 0.26.0 was released on npm on 2026-12-21. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
