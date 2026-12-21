@@ -1,17 +1,25 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { p256 } from "@noble/curves/nist.js";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import { Decimal } from "decimal.js";
 import * as fc from "fast-check";
 import { expect } from "vitest";
 import {
-    Chargy, IsAChargeTransparencyRecord, calculateEnergyBalance, canonicalJSONBytes, createVerificationReport,
-    decodeDERECDSASignature, decodeVerificationReportMcbor, encodeVerificationReportToMcbor, parseJSONWithoutDuplicateKeys,
-    parseVerificationReport, reproduceVerificationReport, serializeVerificationReport, signVerificationReportCose,
-    stationDeltaEnergy, verifyVerificationReportCose,
-    type IEVSignaturesResult, type ISessionVerificationDimensions, type IEnergyBalanceTerm, type IMeterKeyTrustPolicy, type IMeasurement
+    Chargy, IsAChargeTransparencyRecord, buildDCCSessionDetailSummary, calculateEnergyBalance, canonicalJSONBytes,
+    collectDocumentPublicKeys, createVerificationEvidencePackage, createVerificationReport,
+    decodeDERECDSASignature, decodeVerificationEvidencePackage, decodeVerificationReportMcbor,
+    encodeVerificationReportToMcbor, evaluateDCCEnergyBalance, evidencePolicySha256, parseJSONWithoutDuplicateKeys,
+    parseMetrologicalEnergyToJoules, parseVerificationReport, reproduceEvidencePackage, reproduceVerificationReport,
+    serializeVerificationReport, signVerificationReportCose, stationDeltaEnergy, verificationReportContextV5,
+    verifyVerificationReportCose,
+    type IDCCTrustPolicy, type IDCCVerificationResult, type IEnergyBalancePolicy,
+    type IEnergyBalanceTerm, type IEVSignaturesResult, type IFileInfo, type IMeasurement, type IMeterKeyTrustPolicy,
+    type ISessionVerificationDimensions
 } from "@open-charging-cloud/chargy-core";
 import fixture from "./fixtures/CTR-EV/signed-reading.json";
+import v2gSessionFixture from "./fixtures/DCC/v2g-asymmetric-bias/session.json";
+import v2gTrustFixture from "./fixtures/DCC/v2g-asymmetric-bias/dcc-trust-policy.json";
 import { binding, data, end, name, policy, raw, spkiSha256, start } from "./meterTrustFixture";
 import { invariant } from "./propertyHarness";
 
@@ -214,4 +222,204 @@ invariant("CHARGY-INV-012", fc.record({
     expect(() => decodeDERECDSASignature(Uint8Array.of(...valid, ...suffix))).toThrow(/trailing data/);
     expect(() => decodeDERECDSASignature(valid.subarray(0, cut % valid.length))).toThrow();
     expect(() => decodeDERECDSASignature(Uint8Array.of(0x30, 7, 2, 2, 0, r, 2, 1, s))).toThrow();
+});
+
+function synthDCC(id: string, bps: number, trusted: boolean): IDCCVerificationResult {
+    const pct = new Decimal(bps).div(100).toFixed() + " %";
+    const cal = { relativePercent: pct, coverageFactor: "2" };
+    return {
+        status: trusted ? "verified" : "untrusted-signer",
+        trusted,
+        sha256: trusted ? "a".repeat(64) : null,
+        certificateId: id,
+        schemaVersion: "3.4.0-rc.4",
+        laboratoryName: "PTB",
+        laboratoryCode: "PTB-2.34",
+        beginPerformanceDate: "2026-01-01",
+        endPerformanceDate: "2026-01-02",
+        validUntilDate: "2028-01-02",
+        signatureAlgorithms: ["p256"],
+        isHybridProtected: false,
+        isQuantumResistant: false,
+        matchedItemIdentifications: [id],
+        matchedModel: "M1",
+        matchedFirmwareVersions: ["1.0"],
+        calibratedRanges: [],
+        rangeViolations: [],
+        uncertaintyConsistent: trusted,
+        chargeCalibration: cal,
+        dischargeCalibration: cal,
+        findings: trusted ? [] : [{ code: "DCC_UNTRUSTED_SIGNER", severity: "error", details: "Untrusted signer" }]
+    };
+}
+
+function bigintGuardDecision(residualJ: bigint, toleranceJ: bigint, varianceJ2: bigint): "conforming" | "nonConforming" | "indeterminate" {
+    const absDelta = residualJ < 0n ? -residualJ : residualJ;
+    const margin = toleranceJ - absDelta;
+    const m2 = margin * margin;
+    return margin >= 0n && m2 >= 4n * varianceJ2 ? "conforming"
+         : margin < 0n && m2 > 4n * varianceJ2 ? "nonConforming"
+         : "indeterminate";
+}
+
+invariant("CHARGY-INV-013", fc.record({
+    direction: fc.constantFrom("charge" as const, "discharge" as const),
+    stUnits: fc.integer({min: 1, max: 500}),
+    evUnits: fc.integer({min: 1, max: 500}),
+    pCal: fc.integer({min: 1, max: 150}),
+    pExtra: fc.integer({min: 0, max: 150}),
+    qCal: fc.integer({min: 1, max: 150}),
+    qExtra: fc.integer({min: 0, max: 150}),
+    toleranceJ: fc.integer({min: 1, max: 2000000}),
+    tamperStation: fc.boolean(),
+    tamperVehicle: fc.boolean()
+}), input => {
+    // 1 unit = 20,000 J => expanded U(k=2) = 2 * units * bps J, standard u(k=1) = units * bps J (exact integers).
+    const stJ = 20000n * BigInt(input.stUnits);
+    const evJ = 20000n * BigInt(input.evUnits);
+    const residualJ = input.direction === "charge" ? stJ - evJ : evJ - stJ;
+    const pCls = input.pCal + input.pExtra;
+    const qCls = input.qCal + input.qExtra;
+    const uCal = BigInt(input.stUnits) * BigInt(input.pCal);
+    const vCal = BigInt(input.evUnits) * BigInt(input.qCal);
+    const uCls = BigInt(input.stUnits) * BigInt(pCls);
+    const vCls = BigInt(input.evUnits) * BigInt(qCls);
+    const varCal = uCal * uCal + vCal * vCal;
+    const varCls = uCls * uCls + vCls * vCls;
+    const tolJ = BigInt(input.toleranceJ);
+    const balancePolicy: IEnergyBalancePolicy = {
+        tolerance: String(input.toleranceJ) + " J",
+        coverageFactor: "2",
+        unlistedCorrelations: "independent"
+    };
+
+    const calResult = evaluateDCCEnergyBalance({
+        direction: input.direction,
+        stationDeltaJoules: new Decimal(stJ.toString()),
+        vehicleDeltaJoules: new Decimal(evJ.toString()),
+        policy: balancePolicy,
+        stationDCC: synthDCC("ST-1", input.pCal, true),
+        vehicleDCC: synthDCC("EV-1", input.qCal, true)
+    });
+    const clsResult = evaluateDCCEnergyBalance({
+        direction: input.direction,
+        stationDeltaJoules: new Decimal(stJ.toString()),
+        vehicleDeltaJoules: new Decimal(evJ.toString()),
+        policy: balancePolicy,
+        stationDCC: synthDCC("ST-1", pCls, true),
+        vehicleDCC: synthDCC("EV-1", qCls, true)
+    });
+
+    expect(varCal <= varCls).toBe(true);
+    expect(calResult.budget.residual).toBe(residualJ.toString() + " J");
+    expect(calResult.budget.varianceJoulesSquared).toBe(varCal.toString());
+    expect(clsResult.budget.varianceJoulesSquared).toBe(varCls.toString());
+    expect(calResult.budget.decision).toBe(bigintGuardDecision(residualJ, tolJ, varCal));
+    expect(clsResult.budget.decision).toBe(bigintGuardDecision(residualJ, tolJ, varCls));
+
+    // Guard-band monotonicity: tighter verified DCC uncertainties never reverse a coarser conforming or nonConforming verdict.
+    if (clsResult.budget.decision === "conforming" || clsResult.budget.decision === "nonConforming")
+        expect(calResult.budget.decision).toBe(clsResult.budget.decision);
+
+    // DOM-free summary preserves exact Joule residual through kWh Metrological Text projection.
+    const summary = buildDCCSessionDetailSummary({
+        status: "verified",
+        stationMeters: { "ST-1": synthDCC("ST-1", input.pCal, true) },
+        evMeters: { "EV-1": synthDCC("EV-1", input.qCal, true) },
+        ...(input.direction === "charge" ? { chargeBalance: calResult } : { dischargeBalance: calResult }),
+        findings: calResult.findings
+    });
+    const summaryBal = input.direction === "charge" ? summary.chargeBalance : summary.dischargeBalance;
+    expect(summaryBal?.residual).toBe(residualJ.toString() + " J");
+    expect(summaryBal?.residualKWh).not.toBeNull();
+    const roundTrippedJ = parseMetrologicalEnergyToJoules(summaryBal?.residualKWh ?? "");
+    expect(roundTrippedJ).not.toBeNull();
+    if (residualJ % 9n === 0n)
+        expect(roundTrippedJ?.toFixed()).toBe(residualJ.toString());
+    else
+        expect(roundTrippedJ?.minus(residualJ.toString()).abs().lte("1e-25")).toBe(true);
+
+    // Fail-closed: any untrusted station or vehicle DCC refuses uncertainty credit (even with self-declared EV reading bounds).
+    if (input.tamperStation || input.tamperVehicle) {
+        const tampered = evaluateDCCEnergyBalance({
+            direction: input.direction,
+            stationDeltaJoules: new Decimal(stJ.toString()),
+            vehicleBeginText: "(0 ±1) J, k=2",
+            vehicleEndText: `(${evJ.toString()} ±1) J, k=2`,
+            vehicleDeltaJoules: new Decimal(evJ.toString()),
+            policy: balancePolicy,
+            stationDCC: synthDCC("ST-1", input.pCal, !input.tamperStation),
+            vehicleDCC: synthDCC("EV-1", input.qCal, !input.tamperVehicle)
+        });
+        expect(tampered.budget.decision).toBe("notEvaluated");
+        expect(tampered.budget.varianceJoulesSquared).toBeNull();
+    }
+});
+
+const v2gSessionBytes = Buffer.from(JSON.stringify(v2gSessionFixture));
+const v2gDccBytes = readFileSync(new URL("./fixtures/DCC/v2g-asymmetric-bias/v2g-station-meter-dcc.xml", import.meta.url));
+const v2gEvKeys = collectDocumentPublicKeys(v2gSessionFixture);
+const v2gBaseTrust = v2gTrustFixture as unknown as IDCCTrustPolicy;
+
+invariant("CHARGY-INV-014", fc.record({
+    toleranceWh: fc.integer({min: 100, max: 1500}),
+    maxCalibrationAgeDays: fc.integer({min: 50, max: 400})
+}), async ({toleranceWh, maxCalibrationAgeDays}) => {
+    const sessionFile: IFileInfo = { name: "session.json", type: "application/json", data: v2gSessionBytes };
+    const dccFile: IFileInfo = { name: "v2g-station-meter-dcc.xml", type: "application/xml", data: v2gDccBytes };
+    const v2gFiles: readonly IFileInfo[] = [sessionFile, dccFile];
+    const dccTrust: IDCCTrustPolicy = { ...v2gBaseTrust, maxCalibrationAgeDays };
+    const options = {
+        validationRules: { chargingSession: { energyBalance: {
+            tolerance: String(toleranceWh) + " Wh",
+            coverageFactor: "2",
+            unlistedCorrelations: "independent" as const
+        } } },
+        evPublicKeys: v2gEvKeys,
+        dccTrust
+    };
+
+    const trust = { trustedManifestSigner: signer.publicKey(), trustedReportSigner: signer.publicKey() };
+    const vepBytes = await createVerificationEvidencePackage(v2gFiles, {
+        verification: options,
+        signing: { manifestKey: signer, reportKey: signer }
+    });
+    const report = decodeVerificationEvidencePackage(vepBytes, trust).report;
+    expect(report["@context"]).toBe(verificationReportContextV5);
+    expect(report.policy.dccTrustSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    // Independent BigInt oracle for v2g-asymmetric-bias:
+    // endPerformanceDate 2026-05-21 to session end 2026-12-15T20:00Z = 208 days;
+    // residual = 0.7 kWh = 2,520,000 J; V_charge = 136,890² + 180,000² = 51,138,872,100 J²; V_discharge = 133,110² + 180,000² = 50,118,272,100 J².
+    const stationValid = maxCalibrationAgeDays >= 208;
+    const tolJ = BigInt(toleranceWh) * 3600n;
+    const chargeBal = report.sessions[0]?.dccVerification?.balances.charge;
+    const dischargeBal = report.sessions[0]?.dccVerification?.balances.discharge;
+    expect(chargeBal?.stationDCCTrusted).toBe(stationValid);
+    expect(dischargeBal?.stationDCCTrusted).toBe(stationValid);
+    if (!stationValid) {
+        expect(chargeBal?.budget.decision).toBe("notEvaluated");
+        expect(dischargeBal?.budget.decision).toBe("notEvaluated");
+    } else {
+        expect(chargeBal?.budget.decision).toBe(bigintGuardDecision(2520000n, tolJ, 51138872100n));
+        expect(dischargeBal?.budget.decision).toBe(bigintGuardDecision(2520000n, tolJ, 50118272100n));
+    }
+
+    // Lossless JSON, mCBOR, COSE_Sign1 (via signed VEP report) & VEP archive replay + tamper rejection
+    expect(parseVerificationReport(serializeVerificationReport(report))).toEqual(report);
+    expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report))).toEqual(report);
+    expect((await reproduceEvidencePackage(vepBytes, {
+        trust,
+        approvedPolicySha256: evidencePolicySha256(options)
+    })).reproduced).toBe(true);
+
+    const alteredFiles: readonly IFileInfo[] = [
+        sessionFile,
+        { ...dccFile, data: Buffer.concat([v2gDccBytes, Buffer.from("\n")]) }
+    ];
+    expect(await reproduceVerificationReport(report, alteredFiles, options)).toBe(false);
+    expect((await reproduceEvidencePackage(vepBytes, {
+        trust,
+        verification: { ...options, dccTrust: { ...dccTrust, maxCalibrationAgeDays: maxCalibrationAgeDays + 1 } }
+    })).reproduced).toBe(false);
 });

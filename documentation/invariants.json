@@ -170,6 +170,54 @@
           "cut": 7
         }
       ]
+    },
+    "CHARGY-INV-013": {
+      "predicate": "trusted(Dₛ) ∧ trusted(Dᵥ) ∧ U(D) ≤ U(C) ⇒ V(D) ≤ V(C) ∧ (decision(C) ∈ {conforming,nonConforming} ⇒ decision(D) = decision(C)); ¬trusted(Dₛ) ∨ ¬trusted(Dᵥ) ⇒ decision = notEvaluated",
+      "runs": 384,
+      "examples": [
+        {
+          "direction": "charge",
+          "stUnits": 300,
+          "evUnits": 288,
+          "pCal": 18,
+          "pExtra": 182,
+          "qCal": 25,
+          "qExtra": 175,
+          "toleranceJ": 180000,
+          "tamperStation": false,
+          "tamperVehicle": false
+        },
+        {
+          "direction": "discharge",
+          "stUnits": 250,
+          "evUnits": 260,
+          "pCal": 15,
+          "pExtra": 85,
+          "qCal": 20,
+          "qExtra": 80,
+          "toleranceJ": 100000,
+          "tamperStation": false,
+          "tamperVehicle": true
+        }
+      ]
+    },
+    "CHARGY-INV-014": {
+      "predicate": "decode(encode(R₅)) = R₅ ∧ replay(VEP(R₅),files,P) ∧ ¬replay(VEP(R₅),files′,P) ∧ ¬replay(VEP(R₅),files,P′) ∧ (ageDays < 208 ⇔ decision = notEvaluated)",
+      "runs": 16,
+      "examples": [
+        {
+          "toleranceWh": 825,
+          "maxCalibrationAgeDays": 208
+        },
+        {
+          "toleranceWh": 575,
+          "maxCalibrationAgeDays": 208
+        },
+        {
+          "toleranceWh": 500,
+          "maxCalibrationAgeDays": 207
+        }
+      ]
     }
   }
 }

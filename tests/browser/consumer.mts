@@ -19,7 +19,10 @@ import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerifi
          createEvidenceEndorsement, verifyEvidenceEndorsements,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";
 import { Chargy, IsAChargeTransparencyRecord, parseMetrologicalEnergyToKWh, SessionVerificationResult,
-         isDigitalCalibrationCertificateXml, verifyDigitalCalibrationCertificate, type IDCCTrustPolicy } from "@open-charging-cloud/chargy-core";
+         isDigitalCalibrationCertificate, isDigitalCalibrationCertificateMcbor, isDigitalCalibrationCertificateXml,
+         verifyDigitalCalibrationCertificate, buildDCCSessionDetailSummary, dccFindingCodes,
+         type IDCCSessionDetailSummary, type IDCCTrustPolicy } from "@open-charging-cloud/chargy-core";
+import coreI18n from "@open-charging-cloud/chargy-core/i18n.json" with { type: "json" };
 import type { IChargeTransparencyRecord, ISessionVerificationDimensions } from "@open-charging-cloud/chargy-core";
 
 const result = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([]);
@@ -57,8 +60,18 @@ if (endorsementSchema.properties["@context"].const !== evidenceEndorsementContex
     throw new Error("Missing packaged evidence endorsement schema or API");
 
 const probeDccXml = '<dcc:digitalCalibrationCertificate xmlns:dcc="https://ptb.de/dcc" schemaVersion="3.4.0-rc.4"/>';
-if (!isDigitalCalibrationCertificateXml(probeDccXml))
-    throw new Error("Expected PTB DCC XML root detection from packed package");
+if (!isDigitalCalibrationCertificateXml(probeDccXml) || !isDigitalCalibrationCertificate(probeDccXml) ||
+    isDigitalCalibrationCertificateMcbor(new Uint8Array([0xd2, 0x84])))
+    throw new Error("Expected PTB DCC XML and mCBOR-DCC detection from packed package");
 const checkedDcc = await verifyDigitalCalibrationCertificate(probeDccXml, dccTrustJson as unknown as IDCCTrustPolicy);
 if (checkedDcc.status !== "schema-invalid" || checkedDcc.trusted)
     throw new Error("Expected offline PTB DCC v3.4.0 XSD rejection on incomplete XML from packed package");
+const packedDccSummary: IDCCSessionDetailSummary = buildDCCSessionDetailSummary({
+    status: "invalid",
+    stationMeters: { "METER-1": checkedDcc },
+    evMeters: {},
+    findings: checkedDcc.findings
+});
+if (packedDccSummary.totalMetersCount !== 1 || packedDccSummary.verifiedMetersCount !== 0 ||
+    dccFindingCodes.length < 22 || !Object.hasOwn(coreI18n, "DCC_SCHEMA_INVALID"))
+    throw new Error("Expected DOM-free DCC summary and i18n finding catalog from packed package");

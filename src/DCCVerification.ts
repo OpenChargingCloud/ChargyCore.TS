@@ -19,6 +19,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import {
     DCCList,
+    DCCMcborSignature,
     DCCQuantity,
     DCCSchema,
     DCCSignaturePolicy,
@@ -37,6 +38,7 @@ import {
     type DCCRelativeUncertainty,
     type DCCResult,
     type DCCSignatureAlgorithm,
+    type DCCSignatureResult,
     type DCCText,
     type DCCUncertainty,
     type DCCVerificationKey
@@ -55,6 +57,7 @@ import {
     energyUncertaintyJoules,
     formatKWhAsMetrologicalText,
     parseMetrologicalEnergyToJoules,
+    parseMetrologicalEnergyToKWh,
     parseMetrologicalMeasurement
 } from "./EVMetrologicalCBOR";
 import {
@@ -77,6 +80,62 @@ import type {
     IEVFinding
 } from "./interfaces/IChargeTransparencyRecordEV";
 import type * as chargyInterfaces from "./interfaces/chargyInterfaces";
+import type {
+    IDCCConnectorCheckDetailSummary,
+    IDCCEnergyBalanceDetailSummary,
+    IDCCMeterDetailSummary,
+    IDCCSessionDetailSummary
+} from "./MeasurementDetails";
+
+export type DCCFindingCode =
+    | "DCC_CERTIFICATE_MISSING"
+    | "DCC_HASH_MISMATCH"
+    | "DCC_SCHEMA_INVALID"
+    | "DCC_TRUST_KEY_INVALID"
+    | "DCC_NO_TRUST_ANCHORS"
+    | "DCC_UNSIGNED"
+    | "DCC_UNTRUSTED_SIGNER"
+    | "DCC_SIGNATURE_POLICY_UNSATISFIED"
+    | "DCC_SIGNATURE_INVALID"
+    | "DCC_DEVICE_MISMATCH"
+    | "DCC_MANUFACTURER_MISMATCH"
+    | "DCC_MODEL_MISMATCH"
+    | "DCC_FIRMWARE_MISMATCH"
+    | "DCC_STATEMENT_INVALID"
+    | "DCC_NOT_YET_VALID"
+    | "DCC_EXPIRED"
+    | "DCC_OPERATING_RANGE_EXCEEDED"
+    | "DCC_UNCERTAINTY_UNDERSTATED"
+    | "DCC_V2G_ASYMMETRIC_BIAS"
+    | "DCC_CONNECTOR_RESISTANCE_EXCEEDED"
+    | "DCC_SYSTEMATIC_BIAS_PRESENT"
+    | "DCC_BALANCE_NON_CONFORMING";
+
+/** Stable, language-neutral diagnostic finding codes emitted by PTB DCC verification (mapped in `i18n.json`). */
+export const dccFindingCodes: readonly DCCFindingCode[] = [
+    "DCC_CERTIFICATE_MISSING",
+    "DCC_HASH_MISMATCH",
+    "DCC_SCHEMA_INVALID",
+    "DCC_TRUST_KEY_INVALID",
+    "DCC_NO_TRUST_ANCHORS",
+    "DCC_UNSIGNED",
+    "DCC_UNTRUSTED_SIGNER",
+    "DCC_SIGNATURE_POLICY_UNSATISFIED",
+    "DCC_SIGNATURE_INVALID",
+    "DCC_DEVICE_MISMATCH",
+    "DCC_MANUFACTURER_MISMATCH",
+    "DCC_MODEL_MISMATCH",
+    "DCC_FIRMWARE_MISMATCH",
+    "DCC_STATEMENT_INVALID",
+    "DCC_NOT_YET_VALID",
+    "DCC_EXPIRED",
+    "DCC_OPERATING_RANGE_EXCEEDED",
+    "DCC_UNCERTAINTY_UNDERSTATED",
+    "DCC_V2G_ASYMMETRIC_BIAS",
+    "DCC_CONNECTOR_RESISTANCE_EXCEEDED",
+    "DCC_SYSTEMATIC_BIAS_PRESENT",
+    "DCC_BALANCE_NON_CONFORMING"
+];
 
 export type DCCVerificationOutcome =
     | "verified"
@@ -285,8 +344,31 @@ function cleanDecimalString(value: Decimal, maxFractionDigits = 9): string {
     return rounded.toFixed();
 }
 
+const MCBOR_HEX_PREFIX = "mcbor-hex:";
+
+function isMcborHexText(input: string): boolean {
+    if (!input.startsWith(MCBOR_HEX_PREFIX)) return false;
+    const hex = input.slice(MCBOR_HEX_PREFIX.length).trim();
+    return hex.length >= 4 && hex.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(hex);
+}
+
+function hasMcborDccTagPrefix(bytes: Uint8Array): boolean {
+    return (bytes.length >= 2 && bytes[0] === 0xd8 && bytes[1] === 0x62) ||
+           (bytes.length >= 3 && bytes[0] === 0xd9 && bytes[1] === 0xd9 && bytes[2] === 0xf7);
+}
+
+function isCoseSignMcborDcc(bytes: Uint8Array): boolean {
+    return (bytes.length >= 2 && bytes[0] === 0xd8 && bytes[1] === 0x62) ||
+           (bytes.length >= 5 && bytes[0] === 0xd9 && bytes[1] === 0xd9 && bytes[2] === 0xf7 && bytes[3] === 0xd8 && bytes[4] === 0x62);
+}
+
 function rawBytesOf(input: string | Uint8Array): Uint8Array {
-    return typeof input === "string" ? new TextEncoder().encode(input) : input;
+    if (typeof input === "string") {
+        return isMcborHexText(input)
+            ? hexToBytes(input.slice(MCBOR_HEX_PREFIX.length).trim())
+            : new TextEncoder().encode(input);
+    }
+    return input;
 }
 
 function rawXmlTextOf(input: string | Uint8Array): string {
@@ -294,7 +376,7 @@ function rawXmlTextOf(input: string | Uint8Array): string {
     return text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
 }
 
-/** Computes the exact lowercase hex SHA-256 digest of a raw DCC XML payload. */
+/** Computes the exact lowercase hex SHA-256 digest of a raw DCC XML or binary `mCBOR-DCC` payload. */
 export function computeDCCSha256(input: string | Uint8Array): string {
     return bytesToHex(sha256(rawBytesOf(input)));
 }
@@ -310,6 +392,8 @@ export function normalizeExpectedDccHash(expected: string): string | null {
  * Calibration Certificate (`<dcc:digitalCalibrationCertificate>` in `https://ptb.de/dcc`).
  */
 export function isDigitalCalibrationCertificateXml(input: string | Uint8Array): boolean {
+    if (typeof input === "string" && isMcborHexText(input)) return false;
+    if (typeof input !== "string" && hasMcborDccTagPrefix(input)) return false;
     const text = rawXmlTextOf(input).trim();
     if (!text.startsWith("<") || !text.includes("digitalCalibrationCertificate"))
         return false;
@@ -320,6 +404,48 @@ export function isDigitalCalibrationCertificateXml(input: string | Uint8Array): 
     } catch {
         return false;
     }
+}
+
+/**
+ * Pure, DOM-free check whether a binary byte buffer is a deterministic `mCBOR-DCC (v1)`
+ * certificate (CBOR Tag `55799` `#6.55799(DccRootMap)` or RFC 9052 `COSE_Sign` CBOR Tag `98`).
+ */
+export function isDigitalCalibrationCertificateMcbor(input: Uint8Array): boolean {
+    if (!hasMcborDccTagPrefix(input))
+        return false;
+    try {
+        DigitalCalibrationCertificate.parseAuto(input);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Pure, DOM-free check whether an input payload is either a PTB DCC v3.4.0 XML
+ * document or a binary `mCBOR-DCC (v1)` certificate.
+ */
+export function isDigitalCalibrationCertificate(input: string | Uint8Array): boolean {
+    if (typeof input === "string") {
+        return isMcborHexText(input)
+            ? isDigitalCalibrationCertificateMcbor(rawBytesOf(input))
+            : isDigitalCalibrationCertificateXml(input);
+    }
+    return isDigitalCalibrationCertificateMcbor(input) || isDigitalCalibrationCertificateXml(input);
+}
+
+function tryParseAnyDCC(input: string | Uint8Array): DigitalCalibrationCertificate | undefined {
+    const mcborBytes = typeof input !== "string"
+        ? (hasMcborDccTagPrefix(input) ? input : null)
+        : (isMcborHexText(input) ? rawBytesOf(input) : null);
+    if (mcborBytes !== null) {
+        try {
+            return DigitalCalibrationCertificate.parseAuto(mcborBytes);
+        } catch {
+            return undefined;
+        }
+    }
+    return DigitalCalibrationCertificate.tryParse(rawXmlTextOf(input));
 }
 
 function isLiveVerificationKey(entry: DCCTrustedKeyInput): entry is DCCVerificationKey {
@@ -350,7 +476,9 @@ export function snapshotDCCTrustPolicy(policy: IDCCTrustPolicy): IDCCTrustPolicy
     });
     const certificates = policy.certificates?.map(c => ({
         ...(c.name !== undefined ? { name: c.name } : {}),
-        xml: rawXmlTextOf(c.xml)
+        xml: typeof c.xml === "string"
+            ? (isMcborHexText(c.xml) ? MCBOR_HEX_PREFIX + c.xml.slice(MCBOR_HEX_PREFIX.length).trim().toLowerCase() : rawXmlTextOf(c.xml))
+            : (hasMcborDccTagPrefix(c.xml) ? MCBOR_HEX_PREFIX + bytesToHex(c.xml) : rawXmlTextOf(c.xml))
     }));
     return {
         trustedKeys,
@@ -1072,89 +1200,205 @@ export async function verifyDigitalCalibrationCertificate(
         }
     }
 
-    const rawXml = rawXmlTextOf(xmlInput);
     const allowFinal = policy.allowFinalReleaseVersion ?? true;
-    let schemaValidation: { isValid: boolean; errors: readonly string[] };
-    try {
-        schemaValidation = DCCSchema.validate(rawXml, { allowFinalReleaseVersion: allowFinal });
-    } catch (error) {
-        findings.push({
-            code: "DCC_SCHEMA_INVALID",
-            severity: "error",
-            details: `DCC XML parsing failed: ${error instanceof Error ? error.message : String(error)}`
-        });
-        return baseFailure("schema-invalid", digest);
-    }
+    const mcborBytes = typeof xmlInput !== "string"
+        ? (hasMcborDccTagPrefix(xmlInput) ? xmlInput : null)
+        : (isMcborHexText(xmlInput) ? rawBytesOf(xmlInput) : null);
 
-    if (!schemaValidation.isValid) {
-        findings.push({
-            code: "DCC_SCHEMA_INVALID",
-            severity: "error",
-            details: `DCC failed PTB v3.4.0 / D-SI v2.3.0 XSD validation: ${schemaValidation.errors[0] ?? "invalid schema"}`
-        });
-        return baseFailure("schema-invalid", digest);
-    }
+    let cert: DigitalCalibrationCertificate;
+    let sigResult: DCCSignatureResult;
 
-    const resolvedKeys = await resolveTrustedKeys(policy);
-    for (const err of resolvedKeys.errors) {
-        findings.push({ code: "DCC_TRUST_KEY_INVALID", severity: "error", details: err });
-    }
-    if (resolvedKeys.keys.length === 0) {
-        findings.push({
-            code: "DCC_NO_TRUST_ANCHORS",
-            severity: "error",
-            details: "DCC verification requires at least one valid caller-pinned laboratory public key (no TOFU)."
-        });
-        return baseFailure("untrusted-signer", digest);
-    }
+    if (mcborBytes !== null) {
+        let parsedMcbor: DigitalCalibrationCertificate;
+        try {
+            parsedMcbor = DigitalCalibrationCertificate.parseAuto(mcborBytes);
+        } catch (error) {
+            findings.push({
+                code: "DCC_SCHEMA_INVALID",
+                severity: "error",
+                details: `mCBOR-DCC decoding failed: ${error instanceof Error ? error.message : String(error)}`
+            });
+            return baseFailure("schema-invalid", digest);
+        }
 
-    const signaturePolicy = policy.signaturePolicy ?? DCCSignaturePolicy.RequireAllPresentValid;
-    const sigResult = await DCCXmlSignature.verify(rawXml, {
-        trustedKeys: resolvedKeys.keys,
-        policy: signaturePolicy,
-        validateSchema: false
-    });
+        const schemaValidation = parsedMcbor.validate({ allowFinalReleaseVersion: allowFinal });
+        if (!schemaValidation.isValid) {
+            findings.push({
+                code: "DCC_SCHEMA_INVALID",
+                severity: "error",
+                details: `mCBOR-DCC failed PTB v3.4.0 / D-SI v2.3.0 XSD validation: ${schemaValidation.errors[0] ?? "invalid schema"}`
+            });
+            return baseFailure("schema-invalid", digest);
+        }
 
-    if (!sigResult.allValid) {
-        const reason = sigResult.errors[0] ?? "Signature verification failed";
-        if (reason === "Unsigned DCC") {
+        const resolvedKeys = await resolveTrustedKeys(policy);
+        for (const err of resolvedKeys.errors) {
+            findings.push({ code: "DCC_TRUST_KEY_INVALID", severity: "error", details: err });
+        }
+        if (resolvedKeys.keys.length === 0) {
+            findings.push({
+                code: "DCC_NO_TRUST_ANCHORS",
+                severity: "error",
+                details: "DCC verification requires at least one valid caller-pinned laboratory public key (no TOFU)."
+            });
+            return baseFailure("untrusted-signer", digest);
+        }
+
+        const signaturePolicy = policy.signaturePolicy ?? DCCSignaturePolicy.RequireAllPresentValid;
+        if (isCoseSignMcborDcc(mcborBytes)) {
+            sigResult = await DCCMcborSignature.verify(mcborBytes, {
+                trustedKeys: resolvedKeys.keys,
+                policy: signaturePolicy,
+                validateSchema: false
+            });
+            if (!sigResult.allValid) {
+                const reason = sigResult.errors[0] ?? "Signature verification failed";
+                if (reason.startsWith("No matching verification key or invalid signature")) {
+                    const integrityProbe = await DCCMcborSignature.verify(mcborBytes, {
+                        validateSchema: false,
+                        importEmbeddedKey: async (alg, spki) => DCCKey.importSubjectPublicKeyInfo(alg, spki)
+                    });
+                    if (integrityProbe.allValid) {
+                        findings.push({
+                            code: "DCC_UNTRUSTED_SIGNER",
+                            severity: "error",
+                            details: "mCBOR-DCC COSE_Sign signature is intact, but the signing key is not in the caller's trusted laboratory key set."
+                        });
+                        return baseFailure("untrusted-signer", digest);
+                    }
+                }
+                findings.push({
+                    code: reason.startsWith("Signature policy not satisfied") ? "DCC_SIGNATURE_POLICY_UNSATISFIED" : "DCC_SIGNATURE_INVALID",
+                    severity: "error",
+                    details: `mCBOR-DCC COSE_Sign verification failed: ${reason}`
+                });
+                return baseFailure("signature-invalid", digest);
+            }
+        } else if ((parsedMcbor.xmlSignatures?.length ?? 0) > 0) {
+            const canonicalXml = parsedMcbor.toCanonicalXmlString();
+            sigResult = await DCCXmlSignature.verify(canonicalXml, {
+                trustedKeys: resolvedKeys.keys,
+                policy: signaturePolicy,
+                validateSchema: false
+            });
+            if (!sigResult.allValid) {
+                const reason = sigResult.errors[0] ?? "Signature verification failed";
+                if (reason.startsWith("No matching verification key or invalid signature")) {
+                    const integrityProbe = await DCCXmlSignature.verify(canonicalXml, {
+                        validateSchema: false,
+                        importEmbeddedKey: async (alg, spki) => DCCKey.importSubjectPublicKeyInfo(alg, spki)
+                    });
+                    if (integrityProbe.allValid) {
+                        findings.push({
+                            code: "DCC_UNTRUSTED_SIGNER",
+                            severity: "error",
+                            details: "Preserved XMLDSig in mCBOR-DCC is intact, but the signing key is not in the caller's trusted laboratory key set."
+                        });
+                        return baseFailure("untrusted-signer", digest);
+                    }
+                }
+                findings.push({
+                    code: reason.startsWith("Signature policy not satisfied") ? "DCC_SIGNATURE_POLICY_UNSATISFIED" : "DCC_SIGNATURE_INVALID",
+                    severity: "error",
+                    details: `mCBOR-DCC preserved XMLDSig verification failed: ${reason}.`
+                });
+                return baseFailure("signature-invalid", digest);
+            }
+        } else {
             findings.push({
                 code: "DCC_UNSIGNED",
                 severity: "error",
-                details: "Digital Calibration Certificate carries no W3C XMLDSig signature."
+                details: "Binary mCBOR-DCC carries neither an RFC 9052 COSE_Sign signature nor preserved W3C XMLDSig signatures."
             });
             return baseFailure("unsigned", digest);
         }
-        if (reason === "No matching verification key or invalid signature") {
-            const integrityProbe = await DCCXmlSignature.verify(rawXml, {
-                validateSchema: false,
-                importEmbeddedKey: async (alg, spki) => DCCKey.importSubjectPublicKeyInfo(alg, spki)
-            });
-            if (integrityProbe.allValid) {
-                findings.push({
-                    code: "DCC_UNTRUSTED_SIGNER",
-                    severity: "error",
-                    details: "DCC XML signature is intact, but the signing key is not in the caller's trusted laboratory key set."
-                });
-                return baseFailure("untrusted-signer", digest);
-            }
-        }
-        findings.push({
-            code: reason === "Signature policy not satisfied" ? "DCC_SIGNATURE_POLICY_UNSATISFIED" : "DCC_SIGNATURE_INVALID",
-            severity: "error",
-            details: `DCC XMLDSig verification failed: ${reason}.`
-        });
-        return baseFailure("signature-invalid", digest);
-    }
 
-    const cert = DigitalCalibrationCertificate.tryParse(rawXml);
-    if (cert === undefined) {
-        findings.push({
-            code: "DCC_SCHEMA_INVALID",
-            severity: "error",
-            details: "Signed DCC XML could not be parsed into a DigitalCalibrationCertificate domain model."
+        cert = parsedMcbor;
+    } else {
+        const rawXml = rawXmlTextOf(xmlInput);
+        let schemaValidation: { isValid: boolean; errors: readonly string[] };
+        try {
+            schemaValidation = DCCSchema.validate(rawXml, { allowFinalReleaseVersion: allowFinal });
+        } catch (error) {
+            findings.push({
+                code: "DCC_SCHEMA_INVALID",
+                severity: "error",
+                details: `DCC XML parsing failed: ${error instanceof Error ? error.message : String(error)}`
+            });
+            return baseFailure("schema-invalid", digest);
+        }
+
+        if (!schemaValidation.isValid) {
+            findings.push({
+                code: "DCC_SCHEMA_INVALID",
+                severity: "error",
+                details: `DCC failed PTB v3.4.0 / D-SI v2.3.0 XSD validation: ${schemaValidation.errors[0] ?? "invalid schema"}`
+            });
+            return baseFailure("schema-invalid", digest);
+        }
+
+        const resolvedKeys = await resolveTrustedKeys(policy);
+        for (const err of resolvedKeys.errors) {
+            findings.push({ code: "DCC_TRUST_KEY_INVALID", severity: "error", details: err });
+        }
+        if (resolvedKeys.keys.length === 0) {
+            findings.push({
+                code: "DCC_NO_TRUST_ANCHORS",
+                severity: "error",
+                details: "DCC verification requires at least one valid caller-pinned laboratory public key (no TOFU)."
+            });
+            return baseFailure("untrusted-signer", digest);
+        }
+
+        const signaturePolicy = policy.signaturePolicy ?? DCCSignaturePolicy.RequireAllPresentValid;
+        sigResult = await DCCXmlSignature.verify(rawXml, {
+            trustedKeys: resolvedKeys.keys,
+            policy: signaturePolicy,
+            validateSchema: false
         });
-        return baseFailure("schema-invalid", digest);
+
+        if (!sigResult.allValid) {
+            const reason = sigResult.errors[0] ?? "Signature verification failed";
+            if (reason === "Unsigned DCC") {
+                findings.push({
+                    code: "DCC_UNSIGNED",
+                    severity: "error",
+                    details: "Digital Calibration Certificate carries no W3C XMLDSig signature."
+                });
+                return baseFailure("unsigned", digest);
+            }
+            if (reason.startsWith("No matching verification key or invalid signature")) {
+                const integrityProbe = await DCCXmlSignature.verify(rawXml, {
+                    validateSchema: false,
+                    importEmbeddedKey: async (alg, spki) => DCCKey.importSubjectPublicKeyInfo(alg, spki)
+                });
+                if (integrityProbe.allValid) {
+                    findings.push({
+                        code: "DCC_UNTRUSTED_SIGNER",
+                        severity: "error",
+                        details: "DCC XML signature is intact, but the signing key is not in the caller's trusted laboratory key set."
+                    });
+                    return baseFailure("untrusted-signer", digest);
+                }
+            }
+            findings.push({
+                code: reason.startsWith("Signature policy not satisfied") ? "DCC_SIGNATURE_POLICY_UNSATISFIED" : "DCC_SIGNATURE_INVALID",
+                severity: "error",
+                details: `DCC XMLDSig verification failed: ${reason}.`
+            });
+            return baseFailure("signature-invalid", digest);
+        }
+
+        const parsedXml = DigitalCalibrationCertificate.tryParse(rawXml);
+        if (parsedXml === undefined) {
+            findings.push({
+                code: "DCC_SCHEMA_INVALID",
+                severity: "error",
+                details: "Signed DCC XML could not be parsed into a DigitalCalibrationCertificate domain model."
+            });
+            return baseFailure("schema-invalid", digest);
+        }
+        cert = parsedXml;
     }
 
     const core = cert.administrativeData.coreData;
@@ -1551,7 +1795,7 @@ function selectCertificateForMeter(
         .map(v => v?.trim() ?? "")
         .filter(v => v.length > 0);
     for (const entry of certificates) {
-        const parsed = DigitalCalibrationCertificate.tryParse(rawXmlTextOf(entry.xml));
+        const parsed = tryParseAnyDCC(entry.xml);
         if (parsed === undefined) continue;
         const ids = [
             ...(parsed.administrativeData.items.identifications ?? []).map(i => i.value.trim()),
@@ -2019,5 +2263,134 @@ export async function verifySessionDCCs(
         ...(dischargeBalance !== undefined ? { dischargeBalance } : {}),
         ...(connectorCheck !== undefined ? { connectorCheck } : {}),
         findings
+    };
+}
+
+function joulesTextToKWhText(text: string | null): string | null {
+    if (text === null)
+        return null;
+    const kwh = parseMetrologicalEnergyToKWh(text);
+    return kwh === null ? null : formatKWhAsMetrologicalText(kwh);
+}
+
+function summarizeDCCMeter(
+    role: "station" | "vehicle",
+    meterId: string,
+    meter: IDCCVerificationResult
+): IDCCMeterDetailSummary {
+    return {
+        role,
+        meterId,
+        status: meter.status,
+        trusted: meter.trusted,
+        sha256: meter.sha256,
+        certificateId: meter.certificateId,
+        schemaVersion: meter.schemaVersion,
+        laboratoryName: meter.laboratoryName,
+        laboratoryCode: meter.laboratoryCode,
+        beginPerformanceDate: meter.beginPerformanceDate,
+        endPerformanceDate: meter.endPerformanceDate,
+        validUntilDate: meter.validUntilDate,
+        signatureAlgorithms: [...meter.signatureAlgorithms],
+        isHybridProtected: meter.isHybridProtected,
+        isQuantumResistant: meter.isQuantumResistant,
+        matchedItemIdentifications: [...meter.matchedItemIdentifications],
+        matchedModel: meter.matchedModel,
+        matchedFirmwareVersions: [...meter.matchedFirmwareVersions],
+        calibratedRangesCount: meter.calibratedRanges.length,
+        rangeViolationsCount: meter.rangeViolations.length,
+        uncertaintyConsistent: meter.uncertaintyConsistent,
+        ...(meter.chargeCalibration?.relativePercent !== undefined
+            ? { chargeRelativeUncertainty: meter.chargeCalibration.relativePercent } : {}),
+        ...(meter.chargeCalibration?.absoluteEnergyJoules !== undefined
+            ? { chargeAbsoluteUncertaintyJoules: meter.chargeCalibration.absoluteEnergyJoules } : {}),
+        ...(meter.chargeCalibration !== undefined
+            ? { chargeCoverageFactor: meter.chargeCalibration.coverageFactor } : {}),
+        ...(meter.chargeCalibration?.systematicBiasPercent !== undefined
+            ? { chargeSystematicBiasPercent: meter.chargeCalibration.systematicBiasPercent } : {}),
+        ...(meter.dischargeCalibration?.relativePercent !== undefined
+            ? { dischargeRelativeUncertainty: meter.dischargeCalibration.relativePercent } : {}),
+        ...(meter.dischargeCalibration?.absoluteEnergyJoules !== undefined
+            ? { dischargeAbsoluteUncertaintyJoules: meter.dischargeCalibration.absoluteEnergyJoules } : {}),
+        ...(meter.dischargeCalibration !== undefined
+            ? { dischargeCoverageFactor: meter.dischargeCalibration.coverageFactor } : {}),
+        ...(meter.dischargeCalibration?.systematicBiasPercent !== undefined
+            ? { dischargeSystematicBiasPercent: meter.dischargeCalibration.systematicBiasPercent } : {}),
+        ...(meter.v2gRoundTripBiasPercent !== undefined
+            ? { v2gRoundTripBiasPercent: meter.v2gRoundTripBiasPercent } : {}),
+        ...(meter.cableResistance !== undefined
+            ? { cableResistance: meter.cableResistance.displayText } : {}),
+        findingCodes: [...new Set(meter.findings.map(f => f.code))]
+    };
+}
+
+function summarizeDCCBalance(balance: IDCCBackedEnergyBalanceResult): IDCCEnergyBalanceDetailSummary {
+    return {
+        direction: balance.direction,
+        stationDCCTrusted: balance.stationDCC?.trusted === true,
+        vehicleDCCTrusted: balance.vehicleDCC?.trusted === true,
+        decision: balance.budget.decision,
+        reason: balance.budget.reason,
+        residual: balance.budget.residual,
+        residualKWh: joulesTextToKWhText(balance.budget.residual),
+        combinedStandardUncertainty: balance.budget.combinedStandardUncertainty,
+        combinedStandardUncertaintyKWh: joulesTextToKWhText(balance.budget.combinedStandardUncertainty),
+        expandedUncertainty: balance.budget.expandedUncertainty,
+        expandedUncertaintyKWh: joulesTextToKWhText(balance.budget.expandedUncertainty),
+        ...(balance.estimatedStationSystematicBiasKWh !== undefined
+            ? { estimatedStationSystematicBiasKWh: balance.estimatedStationSystematicBiasKWh } : {}),
+        ...(balance.biasCorrectedResidualKWh !== undefined
+            ? { biasCorrectedResidualKWh: balance.biasCorrectedResidualKWh } : {}),
+        findingCodes: [...new Set(balance.findings.map(f => f.code))]
+    };
+}
+
+function summarizeDCCConnectorCheck(check: IDCCConnectorResistanceCheck): IDCCConnectorCheckDetailSummary {
+    return {
+        status: check.status,
+        calibratedResistance: check.calibratedResistance,
+        observedResistance: check.observedResistance,
+        excessResistanceOhm: check.excessResistanceOhm,
+        ...(check.peakExcessHeatPowerWatts !== undefined
+            ? { peakExcessHeatPowerWatts: check.peakExcessHeatPowerWatts } : {}),
+        ...(check.estimatedUncompensatedLossKWh !== undefined
+            ? { estimatedUncompensatedLossKWh: check.estimatedUncompensatedLossKWh } : {})
+    };
+}
+
+/**
+ * Builds a pure, DOM-free, language-neutral summary from a session's PTB DCC
+ * verification result for downstream consumption by `ChargyGUI.TS`.
+ */
+export function buildDCCSessionDetailSummary(result: ISessionDCCVerificationResult): IDCCSessionDetailSummary {
+    const stationEntries = Object.entries(result.stationMeters)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([meterId, meter]) => summarizeDCCMeter("station", meterId, meter));
+    const evEntries = Object.entries(result.evMeters)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([meterId, meter]) => summarizeDCCMeter("vehicle", meterId, meter));
+    const meters = [...stationEntries, ...evEntries];
+
+    const findingCodes = new Set<string>();
+    for (const f of result.findings)
+        findingCodes.add(f.code);
+    for (const m of meters)
+        for (const code of m.findingCodes) findingCodes.add(code);
+    for (const f of result.chargeBalance?.findings ?? [])
+        findingCodes.add(f.code);
+    for (const f of result.dischargeBalance?.findings ?? [])
+        findingCodes.add(f.code);
+
+    return {
+        status: result.status,
+        totalMetersCount: meters.length,
+        verifiedMetersCount: meters.filter(m => m.trusted && m.status === "verified").length,
+        quantumResistantMetersCount: meters.filter(m => m.trusted && m.isQuantumResistant).length,
+        hybridProtectedMetersCount: meters.filter(m => m.trusted && m.isHybridProtected).length,
+        meters,
+        ...(result.chargeBalance !== undefined ? { chargeBalance: summarizeDCCBalance(result.chargeBalance) } : {}),
+        ...(result.dischargeBalance !== undefined ? { dischargeBalance: summarizeDCCBalance(result.dischargeBalance) } : {}),
+        ...(result.connectorCheck !== undefined ? { connectorCheck: summarizeDCCConnectorCheck(result.connectorCheck) } : {}),
+        findingCodes: [...findingCodes]
     };
 }

@@ -96,6 +96,7 @@ function hashDistAndPublishedFiles() {
         "schemas/verification-report-v2.schema.json",
         "schemas/verification-report-v3.schema.json",
         "schemas/verification-report-v4.schema.json",
+        "schemas/verification-report-v5.schema.json",
         "documentation/CTR_EV_JCS.md"
     ].map(name => path.join(rootDir, name)).filter(existsSync);
 

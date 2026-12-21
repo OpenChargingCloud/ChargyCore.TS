@@ -368,6 +368,7 @@ describe("browser package entry", () => {
     expect(session?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
     expect(session?.evVerificationResult?.dccVerification?.stationMeters["DE-PTB-DC-2026-8801"]?.isHybridProtected).toBe(true);
     expect(session?.evVerificationResult?.reconciliationResult?.charge?.dccBalance?.budget.decision).toBe("nonConforming");
+    expect(chargy.GetMultilanguageText("DCC_BALANCE_NON_CONFORMING")["en"]).toMatch(/tolerance/i);
 
     const v5Report = await createVerificationReport([
       { name: "session.json", data: new TextEncoder().encode(dccOverbillingSession) },

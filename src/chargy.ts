@@ -56,7 +56,13 @@ import { verifySessionEVData }              from './EVMeasurementVerification'
 import { chargePointSessionContext, ocmfSessionContext, sessionVerificationDimensions } from './SessionVerification'
 import { evaluateMeterKeyTrust, summarizeMeterKeyTrust } from './MeterKeyTrust'
 import { evidenceFailure, indexEmbeddedProofs, resolveEmbeddedProofs, snapshotKeyPolicy, type MeterKeyPolicy, type ProofIndex } from './EmbeddedEvidence'
-import { isDigitalCalibrationCertificateXml, verifySessionDCCs, type IDCCDocumentInput, type IDCCTrustPolicy } from './DCCVerification'
+import {
+    isDigitalCalibrationCertificateMcbor,
+    isDigitalCalibrationCertificateXml,
+    verifySessionDCCs,
+    type IDCCDocumentInput,
+    type IDCCTrustPolicy
+} from './DCCVerification'
 
 // PDF.js only fills 'content' when the bytes happen to be loaded already;
 // otherwise they have to be fetched via PDFDocumentProxy.getAttachmentContent().
@@ -76,11 +82,13 @@ function isPdfAttachment(value: unknown): value is PdfAttachment {
 
 // Which embedded file types are extracted from a PDF/A-3 container.
 const pdfAttachmentTypes: ReadonlyArray<{ extension: string, type: string, info: string }> = [
-    { extension: '.chargy', type: "application/chargy", info: "A CHARGY file extracted from a PDF/A-3 or newer attachment" },
-    { extension: '.dcc',    type: "application/xml",    info: "A DCC file extracted from a PDF/A-3 or newer attachment"    },
-    { extension: '.xml',    type: "application/xml",    info: "A XML file extracted from a PDF/A-3 or newer attachment"    },
-    { extension: '.json',   type: "application/json",   info: "A JSON file extracted from a PDF/A-3 or newer attachment"   },
-    { extension: '.csv',    type: "text/csv",           info: "A CSV file extracted from a PDF/A-3 or newer attachment"    }
+    { extension: '.chargy', type: "application/chargy",          info: "A CHARGY file extracted from a PDF/A-3 or newer attachment" },
+    { extension: '.mcbor',  type: "application/vnd.ptb.dcc+cbor", info: "An mCBOR file extracted from a PDF/A-3 or newer attachment" },
+    { extension: '.cbor',   type: "application/cbor",            info: "A CBOR file extracted from a PDF/A-3 or newer attachment"   },
+    { extension: '.dcc',    type: "application/xml",             info: "A DCC file extracted from a PDF/A-3 or newer attachment"    },
+    { extension: '.xml',    type: "application/xml",             info: "A XML file extracted from a PDF/A-3 or newer attachment"    },
+    { extension: '.json',   type: "application/json",            info: "A JSON file extracted from a PDF/A-3 or newer attachment"   },
+    { extension: '.csv',    type: "text/csv",                    info: "A CSV file extracted from a PDF/A-3 or newer attachment"    }
 ];
 
 export interface IMeterPublicKeySignatureCheckResult {
@@ -1037,6 +1045,18 @@ export class Chargy {
                             continue;
                         }
 
+                        else if (mimeType === "application/vnd.ptb.dcc+cbor" ||
+                                 mimeType === "application/cbor"             ||
+                                 isDigitalCalibrationCertificateMcbor(this.toUint8Array(FileInfo.data)))
+                        {
+                            expandedFileInfos.push({
+                                                  name:  FileInfo.name,
+                                                  data:  FileInfo.data,
+                                                  info:  "mCBOR file"
+                                              });
+                            continue;
+                        }
+
                         else if (mimeType === "application/zip"     ||
                                  mimeType === "application/x-bzip2" ||
                                  mimeType === "application/gzip"    ||
@@ -1737,7 +1757,17 @@ export class Chargy {
             if (textContent.charCodeAt(0) === 0xFEFF)
                 textContent = textContent.substring(1);
 
-            //#region XML processing...
+            //#region mCBOR-DCC & XML processing...
+
+            const rawBytes = expandedFile.data !== undefined ? this.toUint8Array(expandedFile.data) : undefined;
+            if (rawBytes !== undefined && isDigitalCalibrationCertificateMcbor(rawBytes))
+            {
+                companionDCCs.push({
+                    name: expandedFile.name,
+                    xml:  rawBytes
+                });
+                continue;
+            }
 
             if (textContent.startsWith("<?xml") || textContent.startsWith("<"))
             {

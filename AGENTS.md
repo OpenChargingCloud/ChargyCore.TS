@@ -1,0 +1,147 @@
+# AGENTS.md — Engineering & Audit Guidelines for `ChargyCore.TS`
+
+`@open-charging-cloud/chargy-core` (`ChargyCore.TS`) is the offline metrological and cryptographic verification kernel of the **Chargy** transparency software suite, developed for German *Eichrecht* (MessEG / MessEV, PTB-A 50.7, WELMEC 7.2), EU MID (2014/32/EU), AFIR, EU Cyber Resilience Act (Regulation (EU) 2024/2847), and QI-Digital / PTB Digital Calibration Certificates (DCC v3.4.0 / D-SI v2.3.0).
+
+Because published SHA-512 build digests, JSON Schemas, and traceability artifacts form part of regulatory audit dossiers, every change in this repository must uphold strict architectural, metrological, and reproducibility invariants.
+
+---
+
+## 1. Ecosystem & Strict UI Separation (WELMEC 7.2 / PTB-A 50.7)
+
+The Chargy stack is deliberately split across dedicated repositories to keep the metrologically relevant kernel minimal and auditable:
+
+1. **`ChargyCore.TS` (`@open-charging-cloud/chargy-core` — this repo):**
+   - Format adapters (`OCMF`, `EDL40` / `ISA-EDL40`, `PCDF`, `BSM`, `EMH`, `Alfen`, `Mennekes`, `ChargePoint`, `GDFCrypt01`, `SAFE_XML`, `PTBContainer`, `chargeIT`, `OCPI`, `XMLContainer`, PDF/A-3 attachment extraction, QR decoding).
+   - Classical, post-quantum (`ML-DSA`, `HashML-DSA`, `SLH-DSA`, RFC 9909 `HashSLH-DSA`), and RFC 10073 hybrid composite signature verification (`@noble/curves`, `@noble/hashes`, `@noble/post-quantum`, `@vanaheimr/cose`, `@vanaheimr/dcc`, strict `src/ASN1.ts`).
+   - CTR-EV vehicle receipts, clock alignment, dual-CTR custody merge, GUM energy-balance uncertainty budgets, and offline PTB DCC v3.4.0 XML & binary `mCBOR-DCC` (`COSE_Sign` Tag `98` / Tag `55799`) verification.
+   - Deterministic `VerificationReport` (`v1`–`v5`), `VerificationDecisionLog`, `.vep` (`VerificationEvidencePackage`), endorsements, RFC 3161 / COSE time-round quorums, and `.vepl` (`LongTermVerification`).
+   - Pure, DOM-free, language-neutral detail models (`IMeasurementDetailModel`, `IEVSessionDetailSummary`, `IDCCSessionDetailSummary`).
+2. **`ChargyGUI.TS` (`@open-charging-cloud/chargy-gui`):**
+   - **All** HTML/DOM rendering, CSS, visual components, badges, card/section/button/column titles, interactive workflows, and human-oriented prose formatting.
+3. **Platform Applications (`ChargyWebApp`, `ChargyDesktopApp`, `ChargyMobileApp`):**
+   - Browser, Electron, and Mobile host shells around `ChargyGUI.TS` and `ChargyCore.TS`.
+4. **`ChargyCore.NET` & `ChargyConformanceTests`:**
+   - Independent .NET implementation and cross-runtime conformance vectors (used e.g. by the replay/endorsement verification service). Keep wire formats, schemas, and report semantics synchronized across `.TS` and `.NET`.
+
+### UI Boundary Rules for `ChargyCore.TS`
+- **Zero HTML / DOM / CSS in Core:** Never emit HTML strings, CSS classes, colors, icons, layout hints, or pre-formatted UI sentences from `src/**/*.ts`. (`DOMParser` in XML readers and `canvas` in the browser QR adapter are input adapters only.)
+- **`i18n.json` Scope:** Only add **machine-switchable Core verification diagnostic / finding codes** (e.g. `Verification_*`, `DocumentSignature_*`, `LogMessageSignature_*`, `DCC_*`) with both `"de"` and `"en"` translations and zero HTML markup. Never put GUI widget labels, card headers, button captions, or view layout strings into `ChargyCore.TS/i18n.json` — those belong in `ChargyGUI.TS`.
+
+---
+
+## 2. Enforced Module Layering (`documentation/software-boundaries.json`)
+
+`scripts/software-boundaries.mjs` (run by `npm run audit:check` and `npm run audit:verify`) parses the transpiled runtime import graph of every file under `src/` and enforces an acyclic 15-layer architecture:
+
+`primitives` → `model` → `signatures` → `metrology` → `formats` → `vehicle` / `trust` / `network` / `media` → `importer` (`src/chargy.ts`) → `reports` → `preservation` → `replay` → `api` (`src/index.ts`), plus `definitions` (type-only files that transpile to `export {};`).
+
+When adding or modifying any file in `src/`:
+1. Register new `src/*.ts` files in the appropriate layer of `documentation/software-boundaries.json`.
+2. Import only from layers listed in that layer's `"allows"` array and external packages listed in its `"packages"` whitelist.
+3. Never reference `fetch`, `WebSocket`, `XMLHttpRequest`, `EventSource`, or `sendBeacon` outside `src/Network.ts`.
+4. Never use `require`, `eval`, or `Function` (`createRequire` is permitted solely in `src/qrcode/node.ts`).
+
+---
+
+## 3. Security, Trust & Metrological Invariants
+
+1. **Offline & Zero-TOFU by Default:**
+   - Core performs **no outbound network calls** by default (`resolveURLs = false`).
+   - Mathematical signature validity (`signature: "valid"`) and key authorization (`keyTrust`, `IDCCTrustPolicy`, `IEvidencePackageTrust`, `IEndorsementTrust`) are strictly separate dimensions. Never trust a public key or calibration certificate merely because it is embedded in an input record.
+   - **Never trust pre-populated results in input JSON:** Always discard imported `verificationResult`, `evVerificationResult`, `dimensions`, `keyEvidence`, or unsigned loss/uncertainty claims and publish only freshly computed verification results.
+2. **Exact Metrology — Zero IEEE-754 Floating-Point Math:**
+   - Use `decimal.js` (`Decimal` with high-precision clones where intermediate divisions occur) and `@vanaheimr/metrological-cbor` (`MetrologicalValue`, CBOR Tag `44252`) for all energy, power, voltage, current, time, resistance, and uncertainty calculations.
+   - Evaluate GUM guard-band inequalities (`(T - |Δ|)² ⋛ k²·V`) in exact rational arithmetic (`Fraction` over `BigInt` in `src/MeasurementUncertainty.ts`) **before** taking square roots or rounding for display.
+   - Compare and subtract energies in **Joules (`J`)**. Finite `kWh` decimal representations must stay exact; repeating decimals (whenever `ΔJ mod 9 ≠ 0`, e.g. `1 J = 1/3,600,000 kWh`) round to 34 significant digits (`Decimal.ROUND_HALF_EVEN`).
+3. **Immutable Versioned Schemas (`schemas/*.schema.json`):**
+   - Published schemas (`verification-report-v1`..`v5`, `verification-evidence-package-v1`..`v2`, `long-term-verification-v1`..`v4`, `verification-decision-log-v1`, `application-identity-v1`, `evidence-endorsement-v1`, `audit-matrix-v1`) are **frozen contracts**.
+   - Never alter or weaken a published schema version. Add new report/archive fields via a new versioned `@context` and schema file, and ensure earlier versions remain byte-identical when new options (such as `energyBalance` or `dccTrust`) are not supplied.
+4. **Adversarial Input Hardening & Timezone Discipline:**
+   - Enforce bounded archive extraction and payload limits (`src/ResourceLimits.ts`), reject XML DTDs / external entities (`XXE`), reject duplicate JSON keys after Unicode escape decoding (`parseJSONWithoutDuplicateKeys`), and reject non-minimal or trailing ASN.1 DER bytes (`src/ASN1.ts`).
+   - Vitest runs with `TZ=UTC` (`vitest.config.ts`). Always parse and compare explicit timezone offsets from the signed record; never rely on the host system's local timezone.
+
+---
+
+## 4. TypeScript, ESLint & Dual-Runtime Packaging Rules
+
+- **Strict Compiler Settings (`tsconfig.json`, `tsconfig.build.json`):**
+  - `strict: true`, `isolatedDeclarations: true`, `exactOptionalPropertyTypes: true`, `noUncheckedIndexedAccess: true`, `noPropertyAccessFromIndexSignature: true`, `verbatimModuleSyntax: true`, `skipLibCheck: false`.
+  - Under `isolatedDeclarations: true`, every exported function, constant, and class method must carry explicit parameter and return type annotations.
+  - Under `exactOptionalPropertyTypes: true`, omit optional properties via conditional spread (`...(value !== undefined ? { prop: value } : {})`) rather than assigning `undefined`, unless the property type explicitly includes `| undefined`.
+- **Zero-Warning Strict ESLint (`eslint.config.js`, `npm run lint`):**
+  - `tseslint.configs.strictTypeChecked` with `--max-warnings=0`.
+  - **Prohibited:** `any`, non-null assertions (`!`), `eslint-disable` comments, floating promises, implicit boolean coercions (`strict-boolean-expressions`), `Array.prototype.sort()` without an explicit comparator, and value imports used only as types (`consistent-type-imports`).
+- **Ambient-Free Packed Consumer & Browser Compatibility:**
+  - `npm run test:browser` (`scripts/test-packed-consumer.mjs`) packs the real `.tgz` tarball, installs it into an isolated consumer directory, compiles `tests/browser/consumer.mts` with `moduleResolution: "NodeNext"`, **`types: []` (no `@types/node`)**, and `skipLibCheck: false`, executes it in Node, and runs `tests/browser/browser-entry.test.js` in headless Playwright Chromium.
+  - Never expose `Buffer` or `node:*` types in public signatures exported from `src/index.ts` (use `Uint8Array` / `ArrayBuffer`), and never import `node:*` modules in `tests/browser/consumer.mts`.
+  - Keep Node vs. Browser runtime adapters isolated behind `#pdfjs-runtime` and `#qrcode-runtime` (checked by `npm run test:bundle`).
+
+---
+
+## 5. Audit Matrix, Executable Invariants & Coverage Thresholds
+
+Every code or test change must keep the live traceability system consistent:
+
+1. **Requirement & Threat Mapping (`documentation/audit-matrix.json`):**
+   - Validated against `schemas/audit-matrix-v1.schema.json` and cross-checked against real Vitest execution results by `scripts/audit-matrix.mjs`.
+   - Every `src/**/*.ts` implementation file (except `definitions`) and every `tests/**/*.test(s).ts` Node suite must be mapped to at least one `CHARGY-*` requirement.
+   - Test `cases` in `documentation/audit-matrix.json` must match the **exact** Vitest `test`/`it` title string (not a `describe` block name, and never a skipped or duplicate title).
+   - `fixtures` paths in `documentation/audit-matrix.json` must match `^tests/fixtures/([A-Za-z0-9_-]+/)*[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$` (**single file extension dot** — e.g. `station-meter-dcc.xml`, never `station-meter.dcc.xml`).
+2. **Executable Property Invariants (`CHARGY-INV-*`):**
+   - Registered in `documentation/invariants.json` (`seed`, `predicate`, `runs`, fixed regression `examples`), implemented in `tests/Invariants.tests.ts` via `invariant(...)` (`tests/propertyHarness.ts`) using independent integer/`BigInt` oracles where possible, and mapped 1:1 in `documentation/audit-matrix.json`.
+   - Run a single invariant during development with `CHARGY_INVARIANT=CHARGY-INV-013 npm run test:properties`.
+3. **Regenerating Traceability Docs:**
+   - Whenever `documentation/audit-matrix.json`, `documentation/invariants.json`, or `documentation/software-boundaries.json` changes, run:
+     ```bash
+     npm run audit:generate
+     ```
+     to regenerate `documentation/Traceability.md` and `documentation/Traceability.de.md`.
+4. **Branch-Coverage Gates (`vitest.config.ts`):**
+   - `npm run audit:verify` enforces per-file branch coverage thresholds (`70 %`–`95 %`) across 48 critical modules. Add branch-covering unit tests alongside any new verification branches.
+
+---
+
+## 6. Line Endings, Reproducible Builds & Dependency Constraints
+
+- **LF (`\n`) Line Endings Only:**
+  - Every tracked file on disk **must** use Unix `LF` (`\n`) line endings — never `CRLF` (`\r\n`).
+  - `tsup` embeds original source text into `dist/{node,browser}/index.js.map` (`sourcesContent`). A working-tree file with `CRLF` produces different source maps than a clean Git tag checkout; `npm run verify:reproducible` explicitly inspects `git ls-files --eol` and refuses dirty line endings.
+- **Synchronized Published File Manifests:**
+  - Whenever adding a new published schema or documentation file, register it in **both**:
+    1. `package.json` (`"files"` and, for JSON Schemas, `"exports"`), and
+    2. `scripts/verify-reproducible-build.mjs` (`staticFiles`).
+- **Intentional Dependency Pins:**
+  - Keep `@noble/curves` and `@noble/hashes` pinned to the exact version range required by `@noble/post-quantum` (currently `2.5.0` for `0.8.0`) so `npm` installs a single deduplicated copy.
+  - Keep `typescript` below `6.1` while `typescript-eslint` supports `< 6.1`.
+
+---
+
+## 7. Verification Commands & Workflow
+
+Run targeted checks while iterating, and run the full verification pipeline before completing a feature or preparing a release:
+
+```bash
+# Fast iteration checks
+npm run typecheck                 # tsc --noEmit (strict + isolatedDeclarations)
+npm run lint                      # eslint . --max-warnings=0
+npm run test:node                 # Vitest Node suite (TZ=UTC)
+npm run test:properties           # Seeded fast-check property invariants (CHARGY-INV-*)
+
+# Regenerate bilingual traceability tables after matrix / boundary / invariant edits
+npm run audit:generate
+
+# Full release-grade verification gate (CI parity)
+npm run typecheck
+npm run lint
+npm run audit:verify              # Matrix + boundaries + v8 branch coverage + test-outcome links
+npm run build
+npm run test:bundle               # Node vs. Browser bundle isolation checks
+npm run test:browser              # Packed .tgz + ambient-free NodeNext tsc + Playwright Chromium
+npm run sbom && npm run sbom:validate
+npm run verify:reproducible       # Two clean builds + byte-for-byte tarball & SHA-256/512 manifests
+```
+
+### Git & Release Etiquette
+- Do **not** commit, tag, or push unless explicitly instructed by the user.
+- When asked to push, synchronize all three configured remotes (`origin` on GitHub, `git1`, and `git2`).
+- Maintain [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) structure in `CHANGELOG.md` (listing breaking changes first while `< 1.0.0`) and update the release status section in `README.md` when preparing a new npm release.

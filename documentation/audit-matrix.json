@@ -515,6 +515,63 @@
   "tests": [{"file": "tests/Invariants.tests.ts", "cases": ["CHARGY-INV-012"]}]
 },
 {
+  "id": "CHARGY-INV-013",
+  "category": "metrology",
+  "requirement": {
+    "en": "Verified DCC uncertainties shrink or preserve the GUM guard band monotonically without reversing a coarser conforming or non-conforming verdict, while any untrusted station or vehicle DCC fails closed to notEvaluated.",
+    "de": "Bestätigte DCC-Unsicherheiten verengen oder bewahren das GUM-Schutzband monoton ohne ein gröberes konformes oder nichtkonformes Urteil umzukehren, während jeder nicht vertrauenswürdige Stations- oder Fahrzeug-DCC geschlossen auf notEvaluated fällt."
+  },
+  "threats": [
+    "T-03",
+    "T-07"
+  ],
+  "implementation": [
+    "src/DCCVerification.ts",
+    "src/MeasurementUncertainty.ts",
+    "src/MeasurementDetails.ts"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-013"
+      ]
+    }
+  ]
+},
+{
+  "id": "CHARGY-INV-014",
+  "category": "audit",
+  "requirement": {
+    "en": "VerificationReport v5 round-trips losslessly through canonical JSON, mCBOR, COSE_Sign1 and VEP evidence replay across arbitrary tolerance and calibration-age policies, and fails replay whenever input bytes or DCC policy parameters change.",
+    "de": "VerificationReport v5 durchläuft kanonisches JSON, mCBOR, COSE_Sign1 und VEP-Beweis-Replay über beliebige Toleranz- und Kalibrierfristen verlustfrei und lehnt das Replay bei geänderten Eingabebytes oder DCC-Richtlinienparametern ab."
+  },
+  "threats": [
+    "T-03",
+    "T-09"
+  ],
+  "implementation": [
+    "src/VerificationReport.ts",
+    "src/VerificationReportSchema.ts",
+    "src/VerificationReportCose.ts",
+    "src/VerificationEvidencePackage.ts",
+    "src/DCCVerification.ts"
+  ],
+  "fixtures": [
+    "tests/fixtures/DCC/v2g-asymmetric-bias/session.json",
+    "tests/fixtures/DCC/v2g-asymmetric-bias/v2g-station-meter-dcc.xml",
+    "tests/fixtures/DCC/v2g-asymmetric-bias/dcc-trust-policy.json"
+  ],
+  "tests": [
+    {
+      "file": "tests/Invariants.tests.ts",
+      "cases": [
+        "CHARGY-INV-014"
+      ]
+    }
+  ]
+},
+{
   "id": "CHARGY-DER-001",
   "category": "signature",
   "requirement": {
@@ -918,6 +975,12 @@
       "file": "tests/OCMFErrorPropagation.tests.ts",
       "cases": [
         "surfaces a wrong public key as a structured error on the measurement value result"
+      ]
+    },
+    {
+      "file": "tests/DCCVerification.tests.ts",
+      "cases": [
+        "buildDCCSessionDetailSummary returns a pure DOM-free, language-neutral summary and i18n.json maps every DCC finding code"
       ]
     }
   ]
@@ -2221,8 +2284,8 @@
       "id": "CHARGY-DCC-001",
       "category": "metrology",
       "requirement": {
-        "en": "Verify PTB DCC v3.4.0 / D-SI v2.3.0 XML certificates offline against pinned laboratory keys, hash references, meter serial/model/firmware identity, validity intervals and operating ranges; reject understated uncertainties and derive authenticated GUM energy balances, V2G import/export bias and 4-wire connector degradation only from verified certificates.",
-        "de": "PTB-DCC-v3.4.0-/D-SI-v2.3.0-XML-Zertifikate offline gegen festgelegte Laborschlüssel, Hashverweise, Zähler-Seriennummer/Modell/Firmware, Gültigkeitszeiträume und Betriebsbereiche prüfen; zu klein angegebene Unsicherheiten ablehnen und authentifizierte GUM-Energiebilanzen, asymmetrische V2G-Fehlerkurven und 4-Leiter-Steckerdegradation nur aus bestätigten Zertifikaten ableiten."
+        "en": "Verify PTB DCC v3.4.0 / D-SI v2.3.0 XML and binary mCBOR-DCC (COSE_Sign Tag 98 / Tag 55799) certificates offline against pinned laboratory keys, hash references, meter serial/model/firmware identity, validity intervals and operating ranges; reject understated uncertainties and derive authenticated GUM energy balances, V2G import/export bias and 4-wire connector degradation only from verified certificates.",
+        "de": "PTB-DCC-v3.4.0-/D-SI-v2.3.0-XML- und binäre mCBOR-DCC-Zertifikate (COSE_Sign Tag 98 / Tag 55799) offline gegen festgelegte Laborschlüssel, Hashverweise, Zähler-Seriennummer/Modell/Firmware, Gültigkeitszeiträume und Betriebsbereiche prüfen; zu klein angegebene Unsicherheiten ablehnen und authentifizierte GUM-Energiebilanzen, asymmetrische V2G-Fehlerkurven und 4-Leiter-Steckerdegradation nur aus bestätigten Zertifikaten ableiten."
       },
       "threats": [
         "T-03",
@@ -2230,6 +2293,7 @@
       ],
       "implementation": [
         "src/DCCVerification.ts",
+        "src/MeasurementDetails.ts",
         "src/EVReconciliation.ts",
         "src/EVMeasurementVerification.ts",
         "src/chargy.ts",
@@ -2260,7 +2324,9 @@
             "enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection",
             "rejects substituted DCCs (serial, manufacturer, model, firmware mismatch), expired/not-yet-valid certificates, out-of-range operation, and understated uncertainty",
             "supports PEM & raw key descriptors, nested subItems, D-SI lists, ppm/one units, absolute energy uncertainty, inline dccXml, and standalone DCC handling in Chargy",
-            "VerificationReport v5 binds DCC trust policy, meters, GUM balances, connector diagnostics, decision log, COSE & VEP replay and rejects tampering"
+            "VerificationReport v5 binds DCC trust policy, meters, GUM balances, connector diagnostics, decision log, COSE & VEP replay and rejects tampering",
+            "buildDCCSessionDetailSummary returns a pure DOM-free, language-neutral summary and i18n.json maps every DCC finding code",
+            "verifies binary mCBOR-DCC v1 (COSE_Sign Tag 98, dual-hybrid co-signatures, preserved XMLDSig Tag 55799) and HashML-DSA / HashSLH-DSA profiles across Chargy, VerificationReport v5, and VEP replay"
           ]
         }
       ]

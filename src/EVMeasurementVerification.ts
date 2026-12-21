@@ -18,7 +18,7 @@
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings, type EVSessionIdentity } from './EVSignaturePolicy';
 import { sourceDocument } from './CTRSource';
 import type { IEnergyBalancePolicy } from "./MeasurementUncertainty";
-import type { ISessionDCCVerificationResult } from "./DCCVerification";
+import { buildDCCSessionDetailSummary, type ISessionDCCVerificationResult } from "./DCCVerification";
 import { sameUnitQuantity, Units, type UnitRef } from '@vanaheimr/metrological-cbor';
 import { joulesToKWh, subtractQuantities } from './EnergyQuantities';
 import type Decimal from 'decimal.js';
@@ -588,8 +588,11 @@ export function buildEVSessionDetailSummary(result: IEVSessionVerificationResult
         findingCodes.add(f.code);
     for (const f of result.reconciliationResult?.discharge?.findings ?? [])
         findingCodes.add(f.code);
-    for (const f of result.dccVerification?.findings ?? [])
-        findingCodes.add(f.code);
+    const dccSummary = result.dccVerification !== undefined
+        ? buildDCCSessionDetailSummary(result.dccVerification)
+        : undefined;
+    for (const code of dccSummary?.findingCodes ?? [])
+        findingCodes.add(code);
 
     return {
         status:                    result.status,
@@ -603,6 +606,7 @@ export function buildEVSessionDetailSummary(result: IEVSessionVerificationResult
         acknowledgedConfirmations: confirmations.filter(c => c.decision === "acknowledged").length,
         scheduledReadingsCount:    result.scheduledReadingResults?.length ?? 0,
         controlPilotEventsCount:   result.controlPilotResult?.events.length ?? 0,
+        ...(dccSummary !== undefined ? { dcc: dccSummary } : {}),
         findingCodes:              [ ...findingCodes ]
     };
 

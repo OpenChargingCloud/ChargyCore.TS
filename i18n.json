@@ -161,6 +161,116 @@
         "en": "The signature of a legally relevant log message is malformed and could not be evaluated!"
     },
 
+    "DCC_CERTIFICATE_MISSING": {
+        "de": "Für diesen Zähler wurde ein digitaler Kalibrierschein (DCC) referenziert, aber kein passendes DCC-XML-Dokument mitgeliefert!",
+        "en": "A Digital Calibration Certificate (DCC) was referenced for this meter, but no matching DCC XML document was supplied!"
+    },
+
+    "DCC_HASH_MISMATCH": {
+        "de": "Der SHA-256-Hashwert des mitgelieferten digitalen Kalibrierscheins (DCC) stimmt nicht mit dem im Datensatz hinterlegten dccHash überein!",
+        "en": "The SHA-256 digest of the supplied Digital Calibration Certificate (DCC) does not match the dccHash declared in the record!"
+    },
+
+    "DCC_SCHEMA_INVALID": {
+        "de": "Der digitale Kalibrierschein (DCC) entspricht nicht dem PTB-DCC-XML-Schema oder konnte nicht geparst werden!",
+        "en": "The Digital Calibration Certificate (DCC) does not conform to the PTB DCC XML schema or could not be parsed!"
+    },
+
+    "DCC_TRUST_KEY_INVALID": {
+        "de": "Ein konfigurierter Vertrauensschlüssel der DCC-Prüfrichtlinie ist fehlerhaft kodiert und konnte nicht geladen werden!",
+        "en": "A configured trust anchor key in the DCC verification policy is malformed and could not be loaded!"
+    },
+
+    "DCC_NO_TRUST_ANCHORS": {
+        "de": "Es sind keine gültigen Vertrauensschlüssel für die Prüfung digitaler Kalibrierscheine (DCC) hinterlegt!",
+        "en": "No valid trust anchor keys are configured for verifying Digital Calibration Certificates (DCC)!"
+    },
+
+    "DCC_UNSIGNED": {
+        "de": "Der digitale Kalibrierschein (DCC) trägt keine kryptografische XML-Signatur!",
+        "en": "The Digital Calibration Certificate (DCC) does not carry a cryptographic XML signature!"
+    },
+
+    "DCC_UNTRUSTED_SIGNER": {
+        "de": "Der digitale Kalibrierschein (DCC) wurde von keinem als vertrauenswürdig hinterlegten Kalibrierlabor-Schlüssel signiert!",
+        "en": "The Digital Calibration Certificate (DCC) was not signed by any configured trusted calibration laboratory key!"
+    },
+
+    "DCC_SIGNATURE_POLICY_UNSATISFIED": {
+        "de": "Die Signatur des digitalen Kalibrierscheins (DCC) erfüllt nicht das geforderte kryptografische Signaturprofil (z. B. Post-Quantum oder Hybrid)!",
+        "en": "The signature of the Digital Calibration Certificate (DCC) does not satisfy the required cryptographic signature policy (e.g. post-quantum or hybrid)!"
+    },
+
+    "DCC_SIGNATURE_INVALID": {
+        "de": "Die kryptografische XML-Signatur des digitalen Kalibrierscheins (DCC) ist ungültig!",
+        "en": "The cryptographic XML signature of the Digital Calibration Certificate (DCC) is invalid!"
+    },
+
+    "DCC_DEVICE_MISMATCH": {
+        "de": "Die Geräteseriennummer oder Kennung im digitalen Kalibrierschein (DCC) stimmt nicht mit dem Zähler des Ladevorgangs überein!",
+        "en": "The device serial number or identification in the Digital Calibration Certificate (DCC) does not match the meter of the charging session!"
+    },
+
+    "DCC_MANUFACTURER_MISMATCH": {
+        "de": "Die Herstellerangabe im digitalen Kalibrierschein (DCC) weicht von der Herstellerangabe des Zählers ab!",
+        "en": "The manufacturer recorded in the Digital Calibration Certificate (DCC) differs from the meter's declared manufacturer!"
+    },
+
+    "DCC_MODEL_MISMATCH": {
+        "de": "Die Modellbezeichnung im digitalen Kalibrierschein (DCC) weicht von der Modellbezeichnung des Zählers ab!",
+        "en": "The model designation in the Digital Calibration Certificate (DCC) differs from the meter's declared model!"
+    },
+
+    "DCC_FIRMWARE_MISMATCH": {
+        "de": "Die im digitalen Kalibrierschein (DCC) dokumentierte Firmware-Version stimmt nicht mit der Firmware-Version des Zählers überein!",
+        "en": "The firmware version documented in the Digital Calibration Certificate (DCC) does not match the meter's firmware version!"
+    },
+
+    "DCC_STATEMENT_INVALID": {
+        "de": "Eine Konformitätsaussage im digitalen Kalibrierschein (DCC) weist den Kalibriergegenstand ausdrücklich als nicht konform aus!",
+        "en": "A conformity statement in the Digital Calibration Certificate (DCC) explicitly declares the calibrated item non-conforming!"
+    },
+
+    "DCC_NOT_YET_VALID": {
+        "de": "Der Ladevorgang fand vor dem im digitalen Kalibrierschein (DCC) dokumentierten Kalibrierdatum statt!",
+        "en": "The charging session took place before the calibration date documented in the Digital Calibration Certificate (DCC)!"
+    },
+
+    "DCC_EXPIRED": {
+        "de": "Die Kalibrierfrist des digitalen Kalibrierscheins (DCC) war zum Zeitpunkt des Ladevorgangs abgelaufen!",
+        "en": "The calibration validity period of the Digital Calibration Certificate (DCC) had expired at the time of the charging session!"
+    },
+
+    "DCC_OPERATING_RANGE_EXCEEDED": {
+        "de": "Messgrößen des Ladevorgangs (Strom, Spannung, Leistung oder Temperatur) lagen außerhalb des im DCC kalibrierten Messbereichs!",
+        "en": "Observed session quantities (current, voltage, power, or temperature) exceeded the calibrated operating range stated in the DCC!"
+    },
+
+    "DCC_UNCERTAINTY_UNDERSTATED": {
+        "de": "Die im Ladedatensatz angegebene Messunsicherheit ist kleiner als die im digitalen Kalibrierschein (DCC) nachgewiesene Kalibrierunsicherheit!",
+        "en": "The measurement uncertainty declared in the charging record is smaller than the calibrated uncertainty proven by the DCC!"
+    },
+
+    "DCC_V2G_ASYMMETRIC_BIAS": {
+        "de": "Der digitale Kalibrierschein (DCC) belegt eine asymmetrische systematische Messabweichung zwischen Energiebezug und V2G-Rückspeisung.",
+        "en": "The Digital Calibration Certificate (DCC) documents an asymmetric systematic measurement bias between energy import and V2G export."
+    },
+
+    "DCC_CONNECTOR_RESISTANCE_EXCEEDED": {
+        "de": "Der beobachtete 4-Leiter-Schleifenwiderstand überschreitet den im digitalen Kalibrierschein (DCC) kalibrierten Kabel- und Steckerwiderstand signifikant!",
+        "en": "The observed 4-wire loop resistance significantly exceeds the cable and connector resistance calibrated in the Digital Calibration Certificate (DCC)!"
+    },
+
+    "DCC_SYSTEMATIC_BIAS_PRESENT": {
+        "de": "Die Kalibrierkurve des digitalen Kalibrierscheins (DCC) weist eine systematische Messabweichung des Stationszählers aus.",
+        "en": "The calibration curve in the Digital Calibration Certificate (DCC) indicates a systematic measurement bias of the station meter."
+    },
+
+    "DCC_BALANCE_NON_CONFORMING": {
+        "de": "Die Energieabweichung zwischen Ladestation und Fahrzeug überschreitet unter den DCC-belegten Messunsicherheiten die zulässige Toleranzgrenze!",
+        "en": "Under the DCC-verified measurement uncertainties, the energy discrepancy between charging station and vehicle exceeds the permissible tolerance!"
+    },
+
     "UnknownOrInvalidChargingSessionFormat": {
         "de": "Unbekanntes oder ungültiges Ladevorgangsformat!",
         "en": "Unknown or invalid charging session format!"

@@ -36,6 +36,7 @@ import {
     DCCList,
     DCCLocation,
     DCCMeasurementResult,
+    DCCMcborSignature,
     DCCQuantity,
     DCCRelativeUncertainty,
     DCCRespPerson,
@@ -53,6 +54,8 @@ import {
 } from "@vanaheimr/dcc";
 import { DCCKey } from "@vanaheimr/dcc/crypto";
 import {
+    buildDCCSessionDetailSummary,
+    buildEVSessionDetailSummary,
     calculateEnergyBalance,
     Chargy,
     collectDocumentPublicKeys,
@@ -60,12 +63,15 @@ import {
     createVerificationDecisionLog,
     createVerificationEvidencePackage,
     createVerificationReport,
+    dccFindingCodes,
     decodeVerificationEvidencePackage,
     decodeVerificationReportMcbor,
     encodeVerificationReportToMcbor,
     evaluateDCCEnergyBalance,
     evidencePolicySha256,
     IsAChargeTransparencyRecord,
+    isDigitalCalibrationCertificate,
+    isDigitalCalibrationCertificateMcbor,
     isDigitalCalibrationCertificateXml,
     normalizeExpectedDccHash,
     parseVerificationReport,
@@ -83,8 +89,11 @@ import {
     verifyVerificationDecisionLog,
     verifyVerificationReportCose,
     type IChargeTransparencyRecord,
+    type IDCCSessionDetailSummary,
     type IDCCTrustPolicy,
-    type IEnergyBalancePolicy
+    type IDCCVerificationResult,
+    type IEnergyBalancePolicy,
+    type ISessionDCCVerificationResult
 } from "../src/index";
 import coreI18n from "../i18n.json";
 import { createTestChargy } from "./chargyTestRuntime";
@@ -966,6 +975,406 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
             dcc.balances.charge = null;
             dcc.status = "verified";
         }))).toThrow(/without evaluated meters/);
+    });
+
+    it("buildDCCSessionDetailSummary returns a pure DOM-free, language-neutral summary and i18n.json maps every DCC finding code", async () => {
+        const balancePolicy: IEnergyBalancePolicy = {
+            tolerance: "1.2 kWh",
+            coverageFactor: "2",
+            unlistedCorrelations: "independent"
+        };
+
+        // 1. Every DCC_* code emitted in src/DCCVerification.ts is registered in dccFindingCodes & i18n.json (zero HTML, zero missing locales)
+        const dccSource = readFileSync(path.resolve(process.cwd(), "src/DCCVerification.ts"), "utf8");
+        const emittedCodes = new Set<string>();
+        for (const match of dccSource.matchAll(/"(DCC_[A-Z0-9_]+)"/g)) {
+            if (match[1] !== undefined) emittedCodes.add(match[1]);
+        }
+        expect([...emittedCodes].sort()).toEqual([...dccFindingCodes].sort());
+
+        const i18nRecord = coreI18n as Readonly<Record<string, { readonly de?: string; readonly en?: string }>>;
+        const chargy = createTestChargy(Chargy, { i18n: coreI18n, uiLanguages: ["de", "en"] });
+        for (const code of dccFindingCodes) {
+            const entry = i18nRecord[code];
+            expect(entry, `Missing i18n.json entry for ${code}`).toBeDefined();
+            expect(typeof entry?.de).toBe("string");
+            expect(typeof entry?.en).toBe("string");
+            expect(entry?.de?.trim().length ?? 0).toBeGreaterThan(15);
+            expect(entry?.en?.trim().length ?? 0).toBeGreaterThan(15);
+            expect(entry?.de).not.toBe(entry?.en);
+            expect(entry?.de).not.toMatch(/<[a-zA-Z][^>]*>/);
+            expect(entry?.en).not.toMatch(/<[a-zA-Z][^>]*>/);
+
+            const resolved = chargy.GetMultilanguageText(code);
+            expect(resolved["de"]).toBe(entry?.de);
+            expect(resolved["en"]).toBe(entry?.en);
+        }
+
+        // 2. Scenario 1 summary via full Chargy import + buildEVSessionDetailSummary
+        const s1Ctr = JSON.parse(readFixtureText("dc-overbilling-60kwh/session.json")) as IChargeTransparencyRecord;
+        const s1Chargy = createTestChargy(Chargy, {
+            i18n: coreI18n,
+            uiLanguages: ["en", "de"],
+            validationRules: { chargingSession: { energyBalance: balancePolicy } },
+            evPublicKeys: collectDocumentPublicKeys(s1Ctr),
+            dccTrust: readTrustPolicy("dc-overbilling-60kwh/dcc-trust-policy.json")
+        });
+        const s1Imported = await s1Chargy.DetectAndConvertContentFormat([
+            { name: "session.json", type: "application/json", data: readFixtureBytes("dc-overbilling-60kwh/session.json") },
+            { name: "station-meter-dcc.xml", type: "application/xml", data: readFixtureBytes("dc-overbilling-60kwh/station-meter-dcc.xml") },
+            { name: "ev-inlet-meter-dcc.xml", type: "application/xml", data: readFixtureBytes("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml") }
+        ]);
+        expect(IsAChargeTransparencyRecord(s1Imported)).toBe(true);
+        if (!IsAChargeTransparencyRecord(s1Imported)) return;
+        const s1Ev = s1Imported.chargingSessions?.[0]?.evVerificationResult;
+        expect(s1Ev).toBeDefined();
+        if (s1Ev === undefined) return;
+
+        const s1EvSummary = buildEVSessionDetailSummary(s1Ev);
+        const s1Dcc: IDCCSessionDetailSummary | undefined = s1EvSummary.dcc;
+        expect(s1Dcc).toBeDefined();
+        expect(s1Dcc?.status).toBe("warning");
+        expect(s1Dcc?.totalMetersCount).toBe(2);
+        expect(s1Dcc?.verifiedMetersCount).toBe(2);
+        expect(s1Dcc?.quantumResistantMetersCount).toBe(1);
+        expect(s1Dcc?.hybridProtectedMetersCount).toBe(1);
+        expect(s1Dcc?.meters[0]).toMatchObject({
+            role: "station",
+            meterId: "DE-PTB-DC-2026-8801",
+            status: "verified",
+            trusted: true,
+            isHybridProtected: true,
+            isQuantumResistant: true,
+            chargeRelativeUncertainty: "0.18 %",
+            chargeCoverageFactor: "2",
+            validUntilDate: "2028-06-14"
+        });
+        expect(s1Dcc?.meters[1]).toMatchObject({
+            role: "vehicle",
+            meterId: "EV-INLET-REF-4401",
+            status: "verified",
+            trusted: true,
+            chargeRelativeUncertainty: "0.25 %",
+            chargeCoverageFactor: "2"
+        });
+        expect(s1Dcc?.chargeBalance).toMatchObject({
+            direction: "charge",
+            stationDCCTrusted: true,
+            vehicleDCCTrusted: true,
+            decision: "nonConforming",
+            reason: "OUTSIDE_TOLERANCE",
+            residual: "8640000 J",
+            residualKWh: "2.4 kWh",
+            combinedStandardUncertainty: "324000 J",
+            combinedStandardUncertaintyKWh: "0.09 kWh",
+            expandedUncertainty: "648000 J",
+            expandedUncertaintyKWh: "0.18 kWh",
+            findingCodes: ["DCC_BALANCE_NON_CONFORMING"]
+        });
+        expect(s1Dcc?.findingCodes).toContain("DCC_BALANCE_NON_CONFORMING");
+        expect(s1EvSummary.findingCodes).toContain("DCC_BALANCE_NON_CONFORMING");
+        // Pure JSON-serializable, DOM-free value equality
+        expect(JSON.parse(JSON.stringify(s1EvSummary))).toEqual(s1EvSummary);
+        expect(JSON.stringify(s1EvSummary)).not.toMatch(/<[a-zA-Z][^>]*>/);
+
+        // 3. Scenario 2 (HPC connector degradation) & Scenario 3 (V2G asymmetric bias) summaries
+        const s2Ctr = JSON.parse(readFixtureText("hpc-connector-degradation/session.json")) as IChargeTransparencyRecord;
+        const s2Session = s2Ctr.chargingSessions?.[0];
+        expect(s2Session).toBeDefined();
+        if (s2Session === undefined) return;
+        const s2DccRaw = await verifySessionDCCs(
+            s2Session,
+            s2Ctr,
+            {
+                ...readTrustPolicy("hpc-connector-degradation/dcc-trust-policy.json"),
+                certificates: [{ name: "hpc-station-cable-dcc.xml", xml: readFixtureBytes("hpc-connector-degradation/hpc-station-cable-dcc.xml") }]
+            }
+        );
+        const s2Summary = buildDCCSessionDetailSummary(s2DccRaw);
+        expect(s2Summary.status).toBe("warning");
+        expect(s2Summary.meters[0]?.cableResistance).toBe("(1.1 ±0.05) mΩ, k=2");
+        expect(s2Summary.connectorCheck).toEqual({
+            status: "degraded",
+            calibratedResistance: "(1.1 ±0.05) mΩ, k=2",
+            observedResistance: "6.5 mΩ",
+            excessResistanceOhm: "0.0054",
+            peakExcessHeatPowerWatts: "864 W",
+            estimatedUncompensatedLossKWh: "0.432 kWh"
+        });
+
+        const s3Ctr = JSON.parse(readFixtureText("v2g-asymmetric-bias/session.json")) as IChargeTransparencyRecord;
+        const s3Session = s3Ctr.chargingSessions?.[0];
+        expect(s3Session).toBeDefined();
+        if (s3Session === undefined) return;
+        const s3DccRaw = await verifySessionDCCs(
+            s3Session,
+            s3Ctr,
+            {
+                ...readTrustPolicy("v2g-asymmetric-bias/dcc-trust-policy.json"),
+                certificates: [{ name: "v2g-station-meter-dcc.xml", xml: readFixtureBytes("v2g-asymmetric-bias/v2g-station-meter-dcc.xml") }]
+            },
+            { energyBalance: { tolerance: "0.5 kWh", coverageFactor: "2", unlistedCorrelations: "independent" } }
+        );
+        const s3Summary = buildDCCSessionDetailSummary(s3DccRaw);
+        expect(s3Summary.meters[0]).toMatchObject({
+            chargeSystematicBiasPercent: "1.4 %",
+            dischargeSystematicBiasPercent: "-1.4 %",
+            v2gRoundTripBiasPercent: "2.8 %"
+        });
+        expect(s3Summary.chargeBalance?.estimatedStationSystematicBiasKWh).toBe("0.7 kWh");
+        expect(s3Summary.chargeBalance?.biasCorrectedResidualKWh).toBe("0 kWh");
+        expect(s3Summary.dischargeBalance?.estimatedStationSystematicBiasKWh).toBe("-0.7 kWh");
+        expect(s3Summary.dischargeBalance?.biasCorrectedResidualKWh).toBe("0 kWh");
+
+        // 4. Deterministic sorting, absolute uncertainties, negative/null/invalid budget strings, and healthy minimal connector check
+        const baseMeter: IDCCVerificationResult = {
+            status: "verified",
+            trusted: true,
+            sha256: "a".repeat(64),
+            certificateId: "CERT-A",
+            schemaVersion: "3.4.0-rc.4",
+            laboratoryName: "Lab",
+            laboratoryCode: "LAB-1",
+            beginPerformanceDate: "2026-01-01",
+            endPerformanceDate: "2026-01-02",
+            validUntilDate: "2028-01-02",
+            signatureAlgorithms: [DCCSignatureAlgorithm.Ed25519],
+            isHybridProtected: false,
+            isQuantumResistant: false,
+            matchedItemIdentifications: ["SN-1"],
+            matchedModel: "M-1",
+            matchedFirmwareVersions: ["1.0"],
+            calibratedRanges: [],
+            rangeViolations: [],
+            uncertaintyConsistent: true,
+            chargeCalibration: { absoluteEnergyJoules: "36000 J", coverageFactor: "2" },
+            dischargeCalibration: { absoluteEnergyJoules: "18000 J", coverageFactor: "2" },
+            findings: [{ code: "DCC_V2G_ASYMMETRIC_BIAS", severity: "warning", details: "bias" }]
+        };
+        const synthetic: ISessionDCCVerificationResult = {
+            status: "warning",
+            stationMeters: {
+                "ST-Z": baseMeter,
+                "ST-A": { ...baseMeter, status: "expired", trusted: false, sha256: "b".repeat(64) }
+            },
+            evMeters: {
+                "EV-Z": baseMeter,
+                "EV-A": { ...baseMeter, sha256: "c".repeat(64) }
+            },
+            chargeBalance: {
+                direction: "charge",
+                budget: {
+                    terms: [],
+                    residual: "-3600000 J",
+                    varianceJoulesSquared: null,
+                    combinedStandardUncertainty: null,
+                    expandedUncertainty: "not-a-joule-string",
+                    decision: "notEvaluated",
+                    reason: "MISSING_UNCERTAINTY"
+                },
+                findings: []
+            },
+            connectorCheck: {
+                status: "withinCalibratedBounds",
+                calibratedResistance: "(1.1 ±0.05) mΩ, k=2",
+                observedResistance: "1.12 mΩ",
+                excessResistanceOhm: "0.00002"
+            },
+            findings: []
+        };
+        const synSummary = buildDCCSessionDetailSummary(synthetic);
+        expect(synSummary.meters.map(m => `${m.role}:${m.meterId}`)).toEqual([
+            "station:ST-A",
+            "station:ST-Z",
+            "vehicle:EV-A",
+            "vehicle:EV-Z"
+        ]);
+        expect(synSummary.totalMetersCount).toBe(4);
+        expect(synSummary.verifiedMetersCount).toBe(3);
+        expect(synSummary.meters[1]?.chargeAbsoluteUncertaintyJoules).toBe("36000 J");
+        expect(synSummary.meters[1]?.dischargeAbsoluteUncertaintyJoules).toBe("18000 J");
+        expect(synSummary.chargeBalance?.residualKWh).toBe("-1 kWh");
+        expect(synSummary.chargeBalance?.combinedStandardUncertaintyKWh).toBeNull();
+        expect(synSummary.chargeBalance?.expandedUncertaintyKWh).toBeNull();
+        expect(synSummary.connectorCheck?.peakExcessHeatPowerWatts).toBeUndefined();
+        expect(synSummary.findingCodes).toEqual(["DCC_V2G_ASYMMETRIC_BIAS"]);
+    });
+
+    it("verifies binary mCBOR-DCC v1 (COSE_Sign Tag 98, dual-hybrid co-signatures, preserved XMLDSig Tag 55799) and HashML-DSA / HashSLH-DSA profiles across Chargy, VerificationReport v5, and VEP replay", async () => {
+        const parsedFixture = DigitalCalibrationCertificate.parse(readFixtureText("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml"));
+        const unsignedCert = new DigitalCalibrationCertificate({
+            schemaVersion: parsedFixture.schemaVersion,
+            administrativeData: parsedFixture.administrativeData,
+            measurementResults: parsedFixture.measurementResults
+        });
+
+        const edKey = await DCCKey.generateKey(DCCSignatureAlgorithm.Ed25519);
+        const hashMlKey = await DCCKey.generateKey(DCCSignatureAlgorithm.HASH_ML_DSA_44_WITH_SHA512);
+        const hashSlhKey = await DCCKey.generateKey(DCCSignatureAlgorithm.HASH_SLH_DSA_SHA2_128F_WITH_SHA256);
+        const foreignKey = await DCCKey.generateKey(DCCSignatureAlgorithm.Ed25519);
+
+        // 1. Dual-hybrid COSE_Sign (Tag 98): Ed25519 + HashML-DSA-44-with-SHA512
+        const dualHybridMcbor = await unsignedCert.signHybridDualToMcborBytes(edKey, hashMlKey);
+        expect(isDigitalCalibrationCertificateMcbor(dualHybridMcbor)).toBe(true);
+        expect(isDigitalCalibrationCertificateXml(dualHybridMcbor)).toBe(false);
+        expect(isDigitalCalibrationCertificate(dualHybridMcbor)).toBe(true);
+        expect(isDigitalCalibrationCertificateMcbor(new Uint8Array([0xd2, 0x84, 0x40, 0xa0]))).toBe(false);
+
+        const dualVerified = await verifyDigitalCalibrationCertificate(
+            dualHybridMcbor,
+            { trustedKeys: [edKey, hashMlKey], signaturePolicy: DCCSignaturePolicy.RequireHybrid },
+            { meterId: "EV-INLET-REF-4401", expectedDccHash: "sha256:" + computeDCCSha256(dualHybridMcbor) }
+        );
+        expect(dualVerified.status).toBe("verified");
+        expect(dualVerified.trusted).toBe(true);
+        expect(dualVerified.isHybridProtected).toBe(true);
+        expect(dualVerified.isQuantumResistant).toBe(true);
+        expect(dualVerified.signatureAlgorithms).toEqual([
+            DCCSignatureAlgorithm.Ed25519,
+            DCCSignatureAlgorithm.HASH_ML_DSA_44_WITH_SHA512
+        ]);
+        expect(dualVerified.chargeCalibration?.relativePercent).toBe("0.25 %");
+
+        // 2. Self-Described Tag 55799 wrapping COSE_Sign Tag 98 with RFC 9909 HashSLH-DSA
+        const rawUnsignedMcbor = unsignedCert.toMcborBytes();
+        expect(isDigitalCalibrationCertificateMcbor(rawUnsignedMcbor)).toBe(true);
+        const unsignedRes = await verifyDigitalCalibrationCertificate(rawUnsignedMcbor, { trustedKeys: [edKey] });
+        expect(unsignedRes.status).toBe("unsigned");
+        expect(unsignedRes.findings.some(f => f.code === "DCC_UNSIGNED")).toBe(true);
+
+        const hashSlhMcbor = await DCCMcborSignature.sign(rawUnsignedMcbor, { signingKey: hashSlhKey });
+        expect(hashSlhMcbor.subarray(0, 2)).toEqual(new Uint8Array([0xd8, 0x62]));
+        const slhVerified = await verifyDigitalCalibrationCertificate(
+            hashSlhMcbor,
+            { trustedKeys: [hashSlhKey], signaturePolicy: DCCSignaturePolicy.RequirePostQuantum },
+            { meterId: "EV-INLET-REF-4401" }
+        );
+        expect(slhVerified.status).toBe("verified");
+        expect(slhVerified.trusted).toBe(true);
+        expect(slhVerified.isQuantumResistant).toBe(true);
+        expect(slhVerified.isHybridProtected).toBe(false);
+        expect(slhVerified.signatureAlgorithms).toEqual([DCCSignatureAlgorithm.HASH_SLH_DSA_SHA2_128F_WITH_SHA256]);
+
+        const selfDescribedCose = Uint8Array.of(0xd9, 0xd9, 0xf7, ...hashSlhMcbor);
+        const selfDescribedVerified = await verifyDigitalCalibrationCertificate(
+            selfDescribedCose,
+            { trustedKeys: [hashSlhKey], signaturePolicy: DCCSignaturePolicy.RequirePostQuantum },
+            { meterId: "EV-INLET-REF-4401" }
+        );
+        expect(selfDescribedVerified.status).toBe("verified");
+        expect(selfDescribedVerified.trusted).toBe(true);
+
+        // Negative checks on COSE_Sign mCBOR-DCC: no anchors, untrusted signer, unsatisfied RequireHybrid, tampered bytes, malformed CBOR
+        const noAnchorsMcbor = await verifyDigitalCalibrationCertificate(hashSlhMcbor, { trustedKeys: [] });
+        expect(noAnchorsMcbor.status).toBe("untrusted-signer");
+        expect(noAnchorsMcbor.findings.some(f => f.code === "DCC_NO_TRUST_ANCHORS")).toBe(true);
+
+        const untrustedMcbor = await verifyDigitalCalibrationCertificate(hashSlhMcbor, { trustedKeys: [foreignKey] });
+        expect(untrustedMcbor.status).toBe("untrusted-signer");
+        expect(untrustedMcbor.findings.some(f => f.code === "DCC_UNTRUSTED_SIGNER")).toBe(true);
+
+        const policyFailMcbor = await verifyDigitalCalibrationCertificate(hashSlhMcbor, {
+            trustedKeys: [hashSlhKey],
+            signaturePolicy: DCCSignaturePolicy.RequireHybrid
+        });
+        expect(policyFailMcbor.status).toBe("signature-invalid");
+        expect(policyFailMcbor.findings.some(f => f.code === "DCC_SIGNATURE_POLICY_UNSATISFIED")).toBe(true);
+
+        const tamperedMcbor = Uint8Array.from(hashSlhMcbor);
+        tamperedMcbor[tamperedMcbor.length - 1] = (tamperedMcbor[tamperedMcbor.length - 1] ?? 0) ^ 0xff;
+        const tamperedRes = await verifyDigitalCalibrationCertificate(tamperedMcbor, { trustedKeys: [hashSlhKey] });
+        expect(tamperedRes.status).toBe("signature-invalid");
+        expect(tamperedRes.findings.some(f => f.code === "DCC_SIGNATURE_INVALID")).toBe(true);
+
+        const truncatedMcbor = new Uint8Array([0xd8, 0x62, 0xff]);
+        expect(isDigitalCalibrationCertificateMcbor(truncatedMcbor)).toBe(false);
+        const badCborRes = await verifyDigitalCalibrationCertificate(truncatedMcbor, { trustedKeys: [edKey] });
+        expect(badCborRes.status).toBe("schema-invalid");
+        expect(badCborRes.findings.some(f => f.code === "DCC_SCHEMA_INVALID")).toBe(true);
+
+        // 3. Zero-duplication preserved Canonical DCC-XML XMLDSig inside Tag 55799 mCBOR-DCC
+        const canonicalSignedXml = await unsignedCert.signToXmlString({ signingKey: edKey });
+        const preservedXmlMcbor = DigitalCalibrationCertificate.parse(canonicalSignedXml).toMcborBytes();
+        const preservedOk = await verifyDigitalCalibrationCertificate(preservedXmlMcbor, { trustedKeys: [edKey] }, { meterId: "EV-INLET-REF-4401" });
+        expect(preservedOk.status).toBe("verified");
+        expect(preservedOk.trusted).toBe(true);
+
+        const preservedUntrusted = await verifyDigitalCalibrationCertificate(preservedXmlMcbor, { trustedKeys: [foreignKey] });
+        expect(preservedUntrusted.status).toBe("untrusted-signer");
+        expect(preservedUntrusted.findings.some(f => f.code === "DCC_UNTRUSTED_SIGNER")).toBe(true);
+
+        const preservedPolicyFail = await verifyDigitalCalibrationCertificate(preservedXmlMcbor, {
+            trustedKeys: [edKey],
+            signaturePolicy: DCCSignaturePolicy.RequirePostQuantum
+        });
+        expect(preservedPolicyFail.status).toBe("signature-invalid");
+        expect(preservedPolicyFail.findings.some(f => f.code === "DCC_SIGNATURE_POLICY_UNSATISFIED")).toBe(true);
+
+        // 4. End-to-end Chargy companion .mcbor import + VerificationReport v5 + VEP policy snapshot replay
+        const hpcParsed = DigitalCalibrationCertificate.parse(readFixtureText("hpc-connector-degradation/hpc-station-cable-dcc.xml"));
+        const hpcUnsigned = new DigitalCalibrationCertificate({
+            schemaVersion: hpcParsed.schemaVersion,
+            administrativeData: hpcParsed.administrativeData,
+            measurementResults: hpcParsed.measurementResults
+        });
+        const hpcMcbor = await hpcUnsigned.signToMcborBytes({ signingKey: edKey });
+        const hpcSessionObj = JSON.parse(readFixtureText("hpc-connector-degradation/session.json")) as {
+            chargingStations: { energyMeters: { dccHash?: string }[] }[];
+        };
+        const hpcMeter = hpcSessionObj.chargingStations[0]?.energyMeters[0];
+        if (hpcMeter !== undefined) {
+            // Omit dccHash on one run to exercise serial-number discovery via tryParseAnyDCC on binary mCBOR-DCC,
+            // and test snapshotDCCTrustPolicy("mcbor-hex:...") round-trip through VEP replay!
+            delete hpcMeter.dccHash;
+        }
+        const hpcSessionBytes = new TextEncoder().encode(JSON.stringify(hpcSessionObj));
+        const hpcPolicy: IDCCTrustPolicy = {
+            trustedKeys: [{
+                keyId: "ed25519-mcbor",
+                algorithm: DCCSignatureAlgorithm.Ed25519,
+                spkiHex: bytesToHex(edKey.exportSubjectPublicKeyInfo())
+            }],
+            certificates: [{ name: "hpc-station-cable.mcbor", xml: hpcMcbor }]
+        };
+        const snapPolicy = snapshotDCCTrustPolicy(hpcPolicy);
+        expect(snapPolicy.certificates?.[0]?.xml.startsWith("mcbor-hex:")).toBe(true);
+        expect(isDigitalCalibrationCertificate(snapPolicy.certificates?.[0]?.xml ?? "")).toBe(true);
+        expect(snapshotDCCTrustPolicy(snapPolicy)).toEqual(snapPolicy);
+
+        // Companion .mcbor file directly in Chargy.DetectAndConvertContentFormat + standalone .mcbor handling
+        const chargy = createTestChargy(Chargy, { i18n: coreI18n, uiLanguages: ["en"] });
+        const standaloneMcbor = await chargy.DetectAndConvertContentFormat([
+            { name: "hpc-station-cable.mcbor", type: "application/vnd.ptb.dcc+cbor", data: hpcMcbor }
+        ]);
+        expect(IsAChargeTransparencyRecord(standaloneMcbor)).toBe(false);
+
+        const importedWithCompanionMcbor = await chargy.DetectAndConvertContentFormat(
+            [
+                { name: "session.json", type: "application/json", data: hpcSessionBytes },
+                { name: "hpc-station-cable.mcbor", type: "application/vnd.ptb.dcc+cbor", data: hpcMcbor }
+            ],
+            undefined,
+            { trustedKeys: hpcPolicy.trustedKeys }
+        );
+        expect(IsAChargeTransparencyRecord(importedWithCompanionMcbor)).toBe(true);
+        if (IsAChargeTransparencyRecord(importedWithCompanionMcbor)) {
+            expect(importedWithCompanionMcbor.chargingSessions?.[0]?.evVerificationResult?.dccVerification?.connectorCheck?.status).toBe("degraded");
+        }
+
+        const signingKey = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(11), { algorithm: CoseAlgorithms.ES256 });
+        const vepBytes = await createVerificationEvidencePackage(
+            [{ name: "session.json", type: "application/json", data: hpcSessionBytes }],
+            { verification: { dccTrust: hpcPolicy }, signing: { manifestKey: signingKey, reportKey: signingKey } }
+        );
+        const trust = { trustedManifestSigner: signingKey.publicKey(), trustedReportSigner: signingKey.publicKey() };
+        const opened = decodeVerificationEvidencePackage(vepBytes, trust);
+        expect(opened.report["@context"]).toBe(verificationReportContextV5);
+        expect(opened.report.sessions[0]?.dccVerification?.meters[0]?.status).toBe("verified");
+        expect(opened.report.sessions[0]?.dccVerification?.connectorCheck?.peakExcessHeatPowerWatts).toBe("864 W");
+        expect((await reproduceEvidencePackage(vepBytes, {
+            trust,
+            approvedPolicySha256: evidencePolicySha256({ dccTrust: hpcPolicy })
+        })).reproduced).toBe(true);
     });
 
 });
