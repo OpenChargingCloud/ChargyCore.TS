@@ -5,6 +5,7 @@ import schemaV2 from "@open-charging-cloud/chargy-core/verification-report-v2.sc
 import schemaV3 from "@open-charging-cloud/chargy-core/verification-report-v3.schema.json" with { type: "json" };
 import schemaV4 from "@open-charging-cloud/chargy-core/verification-report-v4.schema.json" with { type: "json" };
 import schemaV5 from "@open-charging-cloud/chargy-core/verification-report-v5.schema.json" with { type: "json" };
+import schemaV6 from "@open-charging-cloud/chargy-core/verification-report-v6.schema.json" with { type: "json" };
 import manifestSchema from "@open-charging-cloud/chargy-core/verification-evidence-package.schema.json" with { type: "json" };
 import manifestSchemaV2 from "@open-charging-cloud/chargy-core/verification-evidence-package-v2.schema.json" with { type: "json" };
 import applicationSchema from "@open-charging-cloud/chargy-core/application-identity.schema.json" with { type: "json" };
@@ -14,14 +15,16 @@ import historySchema from "@open-charging-cloud/chargy-core/long-term-verificati
 import quorumSchema from "@open-charging-cloud/chargy-core/long-term-verification-v3.schema.json" with { type: "json" };
 import unsignedSchema from "@open-charging-cloud/chargy-core/long-term-verification-v4.schema.json" with { type: "json" };
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
+import decisionSchemaV2 from "@open-charging-cloud/chargy-core/verification-decision-log-v2.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          applicationArtifact, applicationIdentityContext, evidencePackageContextV2, evidenceEndorsementContext,
-         createEvidenceEndorsement, verifyEvidenceEndorsements,
+         createEvidenceEndorsement, verifyEvidenceEndorsements, verificationReportContextV6,
          type IVerificationReport } from "@open-charging-cloud/chargy-core";
 import { Chargy, IsAChargeTransparencyRecord, parseMetrologicalEnergyToKWh, SessionVerificationResult,
-         isDigitalCalibrationCertificate, isDigitalCalibrationCertificateMcbor, isDigitalCalibrationCertificateXml,
-         verifyDigitalCalibrationCertificate, buildDCCSessionDetailSummary, dccFindingCodes,
-         type IDCCSessionDetailSummary, type IDCCTrustPolicy } from "@open-charging-cloud/chargy-core";
+         getSessionCostEvidence, type ISessionCostEvidence,
+         collectSessionDeclaredDCCs, isDigitalCalibrationCertificate, isDigitalCalibrationCertificateMcbor,
+         isDigitalCalibrationCertificateXml, verifyDigitalCalibrationCertificate, buildDCCSessionDetailSummary,
+         dccFindingCodes, type IDCCSessionDetailSummary, type IDCCTrustPolicy } from "@open-charging-cloud/chargy-core";
 import coreI18n from "@open-charging-cloud/chargy-core/i18n.json" with { type: "json" };
 import type { IChargeTransparencyRecord, ISessionVerificationDimensions } from "@open-charging-cloud/chargy-core";
 
@@ -35,14 +38,19 @@ if (!("status" in result) || result.status !== SessionVerificationResult.NoCharg
 
 const data = new TextEncoder().encode(JSON.stringify(signedEVRecord));
 const report: IVerificationReport = await createVerificationReport([{ name: "ev.json", data }]);
-if (longTermSchema.type !== "object" || !schemaV4.anyOf.length || schemaV5.anyOf.length !== 6 || manifestSchema.type !== "object" || decisionSchema.type !== "object" ||
+if (longTermSchema.type !== "object" || !schemaV4.anyOf.length || schemaV5.anyOf.length !== 6 || schemaV6.anyOf.length !== 6 ||
+    manifestSchema.type !== "object" || decisionSchema.type !== "object" || decisionSchemaV2.type !== "object" ||
     schema.type !== "object" || schemaV2.type !== "object" || schemaV3.type !== "object" ||
+    !verificationReportContextV6.endsWith("/v6") || typeof collectSessionDeclaredDCCs !== "function" ||
     decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report)).sessions[0]?.dimensions.ev !== "warning")
     throw new Error("Missing packaged verification report schema or EV result");
 const evRecord = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([{ name: "ev.json", data }]);
 if (!IsAChargeTransparencyRecord(evRecord) || evRecord.chargingSessions?.[0]?.evVerificationResult?.evMeasurementResults[0]?.valueResults[0]?.signatureVerification.status !== "allValid")
     throw new Error("Expected a verified EV reading from the packed package");
 const dimensions: ISessionVerificationDimensions | undefined = evRecord.chargingSessions?.[0]?.verificationResult?.dimensions;
+const costs: readonly ISessionCostEvidence[] = getSessionCostEvidence({ "@id": "test", totalCosts: { total: 1, currency: "EUR" } });
+if (costs[0]?.source !== "session" || costs[0].verification !== "not-evaluated")
+    throw new Error("Unexpected cost verification claim");
 if (dimensions?.ev !== "warning" || dimensions.keyTrust !== "not-evaluated")
     throw new Error("Expected independent session dimensions from the packed package");
 if (!parseMetrologicalEnergyToKWh("1000 Wh")?.equals(1))
@@ -64,10 +72,11 @@ if (!isDigitalCalibrationCertificateXml(probeDccXml) || !isDigitalCalibrationCer
     isDigitalCalibrationCertificateMcbor(new Uint8Array([0xd2, 0x84])))
     throw new Error("Expected PTB DCC XML and mCBOR-DCC detection from packed package");
 const checkedDcc = await verifyDigitalCalibrationCertificate(probeDccXml, dccTrustJson as unknown as IDCCTrustPolicy);
-if (checkedDcc.status !== "schema-invalid" || checkedDcc.trusted)
+if (checkedDcc.status !== "schema-invalid" || checkedDcc.trusted || checkedDcc.schema !== "invalid" || checkedDcc.contentBasis !== "unauthenticated")
     throw new Error("Expected offline PTB DCC v3.4.0 XSD rejection on incomplete XML from packed package");
 const packedDccSummary: IDCCSessionDetailSummary = buildDCCSessionDetailSummary({
     status: "invalid",
+    declaredMeters: [],
     stationMeters: { "METER-1": checkedDcc },
     evMeters: {},
     findings: checkedDcc.findings

@@ -11,7 +11,21 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.26.0 was released on npm on 2026-12-21.** This minor release adds offline verification
+**0.27.0 is prepared for release.** This minor release requires Node.js 24.11.0
+or later and adds orthogonal PTB DCC verification dimensions (`binding`,
+`schema`, `signature` including `"notCheckable"`, `signer`, `contentBasis`),
+automatic evaluation of declared and companion DCCs without laboratory keys
+(still strictly zero-TOFU), station & vehicle `declaredMeters` exposure
+(`collectSessionDeclaredDCCs`), **Verification Report v6**
+(`./verification-report-v6.schema.json`), **Verification Decision Log v2**
+(`./verification-decision-log-v2.schema.json` with per-meter `DCC.Certificate`
+rules), and session cost provenance (`getSessionCostEvidence`). Sessions without
+DCCs and without `dccTrust` stay byte-identical to v1–v4, and archived v1–v5
+reports replay in their original version without automatic upgrade; decoders up
+to 0.26.0 reject v6 reports and v2 decision logs (see the
+[changelog](CHANGELOG.md#0270---2026-12-21)).
+
+0.26.0 was released on npm on 2026-12-21. This minor release adds offline verification
 of PTB Digital Calibration Certificates (**DCC v3.4.0 / D-SI v2.3.0** XML and
 binary `mCBOR-DCC` with RFC 9052 `COSE_Sign` Tag `98`, classical, post-quantum
 `ML-DSA` / `HashML-DSA` / `SLH-DSA` / `HashSLH-DSA` and RFC 10073 hybrid
@@ -254,8 +268,13 @@ When adding runtime-sensitive dependencies, avoid branching on runtime inside sh
 
 ## Development
 
+ChargyCore requires **Node.js 24.11.0 or later**. The build uses tsup 9,
+which supports Node 24 starting with 24.11.0 and Node 26 or later.
+CI tests the minimum on Linux, current Node 24 on Windows and Node 26 on Linux.
+Use `npm ci` for the locked dependency tree.
+
 ```bash
-npm install
+npm ci
 npm run typecheck
 npm run lint
 npm run build
@@ -298,7 +317,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.26.0 was released on npm on 2026-12-21. The commands below record the release
+Version 0.27.0 is prepared for npm release. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
@@ -321,10 +340,10 @@ reviewed release files, then tag and push that exact commit to each configured
 remote:
 
 ```bash
-git tag -s v0.26.0 -m "v0.26.0"
-git push origin master v0.26.0
-git push git1 master v0.26.0
-git push git2 master v0.26.0
+git tag -s v0.27.0 -m "v0.27.0"
+git push origin master v0.27.0
+git push git1 master v0.27.0
+git push git2 master v0.27.0
 ```
 
 Publish the inspected archive only after that separate approval:
@@ -332,10 +351,10 @@ Publish the inspected archive only after that separate approval:
 ```bash
 npm login
 npm whoami
-npm publish ./open-charging-cloud-chargy-core-0.26.0.tgz --access public
+npm publish ./open-charging-cloud-chargy-core-0.27.0.tgz --access public
 ```
 
-Applications can update to `@open-charging-cloud/chargy-core@^0.26.0` (or consume
+Applications can update to `@open-charging-cloud/chargy-core@^0.27.0` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. The proof verifier loads
 `@open-charging-cloud/wwcp-poi` `^0.8.0` on demand as an optional dependency.

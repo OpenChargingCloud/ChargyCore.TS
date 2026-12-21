@@ -40,7 +40,7 @@ import {
 } from "./DCCVerification";
 import {
     parseVerificationReport, serializeVerificationReport, verificationReportContext, verificationReportContextV2,
-    verificationReportContextV3, verificationReportContextV4, verificationReportContextV5,
+    verificationReportContextV3, verificationReportContextV4, verificationReportContextV5, verificationReportContextV6,
     type IVerificationReport, type IVerificationReportDCC, type IVerificationReportDCCBalance,
     type IVerificationReportDCCDirection, type IVerificationReportDCCMeter,
     type IVerificationReportMeasurement, type IVerificationReportReading, type IVerificationReportSession
@@ -132,11 +132,18 @@ function describeDCCDirection(cal: IDCCDirectionalUncertainty | undefined): IVer
     };
 }
 
-function describeDCCMeter(meterId: string, role: "station" | "vehicle", res: IDCCVerificationResult): IVerificationReportDCCMeter {
+function describeDCCMeter(meterId: string, role: "station" | "vehicle", res: IDCCVerificationResult, isV6: boolean): IVerificationReportDCCMeter {
     return {
         meterId,
         role,
         status: res.status,
+        ...(isV6 ? {
+            binding: res.binding,
+            schema: res.schema,
+            signature: res.signature,
+            signer: res.signer,
+            contentBasis: res.contentBasis
+        } : {}),
         trusted: res.trusted,
         sha256: res.sha256,
         certificateId: res.certificateId,
@@ -181,10 +188,11 @@ function describeDCCBalance(
     };
 }
 
-function describeDCCVerification(session: IChargingSession, dcc: ISessionDCCVerificationResult | undefined): IVerificationReportDCC {
+function describeDCCVerification(session: IChargingSession, dcc: ISessionDCCVerificationResult | undefined, isV6: boolean): IVerificationReportDCC {
     if (dcc === undefined) {
         return {
             status: "not-evaluated",
+            ...(isV6 ? { declaredMeters: [] } : {}),
             meters: [],
             balances: { charge: null, discharge: null },
             connectorCheck: null,
@@ -193,10 +201,10 @@ function describeDCCVerification(session: IChargingSession, dcc: ISessionDCCVeri
     }
     const stationEntries = Object.entries(dcc.stationMeters)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([id, res]) => describeDCCMeter(id, "station", res));
+        .map(([id, res]) => describeDCCMeter(id, "station", res, isV6));
     const evEntries = Object.entries(dcc.evMeters)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([id, res]) => describeDCCMeter(id, "vehicle", res));
+        .map(([id, res]) => describeDCCMeter(id, "vehicle", res, isV6));
     const recon = session.evVerificationResult?.reconciliationResult;
     const chargeStationId = recon?.charge?.metrology?.stationMeterId ?? session.evReconciliation?.stationEnergyMeterId ?? stationEntries[0]?.meterId ?? null;
     const chargeVehicleId = recon?.charge?.metrology?.vehicleMeterId ?? session.evReconciliation?.evPrimaryEnergyMeterId ?? evEntries[0]?.meterId ?? null;
@@ -204,6 +212,7 @@ function describeDCCVerification(session: IChargingSession, dcc: ISessionDCCVeri
     const dischargeVehicleId = recon?.discharge?.metrology?.vehicleMeterId ?? session.evReconciliation?.evPrimaryEnergyMeterId ?? evEntries[0]?.meterId ?? null;
     return {
         status: dcc.status,
+        ...(isV6 ? { declaredMeters: dcc.declaredMeters.map(ref => ({ ...ref })) } : {}),
         meters: [...stationEntries, ...evEntries],
         balances: {
             charge: describeDCCBalance(dcc.chargeBalance, chargeStationId, chargeVehicleId),
@@ -221,7 +230,7 @@ function describeDCCVerification(session: IChargingSession, dcc: ISessionDCCVeri
     };
 }
 
-function describeSession(session: IChargingSession, withBalance: boolean, withDCC: boolean): IVerificationReportSession {
+function describeSession(session: IChargingSession, withBalance: boolean, dccMode: "none" | "v5" | "v6"): IVerificationReportSession {
     const result = session.verificationResult;
     if (!result?.dimensions) throw new Error("Session has no fresh verification dimensions");
     const hashes = new Map<string, string>();
@@ -230,7 +239,7 @@ function describeSession(session: IChargingSession, withBalance: boolean, withDC
         ...(withBalance ? { energyBalances: {
             charge: reconciliation?.charge?.metrology ?? null, discharge: reconciliation?.discharge?.metrology ?? null
         } } : {}),
-        ...(withDCC ? { dccVerification: describeDCCVerification(session, session.evVerificationResult?.dccVerification) } : {}),
+        ...(dccMode !== "none" ? { dccVerification: describeDCCVerification(session, session.evVerificationResult?.dccVerification, dccMode === "v6") } : {}),
         id: session["@id"],
         context: stringOrNull(session["@context"]),
         evseId: stringOrNull(session.EVSEId),
@@ -257,9 +266,19 @@ export async function createVerificationReport(
     return runVerification(files, options);
 }
 
+function sessionHasDCCEvidence(session: IChargingSession): boolean {
+    const dcc = session.evVerificationResult?.dccVerification;
+    return dcc !== undefined && (
+        dcc.declaredMeters.length > 0 ||
+        Object.keys(dcc.stationMeters).length > 0 ||
+        Object.keys(dcc.evMeters).length > 0
+    );
+}
+
 async function runVerification(
     files: readonly IFileInfo[], options: IVerificationReportOptions,
-    observe?: (sessions: readonly IChargingSession[]) => void
+    observe?: (sessions: readonly IChargingSession[]) => void,
+    targetContext?: IVerificationReport["@context"]
 ): Promise<IVerificationReport> {
     const createdAt = options.createdAt?.toISOString() ?? null;
     const copies = files.map(file => {
@@ -274,10 +293,27 @@ async function runVerification(
         ? undefined
         : JSON.parse(JSON.stringify(options.evPublicKeys)) as IDocumentPublicKey[];
     const dccPolicy = options.dccTrust === undefined ? undefined : snapshotDCCTrustPolicy(options.dccTrust);
-    const verifier = new Chargy({}, ["en"], structuredClone(options.validationRules), false, undefined, keys, dccPolicy);
+    const replayLegacyNoDCC =
+        targetContext !== undefined &&
+        targetContext !== verificationReportContextV5 &&
+        targetContext !== verificationReportContextV6 &&
+        dccPolicy === undefined;
+    const verifier = new Chargy(
+        {}, ["en"], structuredClone(options.validationRules), false, undefined, keys,
+        replayLegacyNoDCC ? null : dccPolicy
+    );
     const limit = verifier.validationRules.chargingSession?.totalEnergy;
     const balance = verifier.validationRules.chargingSession?.energyBalance;
     const keyPolicy = options.meterKeyTrust === undefined ? undefined : snapshotKeyPolicy(options.meterKeyTrust);
+    const result = await verifier.DetectAndConvertContentFormat(copies, keyPolicy);
+    const record = result === verifier.internalCTR && IsAChargeTransparencyRecord(result) ? result : undefined;
+    const hasSessionDCC = (record?.chargingSessions ?? []).some(sessionHasDCCEvidence);
+
+    const dccMode: "none" | "v5" | "v6" =
+        targetContext === verificationReportContextV5 && dccPolicy !== undefined ? "v5"
+        : dccPolicy !== undefined || (!replayLegacyNoDCC && hasSessionDCC) ? "v6"
+        : "none";
+    const effectiveDccPolicy = dccMode === "none" ? undefined : (dccPolicy ?? snapshotDCCTrustPolicy({ trustedKeys: [] }));
     const policy = {
         ...(balance ? { energyBalance: normalizeBalancePolicy(balance) } : {}),
         totalEnergy: limit === undefined ? null : {
@@ -285,12 +321,11 @@ async function runVerification(
         },
         evPublicKeysSha256: keys === undefined ? null : digest(canonicalJSONBytes(keys)),
         ...(keyPolicy === undefined ? {} : { meterKeyTrustSha256: digest(canonicalJSONBytes(JSON.parse(JSON.stringify(keyPolicy)))) }),
-        ...(dccPolicy === undefined ? {} : { dccTrustSha256: digest(canonicalJSONBytes(dccPolicy)) })
+        ...(effectiveDccPolicy === undefined ? {} : { dccTrustSha256: digest(canonicalJSONBytes(effectiveDccPolicy)) })
     };
-    const result = await verifier.DetectAndConvertContentFormat(copies, keyPolicy);
-    const record = result === verifier.internalCTR && IsAChargeTransparencyRecord(result) ? result : undefined;
     const report: IVerificationReport = {
-        "@context": dccPolicy !== undefined ? verificationReportContextV5
+        "@context": dccMode === "v6" ? verificationReportContextV6
+            : dccMode === "v5" ? verificationReportContextV5
             : balance ? verificationReportContextV4
             : keyPolicy === undefined ? verificationReportContext
             : "verifiers" in keyPolicy ? verificationReportContextV3 : verificationReportContextV2,
@@ -304,7 +339,7 @@ async function runVerification(
         invalidDataSetCount: record?.invalidDataSets?.length ?? 0,
         recordWarningCount: record?.warnings?.length ?? 0,
         recordErrorCount: record?.errors?.length ?? 0,
-        sessions: (record?.chargingSessions ?? []).map(s => describeSession(s, !!balance, dccPolicy !== undefined))
+        sessions: (record?.chargingSessions ?? []).map(s => describeSession(s, !!balance, dccMode))
     };
     const snapshot = parseVerificationReport(serializeVerificationReport(report));
     observe?.(record?.chargingSessions ?? []);
@@ -312,7 +347,7 @@ async function runVerification(
     return snapshot;
 }
 
-/** Preserve even an absent timestamp when JS callers pass the original options object. */
+/** Preserve even an absent timestamp and archived report version when replaying v1–v6 reports. */
 export async function rerunVerification(
     report: IVerificationReport, files: readonly IFileInfo[], options: Omit<IVerificationReportOptions, "createdAt">,
     observe?: (sessions: readonly IChargingSession[]) => void
@@ -320,7 +355,7 @@ export async function rerunVerification(
     const local: Omit<IVerificationReportOptions, "createdAt"> & { createdAt?: Date } = { ...options };
     delete local.createdAt;
     if (report.createdAt !== null) local.createdAt = new Date(report.createdAt);
-    return runVerification(files, local, observe);
+    return runVerification(files, local, observe, report["@context"]);
 }
 
 /** Re-run with caller-selected policy and keys. Never obtain trust inputs from the report. */

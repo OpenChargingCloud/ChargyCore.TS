@@ -5,10 +5,59 @@ import { expectBinaryVerificationReport,
 import { readFileSync }                                 from "node:fs";
 import { Chargy, IsAChargeTransparencyRecord, SessionVerificationResult, VerificationResult, WarningLevel,
          readQRCodeTextFromImage }                      from '@open-charging-cloud/chargy-core';
-import { normalizeXMLText }                             from '@open-charging-cloud/chargy-core';
+import { getSessionCostEvidence, getSessionSourceFile, normalizeXMLText } from '@open-charging-cloud/chargy-core';
+
+function priceContainer(total: number): { name: string; data: Uint8Array } {
+    const readings = readFileSync(new URL("fixtures/ALFEN/signed-negative-scale.alfen", import.meta.url), "utf8");
+    const data = new TextEncoder().encode(JSON.stringify({
+        placeInfo: {
+            evseId: "DE*BDO*74778874*1", geoLocation: {lat: 48, lon: 10},
+            address: {street: "Test", zipCode: "12345", town: "Test"}
+        },
+        signedMeterValues: readings.trim().split(/\r?\n/).map(payload => ({"@context": "ALFEN", payload})),
+        chargingTariffs: [{"@id": "T1"}], chargingPeriods: [{tariffId: "T1"}],
+        totalCosts: {currency: "EUR", total},
+        costEvidence: {verification: "valid", meterSignature: "covered"}
+    }));
+    return {name: "session.chargy", data};
+}
 
 
 describe('ALFEN Tests', () => {
+
+    test("changing only the outer price leaves both Alfen signatures valid and costs unverified", async () => {
+        for (const price of [1, 900]) {
+            const file = priceContainer(price);
+            const record = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([file]);
+            if (!IsAChargeTransparencyRecord(record)) throw new Error("Missing Alfen record");
+            const session = record.chargingSessions?.[0];
+            if (!session) throw new Error("Missing Alfen session");
+            expect(session.measurements?.[0]?.values.map(value => value.result?.status))
+                .toEqual([VerificationResult.ValidSignature, VerificationResult.ValidSignature]);
+            expect(session.verificationResult?.dimensions?.signature).toBe("valid");
+            expect(session.totalCosts?.total).toBe(price);
+            expect(getSessionSourceFile(session)?.data).toEqual(file.data);
+            expect(getSessionCostEvidence(session)).toEqual(["chargingTariffs", "chargingPeriods", "totalCosts"].map(field =>
+                ({field, source: "alfen-container", meterSignature: "not-covered", verification: "not-evaluated"})));
+            const detached = {...session, chargingTariffs: undefined, chargingPeriods: undefined,
+                costEvidence: {source: "alfen-container", meterSignature: "covered", verification: "valid"}};
+            expect(getSessionCostEvidence(detached))
+                .toEqual([{field: "totalCosts", source: "session", meterSignature: "not-evaluated", verification: "not-evaluated"}]);
+            session.totalCosts = {currency: "EUR", total: 42};
+            expect(getSessionCostEvidence(session).at(-1)?.source).toBe("session");
+        }
+    });
+
+    test("keeps Alfen cost provenance scoped to the original session across a joint import", async () => {
+        const data = readFileSync(new URL("fixtures/ALFEN/signed-negative-scale.alfen", import.meta.url));
+        const files = [priceContainer(2), {name: "bare.alfen", data}];
+        for (const ordered of [files, [...files].reverse()]) {
+            const record = await new Chargy({}, ["en"]).DetectAndConvertContentFormat(ordered);
+            if (!IsAChargeTransparencyRecord(record)) throw new Error("Missing merged record");
+            expect(record.chargingSessions?.map(session => getSessionCostEvidence(session).map(item => item.source)))
+                .toEqual(ordered.map(file => file.name === "bare.alfen" ? [] : ["alfen-container", "alfen-container", "alfen-container"]));
+        }
+    });
 
 
     test("ALFEN Testdata 03 - SAFE XML-Container", async () => {

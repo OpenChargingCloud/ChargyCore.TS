@@ -1,12 +1,43 @@
 import { generateKeyPairSync } from "node:crypto";
 import { expect, test } from "vitest";
 import { unzipSync } from "fflate";
-import { packAudit, checkBuild, checkRelease, normalizeResults } from "../../scripts/software-audit.mjs";
+import { packAudit, checkBuild, checkRelease, normalizeResults, snapshotSources } from "../../scripts/software-audit.mjs";
 import { signAudit, verifyAudit } from "../../scripts/verify-software-audit.mjs";
 
 const identity = { revision: "a".repeat(40), version: "0.1.0", mode: "preview" };
 const files = new Map([["source/README.md", Buffer.from("abc")], ["evidence/result.json", Buffer.from("{}")]]);
 const pair = generateKeyPairSync("ed25519");
+
+test("preview includes declared schemas, suites and vectors byte for byte, excluding unrelated local files", () => {
+    const schema = "schemas/future-v7.schema.json";
+    const suite = "tests/Future.tests.ts";
+    const vector = "tests/fixtures/Future/new.json";
+    const tracked = ["package.json", "documentation/audit-matrix.json"];
+    const extras = [schema, suite, vector, "tests/fixtures/Future/unrelated.json", "secret.pem", "sign-local.mjs"];
+    const pkg = {files: ["dist", schema], exports: {"./future.schema.json": "./" + schema}};
+    const row = {implementation: [], tests: [{file: suite}], fixtures: [vector]};
+    const bytes = Buffer.from([0, 1, 255]);
+    const read = path => path === tracked[0] ? Buffer.from(JSON.stringify(pkg))
+        : path === tracked[1] ? Buffer.from(JSON.stringify({requirements: [row]})) : bytes;
+    const snapshot = (paths, mode = "preview") => snapshotSources(mode, tracked, paths, read);
+    const sources = snapshot(extras);
+    expect(sources.size).toBe(5);
+    const zip = unzipSync(packAudit(identity, sources));
+    for (const required of [schema, suite, vector]) {
+        expect(Buffer.from(zip["source/" + required])).toEqual(bytes);
+        expect(() => snapshot(extras.filter(path => path !== required))).toThrow(required);
+    }
+    expect(() => snapshot(extras, "release")).toThrow(schema);
+    pkg.files = ["dist"];
+    expect(() => snapshot(extras.slice(1))).toThrow(schema);
+    for (const unsafe of ["../local.json", "tests/fixtures/private.key", "tests/fixtures/key.pem", "secret.json"]) {
+        row.fixtures = [unsafe];
+        expect(() => snapshot([...extras, unsafe])).toThrow(unsafe);
+    }
+    row.fixtures = [vector];
+    expect(() => snapshotSources("preview", tracked, extras, path => path === vector
+        ? Buffer.from("-----BEGIN PRIVATE KEY-----") : read(path))).toThrow(vector);
+});
 
 test("a release needs a clean version tag, locked provider and matching manifest", () => {
     const id = { ...identity, mode: "release", modified: false, provider: "0.8.0", locked: "0.8.0" };

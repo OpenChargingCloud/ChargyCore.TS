@@ -150,6 +150,14 @@ export function sessionVerificationDimensions(
         }
     }
 
+    const hasOnlyUnevaluatedDcc = ev?.dccVerification?.status === "not-evaluated" &&
+        ev.clockComparisonResults.length === 0 &&
+        ev.evMeasurementResults.length === 0 &&
+        (ev.evConfirmationResults?.length ?? 0) === 0 &&
+        (ev.scheduledReadingResults?.length ?? 0) === 0 &&
+        ev.controlPilotResult === undefined &&
+        ev.reconciliationResult === undefined;
+
     return {
         verifierStatus, format, signatureScope,
         signature: signatureStatus(verifierStatus, signatureScope, readings),
@@ -159,7 +167,7 @@ export function sessionVerificationDimensions(
         completeness,
         timestampOrder: order,
         totalEnergyPlausibility: energy,
-        ev: ev?.status ?? "not-evaluated",
+        ev: hasOnlyUnevaluatedDcc ? "not-evaluated" : (ev?.status ?? "not-evaluated"),
         evReconciliation: {
             charge: ev?.reconciliationResult?.charge?.verdict ?? "not-evaluated",
             discharge: ev?.reconciliationResult?.discharge?.verdict ?? "not-evaluated"

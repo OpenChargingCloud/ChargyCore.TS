@@ -210,7 +210,7 @@ opened.application;  // normalized claims, or null for manifest v1
 To sign a statement about a finished package, for example after replaying it,
 use a separate [endorsement](EvidenceEndorsements.md). It leaves the package unchanged.
 
-## Decision log v1
+## Decision log v1 and v2
 
 `createVerificationDecisionLog(report)` derives a deterministic index of the
 decisions exposed by a validated report. `serializeVerificationDecisionLog`
@@ -218,13 +218,21 @@ returns canonical JSON. `verifyVerificationDecisionLog(json, report)` compares
 that exact string to the regenerated log. It assumes a valid report and does
 not authenticate it. In a signed VEP the manifest covers the log directly.
 
-The [decision schema](../schemas/verification-decision-log-v1.schema.json)
-lists the stable rule IDs. `reportSha256` binds canonical report JSON and
-`policySha256` copies the report policy digest. Each entry gives the rule ID,
-rule version, source module, result, reason and JSON Pointers into that report.
-Use indices even when session IDs are identical. Resolve source filenames under
-`src/` in the matching software release. Rule version 1 describes the mapping
-of the reported decision to the log. It does not identify a binary.
+Reports v1 through v5 emit `VerificationDecisionLog` v1
+([schema](../schemas/verification-decision-log-v1.schema.json)). Reports v6 emit
+`VerificationDecisionLog` v2
+([schema](../schemas/verification-decision-log-v2.schema.json)), which preserves
+all v1 rules and adds per-meter `DCC.Certificate` decisions (`implementation:
+"DCCVerification.ts"`) pointing to `/binding`, `/schema`, `/signature`,
+`/signer`, and `/policy/dccTrustSha256`.
+
+The decision schemas list the stable rule IDs. `reportSha256` binds canonical
+report JSON and `policySha256` copies the report policy digest. Each entry gives
+the rule ID, rule version, source module, result, reason and JSON Pointers into
+that report. Use indices even when session IDs are identical. Resolve source
+filenames under `src/` in the matching software release. Rule version 1
+describes the mapping of the reported decision to the log. It does not identify
+a binary.
 
 The log separates signature validity, key use, trust, proof publications,
 per-document associations, completeness, timestamp order, measurement results,
@@ -233,10 +241,12 @@ proof failures are retained. For dimensions without a more specific diagnostic,
 the reason is the normalized status. This is a report-derived explanation,
 with no trace of intermediate cryptographic operations or hidden verifier state.
 
-For report v4, `Metrology.EnergyBalance` links the per-direction budget and
-local rule. Its `guardBand` records the direction, residual, exact variance,
-coverage factor, displayed expanded uncertainty and tolerance. Recompute the
-decision with the variance to avoid display rounding at a boundary.
+For report v4 and later, `Metrology.EnergyBalance` links the per-direction
+budget and local rule (referencing `/sessions/<i>/dccVerification/balances/<dir>`
+and `/policy/dccTrustSha256` when DCC-authenticated in v5/v6). Its `guardBand`
+records the direction, residual, exact variance, coverage factor, displayed
+expanded uncertainty and tolerance. Recompute the decision with the variance to
+avoid display rounding at a boundary.
 
 For example, the chargeIT fixture with an exclusion rule of `>= 648.4 Wh`
 yields `Session.Signature = valid` and `Energy.ImportLimit = implausible`.
@@ -245,6 +255,8 @@ equal to `2334240 J`. Export counters are independent of this import rule.
 Skipped evaluations record the relevant precondition, missing delta or prior
 implausible register. The final session status remains a separate decision.
 
-The npm package exports the schemas at `./verification-evidence-package.schema.json`
-and `./verification-decision-log.schema.json`. Schema validation checks shape.
+The npm package exports the schemas at `./verification-evidence-package.schema.json`,
+`./verification-evidence-package-v2.schema.json`,
+`./verification-decision-log.schema.json`, and
+`./verification-decision-log-v2.schema.json`. Schema validation checks shape.
 Use the decoder and replay API for cross-file integrity and verification.

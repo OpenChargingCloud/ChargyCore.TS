@@ -70,6 +70,7 @@ function hashDistAndPublishedFiles() {
         "SECURITY.md",
         "README.md",
         "CHANGELOG.md",
+        "documentation/README.md",
         "documentation/AUDIT.md",
         "documentation/AUDIT.de.md",
         "documentation/Traceability.md",
@@ -92,13 +93,15 @@ function hashDistAndPublishedFiles() {
         "schemas/application-identity-v1.schema.json",
         "schemas/evidence-endorsement-v1.schema.json",
         "schemas/verification-decision-log-v1.schema.json",
+        "schemas/verification-decision-log-v2.schema.json",
         "schemas/verification-report-v1.schema.json",
         "schemas/verification-report-v2.schema.json",
         "schemas/verification-report-v3.schema.json",
         "schemas/verification-report-v4.schema.json",
         "schemas/verification-report-v5.schema.json",
+        "schemas/verification-report-v6.schema.json",
         "documentation/CTR_EV_JCS.md"
-    ].map(name => path.join(rootDir, name)).filter(existsSync);
+    ].map(name => path.join(rootDir, name));
 
     const allFiles = [...distFiles, ...staticFiles]
         .map(full => ({
@@ -117,19 +120,29 @@ function hashDistAndPublishedFiles() {
     return results;
 }
 
-function packAndHashTarball(keepPath) {
+function packAndHashTarball(keepPath, hashes) {
     mkdirSync(artifactsDir, { recursive: true });
     const tempDir  = mkdtempSync(path.join(artifactsDir, "repro-pack-"));
     const cacheDir = path.join(tempDir, "npm-cache");
     try {
         const stdout = runNpm(
-            ["pack", "--ignore-scripts", "--silent", "--cache", cacheDir, "--pack-destination", tempDir],
+            ["pack", "--ignore-scripts", "--json", "--silent", "--cache", cacheDir, "--pack-destination", tempDir],
             { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" }
         );
-        const filename = stdout.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop();
-        if (!filename) {
-            throw new Error("npm pack did not report a tarball filename.");
+        // npm 11 returns an array. npm 12 keys the result by package name.
+        const packages = Object.values(JSON.parse(stdout));
+        const [packed] = packages;
+        if (packages.length !== 1 || packed?.name !== pkg.name || packed.version !== pkg.version ||
+            typeof packed.filename !== "string" || path.basename(packed.filename) !== packed.filename ||
+            !packed.filename.endsWith(".tgz") || !Array.isArray(packed.files))
+            throw new Error("Unexpected npm pack result for " + pkg.name);
+        const remaining = new Set(hashes.keys());
+        for (const file of packed.files) {
+            if (!remaining.delete(file.path)) throw new Error("Unexpected or duplicate npm pack entry " + file.path);
+            if (hashes.get(file.path).bytes !== file.size) throw new Error("npm pack size mismatch for " + file.path);
         }
+        if (remaining.size) throw new Error("Missing npm pack entries " + [...remaining].join(", "));
+        const { filename } = packed;
         const tarballPath = path.join(tempDir, filename);
         const tgzBytes    = readFileSync(tarballPath);
         const tarBytes    = gunzipSync(tgzBytes);
@@ -195,17 +208,17 @@ if (checksumsOnly) {
         runBuild();
     }
     finalHashes  = hashDistAndPublishedFiles();
-    finalTarball = packAndHashTarball(true);
+    finalTarball = packAndHashTarball(true, finalHashes);
 } else {
     console.log("Reproducible build verification — Pass 1/2...");
     runBuild();
     const pass1        = hashDistAndPublishedFiles();
-    const pass1Tarball = packAndHashTarball(false);
+    const pass1Tarball = packAndHashTarball(false, pass1);
 
     console.log("Reproducible build verification — Pass 2/2...");
     runBuild();
     const pass2        = hashDistAndPublishedFiles();
-    const pass2Tarball = packAndHashTarball(true);
+    const pass2Tarball = packAndHashTarball(true, pass2);
 
     const mismatches = [];
     const allKeys = new Set([...pass1.keys(), ...pass2.keys()]);

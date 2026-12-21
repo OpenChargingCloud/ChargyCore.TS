@@ -1182,6 +1182,10 @@ export function OIDInfo(data: string | chargyLib.IOIDInfo): string
 }
 
 export interface IContainerInfos {
+    // Raw wrapper inputs. Format adapters determine the accepted shape and signature scope.
+    chargingTariffs?:       unknown;
+    chargingPeriods?:       unknown;
+    totalCosts?:            unknown;
     chargingPools?:         Array<IChargingPool>     | undefined;
     chargingStations?:      Array<IChargingStation>  | undefined;
     EVSEs?:                 Array<IEVSE>             | undefined;

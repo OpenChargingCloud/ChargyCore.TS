@@ -16,6 +16,7 @@
  */
 
 import { rememberSignature, ecdsaProfile } from "./ReplayFacts";
+import { rememberAlfenCosts }              from "./CTRSource";
 import type { Chargy }                     from './chargy'
 import { ACrypt }                          from './ACrypt'
 import type { IMeasurementDetailModel,
@@ -386,7 +387,7 @@ export class Alfen  {
                      }
                  ],
 
-                 // ToDo: The charging tariffs are not validated yet!
+                 // Wrapper metadata remains outside the signed AP dataset.
                  "chargingTariffs":  chargyLib.asJSONArray(containerInfos["chargingTariffs"]) as chargyInterfaces.IChargingTariff[] | undefined,
 
                  "chargingSessions": [
@@ -404,7 +405,7 @@ export class Alfen  {
                              "@id":                      common.UID,
                          },
 
-                         // ToDo: The charging tariffs, periods and total costs are not validated yet!
+                         // getSessionCostEvidence exposes the scope of these unverified fields.
                          "chargingTariffs":              chargyLib.asJSONArray (containerInfos["chargingTariffs"]) as chargyInterfaces.IChargingTariff[]  | undefined,
                          "chargingPeriods":              chargyLib.asJSONArray (containerInfos["chargingPeriods"]) as chargyInterfaces.IChargingPeriod[]  | undefined,
                          "totalCosts":                   chargyLib.asJSONObject(containerInfos["totalCosts"])      as chargyInterfaces.IChargingCosts     | undefined,
@@ -470,7 +471,8 @@ export class Alfen  {
             if (ContainerInfos.warnings !== undefined)
                 _CTR.warnings = [ ...(_CTR.warnings ?? []), ...ContainerInfos.warnings ];
 
-            //await this.processChargeTransparencyRecord(_CTR);
+            const session = _CTR.chargingSessions?.[0];
+            if (session) rememberAlfenCosts(session);
             return _CTR;
 
         }

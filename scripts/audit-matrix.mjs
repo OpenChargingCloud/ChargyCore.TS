@@ -64,6 +64,10 @@ export function checkMatrix(matrix, plan = profile) {
 // Use actual test outcomes, including expanded parameterized cases. A suite
 // name, skipped case, duplicate title or a similarly named test cannot pass.
 export function checkResults(matrix, report) {
+    return evaluateResults(matrix, report).evidence;
+}
+
+export function evaluateResults(matrix, report) {
     if (report.success !== true) throw new Error("Unsuccessful test run");
     const suites = new Map();
     for (const suite of report.testResults) {
@@ -72,6 +76,7 @@ export function checkResults(matrix, report) {
         suites.set(path, suite.assertionResults);
     }
     const evidence = [];
+    const linked = new Set();
     for (const row of matrix.requirements) {
         for (const {file, cases} of row.tests) {
             for (const title of cases) {
@@ -89,10 +94,23 @@ export function checkResults(matrix, report) {
                     link.invariant = expected;
                 }
                 evidence.push(link);
+                linked.add(matches[0]);
             }
         }
     }
-    return evidence;
+    // Multiple requirements may cite the same outcome. Count it once and retain
+    // the actual status of every unselected test, including skipped helpers.
+    const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+    const inventory = [...suites.keys()].sort().map(file => {
+        const tests = suites.get(file);
+        const unmapped = tests.filter(test => !linked.has(test)).map(({title, status}) => ({title, status}))
+            .sort((a, b) => compare(a.title, b.title) || compare(a.status, b.status));
+        return {file, total: tests.length, linked: tests.length - unmapped.length, unmapped};
+    });
+    const total = inventory.reduce((count, suite) => count + suite.total, 0);
+    if (report.numTotalTests !== undefined && total !== report.numTotalTests)
+        throw new Error("Incomplete Node test inventory");
+    return {evidence, selection: {total, linked: linked.size, suites: inventory}};
 }
 
 export function impact(matrix, changed) {
@@ -130,6 +148,8 @@ export function render(matrix, lang, graph = checkBoundaries(JSON.parse(read("do
               "Mit `npm run audit:impact -- src/OCPI.ts` erhältst du direkte Zuordnungen und transitiv abhängige Laufzeitmodule. Ohne Argumente vergleicht der Befehl die Arbeitskopie mit HEAD. Nicht zugeordnete Änderungen erfordern eine manuelle Prüfung."), "",
         local("The inventory covers " + graph.modules.length + " source files and " + graph.tests.length + " Node test suites. See [module rules](software-boundaries.json) and [audit procedure](SoftwareAudit.md). A link to a suite covers only the named cases in the matrix.",
               "Das Inventar erfasst " + graph.modules.length + " Quelldateien und " + graph.tests.length + " Node-Testsuiten. Siehe [Modulregeln](software-boundaries.json) und [Prüfverfahren](SoftwareAudit.md). Die Zuordnung einer Suite gilt nur für die in der Matrix benannten Testfälle."), "",
+        local("In `artifacts/audit-evidence.json`, `selection.suites` counts each Node test once and lists unlinked titles and statuses under `unmapped`. The `evidence` array retains every confirmed requirement link.",
+              "In `artifacts/audit-evidence.json` zählt `selection.suites` jeden Node-Test einmal. Unter `unmapped` stehen nicht zugeordnete Titel mit Status. Das Array `evidence` enthält alle bestätigten Anforderungsverknüpfungen."), "",
         "## " + local("Trust boundaries", "Vertrauensgrenzen"),
         ...table(["ID", local("Flow","Datenfluss"),local("Assumption","Annahme")],
             boundaries.map(b => [b.id, b.flow[lang], b.assumption[lang]])),
@@ -185,11 +205,11 @@ function main(args) {
     console.log("Validated", matrix.requirements.length, "requirements and", matrix.threats.length, "threats.");
     if (args[0] === "--results") {
         writeFileSync(resolve(root, "artifacts/module-graph.json"), JSON.stringify(graph, null, 2) + "\n");
-        const evidence = checkResults(matrix, JSON.parse(read("artifacts/audit-tests.json")));
+        const {evidence, selection} = evaluateResults(matrix, JSON.parse(read("artifacts/audit-tests.json")));
         const revision = execFileSync("git", ["rev-parse", "HEAD"], {cwd: root, encoding: "utf8"}).trim();
         const modified = execFileSync("git", ["status", "--porcelain"], {cwd: root, encoding: "utf8"}).length > 0;
-        writeFileSync(resolve(root, "artifacts/audit-evidence.json"), JSON.stringify({revision, modified, evidence}, null, 2) + "\n");
-        console.log("Confirmed", evidence.length, "test links.");
+        writeFileSync(resolve(root, "artifacts/audit-evidence.json"), JSON.stringify({revision, modified, evidence, selection}, null, 2) + "\n");
+        console.log("Confirmed", evidence.length, "test links covering", selection.linked, "of", selection.total, "Node tests.");
     }
 }
 

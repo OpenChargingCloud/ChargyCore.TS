@@ -519,6 +519,12 @@ export class ChargeIT {
         const oldChargeITContainerFormat   = "oldChargeITContainerFormat";
         const oldChargeITMeterValueFormat  = "oldChargeITMeterValueFormat";
 
+        const billing = {
+            chargingTariffs: SomeJSON["chargingTariffs"],
+            chargingPeriods: SomeJSON["chargingPeriods"],
+            totalCosts:      SomeJSON["totalCosts"]
+        };
+
         const containerFormat              = chargyLib.asString(SomeJSON["@context"])?.trim()
                                                  ?? oldChargeITContainerFormat;
 
@@ -1107,10 +1113,11 @@ export class ChargeIT {
 
                         }
 
-                        if (signedMeterValueContext.startsWith("ALFEN")) {
+                        if (signedMeterValueContext.startsWith("ALFEN") || chargyLib.asJSONObject(signedMeterValues[0])?.["format"] === "ALFEN") {
                             return new Alfen(this.chargy).TryToParseALFENFormat(
                                        signedMeterValues.map(value => chargyLib.asString(chargyLib.asJSONObject(value)?.["payload"]) ?? ""),
                                        {
+                                            ...billing,
                                             chargingStations: [{
                                                 "@id":        "?",
                                                 geoLocation:  { "lat":    geoLocation_lat, "lng":        geoLocation_lon },
@@ -1123,26 +1130,6 @@ export class ChargeIT {
                                        }
                                    );
                         }
-
-                        //if (containerFormat === oldChargeITContainerFormat) {
-
-                            if (chargyLib.asJSONObject(signedMeterValues[0])?.["format"] == "ALFEN")
-                                return new Alfen(this.chargy).TryToParseALFENFormat(
-                                           signedMeterValues.map(value => chargyLib.asString(chargyLib.asJSONObject(value)?.["payload"]) ?? ""),
-                                           {
-                                                chargingStations: [{
-                                                    "@id":        "?",
-                                                    geoLocation:  { "lat":    geoLocation_lat, "lng":        geoLocation_lon },
-                                                    address:      { "street": address_street,  "postalCode": address_zipCode, "city": address_town, "country": address_country },
-                                                    EVSEs: [{
-                                                        "@id":         evseId,
-                                                        energyMeters:  []
-                                                    }]
-                                                }]
-                                           }
-                                       );
-
-                        //}
 
                         if (signedMeterValueContext === oldChargeITMeterValueFormat)
                             return this.TryToParseOldChargeITMeterValuesFormat(
@@ -1703,33 +1690,7 @@ export class ChargeIT {
                     if (smvContext?.startsWith("ALFEN") === true)
                         return new Alfen(this.chargy).TryToParseALFENFormat(
                                          signedMeterValues.map(value => chargyLib.asString(chargyLib.asJSONObject(value)?.["payload"]) ?? ""),
-                                         {
-                                            //  chargingSession: {
-                                            //     "@id":            chargingSessionId
-                                            //  },
-                                            //  EVSEId:              evseId,
-                                            //  chargingStation: {
-                                            //     manufacturer:     chargingStation_manufacturer,
-                                            //     type:             chargingStation_type,
-                                            //     serialNumber:     chargingStation_serialNumber,
-                                            //     firmwareVersion:  chargingStation_controllerSoftwareVersion,
-                                            //     legalCompliance:  {
-                                            //         conformity: [{
-                                            //             freeText:  chargingStation_compliance
-                                            //         }],
-                                            //         calibration: [{
-                                            //             freeText:  chargingStation_calibration
-                                            //         }]
-                                            //     },
-                                            //     geoLocation:      { "lat":    geoLocation_lat, "lng":        geoLocation_lon },
-                                            //     address:          { "street": address_street,  "postalCode": address_zipCode, "city": address_town, "country": address_country }
-                                            //  },
-                                            // energyMeter:          meterInfo,
-                                            // connector:            connectorInfo,
-                                            // chargingTariffs:      chargingTariffs,
-                                            // chargingPeriods:      chargingPeriods,
-                                            // totalCosts:           totalCosts
-                                         });
+                                         billing);
 
                 }
 

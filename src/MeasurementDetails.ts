@@ -15,7 +15,15 @@
  * limitations under the License.
  */
 
-import type { DCCVerificationOutcome } from "./DCCVerification";
+import type {
+    DCCBindingStatus,
+    DCCContentBasis,
+    DCCSchemaStatus,
+    DCCSignatureIntegrity,
+    DCCSignerTrust,
+    DCCVerificationOutcome,
+    IDCCDeclaredMeterReference
+} from "./DCCVerification";
 
 export interface IMeasurementDetailField {
     readonly label:        string;
@@ -104,6 +112,11 @@ export interface IDCCMeterDetailSummary {
     readonly role:                           "station" | "vehicle";
     readonly meterId:                        string;
     readonly status:                         DCCVerificationOutcome;
+    readonly binding:                        DCCBindingStatus;
+    readonly schema:                         DCCSchemaStatus;
+    readonly signature:                      DCCSignatureIntegrity;
+    readonly signer:                         DCCSignerTrust;
+    readonly contentBasis:                   DCCContentBasis;
     readonly trusted:                        boolean;
     readonly sha256:                         string | null;
     readonly certificateId:                  string | null;
@@ -166,6 +179,7 @@ export interface IDCCConnectorCheckDetailSummary {
 /** DOM-free, language-neutral presentation model for PTB DCC v3.4.0 session verification results (consumed by ChargyGUI.TS). */
 export interface IDCCSessionDetailSummary {
     readonly status:                         "verified" | "warning" | "invalid" | "not-evaluated";
+    readonly declaredMeters:                 readonly IDCCDeclaredMeterReference[];
     readonly totalMetersCount:               number;
     readonly verifiedMetersCount:            number;
     readonly quantumResistantMetersCount:    number;

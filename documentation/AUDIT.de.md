@@ -21,6 +21,34 @@ eine Kennzeichnung lokaler Änderungen. Für Revisionsvergleiche eine saubere
 Arbeitskopie verwenden. Quellcode- und Testverweise benötigen auch beim
 npm-Paket den zugehörigen Quellstand.
 
+Im Nachweis zählt `selection.linked` jeden zugeordneten Node-Test einmal,
+auch wenn er mehrere Anforderungen belegt. `selection.suites[].unmapped`
+listet die übrigen Titel mit ihrem tatsächlichen Status. Ein bestandener
+Test ohne Zuordnung belegt keine konkrete Anforderung der Matrix.
+Für BSM trennen `CHARGY-BSM-001` bis `003` Einheitencodes, Skalen und
+Feldstruktur. `CHARGY-ENERGY-002` und `003` behandeln Einheitenkonflikte
+und die sechs Grenzwertvergleiche.
+
+Vor der Signatur gleicht die [Audit-Vorschau](SoftwareAudit.md) die
+deklarierten Quellen, Tests und Vektoren mit dem Quellinventar ab.
+Statische npm-Dateien müssen denselben SHA-256-Wert im Quellteil und
+im Build-Manifest haben.
+
+### Herkunft von Tarif- und Kostenangaben
+
+`getSessionCostEvidence(session)` liefert pro vorhandenem Feld
+(`chargingTariffs`, `chargingPeriods`, `totalCosts`) einen Eintrag.
+Bei `source: "alfen-container"` stammt das Feld aus der äußeren Hülle.
+Die AP-Zählersignatur umfasst es nicht (`meterSignature: "not-covered"`).
+Bei anderweitig übernommenen Feldern und nach einem JSON-Rundlauf
+bleibt die Abdeckung offen (`source: "session"`, `meterSignature: "not-evaluated"`).
+In beiden Fällen bedeutet `verification: "not-evaluated"`, dass keine
+eigenständige Tarif- oder Rechnungsprüfung erfolgt ist. Für das Original
+`getSessionSourceFile(session)` verwenden. Die Zuordnung gilt für die
+importierte Feldreferenz und bestätigt keine nachträglichen Änderungen.
+Der Nachweis ist eine Laufzeitabfrage. Die Berichtsformate v1 bis v6
+bleiben unverändert. Siehe `CHARGY-COST-001`.
+
 ### Ausführbare Invarianten und Fuzzing
 
 `npm run test:properties` führt zuerst je Invariante die festen Beispiele
@@ -79,7 +107,7 @@ Dieses Dokument ist der zentrale technische Audit-Leitfaden für die Bibliothek 
 | Paketname | `@open-charging-cloud/chargy-core` |
 | Paketversion | Siehe [package.json](../package.json). Für lokale Änderungen zusätzlich Commit und Diff erfassen. |
 | Lizenz | `AGPL-3.0-only` ([`LICENSE`](../LICENSE)) |
-| Ziel-Laufzeiten | Node.js `>= 22.18` (`dist/node/index.js`) & Browser-ESM (`dist/browser/index.js`) |
+| Ziel-Laufzeiten | Node.js `>= 24.11.0` (`dist/node/index.js`) & Browser-ESM (`dist/browser/index.js`) |
 | Sprache / Build | TypeScript 6 (`strict: true`, `noImplicitAny`, `strictNullChecks`), `tsup`, ESLint `strictTypeChecked` (`--max-warnings=0`) |
 | Sicherheitsrichtlinie | [`SECURITY.md`](../SECURITY.md) (GitHub Private Vulnerability Reporting + PGP `0xC6CBE6A4`) |
 
@@ -539,9 +567,9 @@ Für eine lückenlose Nachvollziehbarkeit im PTB-Einfrierprozess (Software-Ident
 
 ### 7.2 CI-Verankerung ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
-Neben der Multi-OS/Multi-Node-Testmatrix (`ubuntu-latest` Node 22.18 & 26, `windows-latest` Node 24) sichern drei dedizierte Supply-Chain-Jobs bei jedem Push und Pull Request die Reproduzierbarkeit. `ci.yml` und `nightly.yml` geben dem `GITHUB_TOKEN` nur `contents: read`, und jeder Checkout nutzt `persist-credentials: false`. `npm ci`, `npm install` und die Testsuiten laufen dadurch ohne gespeicherte Repository-Zugangsdaten:
+Neben der Multi-OS/Multi-Node-Testmatrix (`ubuntu-latest` Node 24.11.0 & 26, `windows-latest` Node 24) sichern drei dedizierte Supply-Chain-Jobs bei jedem Push und Pull Request die Reproduzierbarkeit. `ci.yml` und `nightly.yml` geben dem `GITHUB_TOKEN` nur `contents: read`, und jeder Checkout nutzt `persist-credentials: false`. `npm ci`, `npm install` und die Testsuiten laufen dadurch ohne gespeicherte Repository-Zugangsdaten:
 
-1. **`supply-chain-audit` (`ubuntu-latest`, Node 22.18):**
+1. **`supply-chain-audit` (`ubuntu-latest`, Node 24):**
    - `npm ci` (strikte Lockfile-Installation)
    - `npm run verify:reproducible` (Zwei-Pass-Build- & Tarball-Determinismus über alle veröffentlichten Dateien + `npm pack`-Tarball)
    - Unabhängige Gegenprüfung via GNU coreutils: `sha256sum -c artifacts/SHA256SUMS.txt`, `sha512sum -c artifacts/SHA512SUMS.txt`, `sha256sum -c artifacts/TARBALL-SHA256SUMS.txt`, `sha512sum -c artifacts/TARBALL-SHA512SUMS.txt`
@@ -550,7 +578,7 @@ Neben der Multi-OS/Multi-Node-Testmatrix (`ubuntu-latest` Node 22.18 & 26, `wind
    - `npm run test:coverage` prüft alle dateibezogenen Schwellwerte aus `vitest.config.ts`.
    - `npm audit --omit=dev --audit-level=high` zur Prüfung der Produktions-Abhängigkeiten auf bekannte Schwachstellen
    - Upload aller Audit-Artefakte (`sbom.cdx.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA512SUMS.txt`, `TARBALL-SHA256SUMS.txt`, `TARBALL-SHA512SUMS.txt`, `build-manifest.json`) als Workflow-Artifact `audit-supply-chain-artifacts`
-2. **`reproducible-build-matrix` (`ubuntu-latest`, `windows-latest`, `macos-latest`, jeweils Node 22.18 & `TZ=UTC`):**
+2. **`reproducible-build-matrix` (`ubuntu-latest`, `windows-latest`, `macos-latest`, jeweils Node 24 & `TZ=UTC`):**
    - Führt auf allen drei Betriebssystemen unabhängig `npm ci` + `npm run verify:reproducible` aus und lädt pro Plattform `build-manifest.json` sowie alle SHA-256/SHA-512-Manifeste hoch
 3. **`reproducible-build-compare` (`ubuntu-latest`, nach `reproducible-build-matrix`):**
    - Vergleicht `SHA256SUMS.txt` und `SHA512SUMS.txt` direkt per `cmp -s` zwischen Linux, Windows und macOS

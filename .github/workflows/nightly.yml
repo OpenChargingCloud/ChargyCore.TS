@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.18'
+          node-version: '24'
           cache: npm
       - run: npm ci
       - name: Exercise all invariants with a fresh reproducible seed
@@ -69,8 +69,8 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            node: '22.18'
-            leg: ubuntu-node-22.18
+            node: '24.11.0'
+            leg: ubuntu-node-24.11.0
           - os: ubuntu-latest
             node: '26'
             leg: ubuntu-node-26
@@ -125,8 +125,8 @@ jobs:
   # That risk is not hypothetical here. PDF.js changed getAttachments() from a
   # plain object to a Map inside a *minor* release, which silently emptied the
   # PDF/A-3 path — nothing threw, and only one test noticed. pdfjs-dist is
-  # pinned exactly for that reason and so does not float; everything else does,
-  # including @noble/curves, which carries the signature verification.
+  # pinned for that reason. The Noble packages also stay aligned with the
+  # exact versions required by @noble/post-quantum.
   #
   # One leg only: what is being tested is the dependency graph, not the
   # platform. Informational on purpose — a red here means somebody else

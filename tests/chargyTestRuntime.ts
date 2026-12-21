@@ -20,7 +20,7 @@ type CreateTestChargyOptions = {
     resolveURLs?:     boolean;
     urlResolver?:     URLResolver;
     evPublicKeys?:    readonly IDocumentPublicKey[];
-    dccTrust?:        IDCCTrustPolicy;
+    dccTrust?:        IDCCTrustPolicy | null;
 };
 
 export function createTestChargy(ChargyClass: ChargyConstructor,

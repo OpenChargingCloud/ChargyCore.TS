@@ -37,15 +37,14 @@ jobs:
     # Unlike the .NET repositories, the interesting axis here is the Node
     # version rather than the operating system, so the matrix spans both:
     #
-    #  * Ubuntu on Node 22.18, because that is the exact minimum package.json
+    #  * Ubuntu on Node 24.11.0, because that is the exact minimum package.json
     #    promises. A declared engine range nobody ever runs is a guess; this
     #    leg turns it into a tested claim.
     #  * Ubuntu on Node 26, which is what development actually happens on and
     #    the newest release the package is expected to work with.
-    #  * Windows on Node 24, the LTS in between, on the other operating
-    #    system. This is the leg that would catch the platform-sensitive
-    #    parts: the optional native @napi-rs/canvas used for QR code and PDF
-    #    rendering, and path handling in the archive and container readers.
+    #  * Windows on the current Node 24 patch release exercises the optional
+    #    native @napi-rs/canvas used for QR code and PDF rendering, and
+    #    path handling in the archive and container readers.
     #
     # macOS is deliberately absent: it is the daily development platform, so
     # it is continuously covered outside CI, and a hosted macOS runner buys
@@ -59,8 +58,8 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            node: '22.18'
-            leg: ubuntu-node-22.18
+            node: '24.11.0'
+            leg: ubuntu-node-24.11.0
           - os: ubuntu-latest
             node: '26'
             leg: ubuntu-node-26
@@ -150,7 +149,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.18'
+          node-version: '24'
           cache: npm
 
       - name: Install dependencies (locked)
@@ -235,7 +234,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.18'
+          node-version: '24'
           cache: npm
 
       - name: Install dependencies (locked)
@@ -268,7 +267,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '22.18'
+          node-version: '24'
 
       - name: Download Linux, Windows, and macOS build manifests
         uses: actions/download-artifact@v7

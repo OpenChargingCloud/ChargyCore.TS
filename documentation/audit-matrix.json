@@ -1653,6 +1653,35 @@
       ]
     },
     {
+      "id": "CHARGY-COST-001",
+      "category": "container",
+      "requirement": {
+        "en": "Keep Alfen wrapper tariffs, periods and costs separate from meter signature verdicts across imports.",
+        "de": "Tarife, Zeitabschnitte und Kosten aus der Alfen-Hülle bei Einzel- und Mehrfachimporten getrennt von Zählersignaturen ausweisen."
+      },
+      "threats": [
+        "T-01",
+        "T-09"
+      ],
+      "implementation": [
+        "src/Alfen.ts",
+        "src/chargeIT.ts",
+        "src/CTRSource.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/ALFEN.tests.ts",
+          "cases": [
+            "changing only the outer price leaves both Alfen signatures valid and costs unverified",
+            "keeps Alfen cost provenance scoped to the original session across a joint import"
+          ]
+        }
+      ],
+      "fixtures": [
+        "tests/fixtures/ALFEN/signed-negative-scale.alfen"
+      ]
+    },
+    {
       "id": "CHARGY-BSM-001",
       "category": "signature",
       "requirement": {
@@ -1660,7 +1689,8 @@
         "de": "Bauer BSM. Messwerte und Einheitencodes beider Signaturen prüfen."
       },
       "threats": [
-        "T-02"
+        "T-02",
+        "T-07"
       ],
       "implementation": [
         "src/BSMCrypt01.ts"
@@ -1671,9 +1701,113 @@
           "cases": [
             "keeps both original meter signatures valid",
             "rejects an altered unit code for Typ",
-            "rejects an altered unit code for RCR"
+            "rejects an altered unit code for RCR",
+            "rejects an altered unit code for TotWhImp",
+            "rejects an altered unit code for W",
+            "rejects an altered unit code for RCnt",
+            "rejects an altered unit code for OS",
+            "rejects an altered unit code for Epoch",
+            "rejects an altered unit code for TZO",
+            "rejects an altered unit code for EpochSetCnt",
+            "rejects an altered unit code for EpochSetOS",
+            "rejects an altered unit code for DI",
+            "rejects an altered unit code for DO",
+            "rejects an altered unit code for Evt",
+            "rejects an invalid power unit code undefined",
+            "rejects an invalid power unit code null",
+            "rejects an invalid power unit code 27",
+            "rejects an invalid power unit code 27.5",
+            "rejects an invalid power unit code -229",
+            "rejects an invalid power unit code 283",
+            "rejects a unit label contradicting its numeric code"
           ]
         }
+      ],
+      "fixtures": [
+        "tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json"
+      ]
+    },
+    {
+      "id": "CHARGY-BSM-002",
+      "category": "signature",
+      "requirement": {
+        "en": "BSM. Check signed scales and require zero for unscaled fields.",
+        "de": "BSM. Signierte Skalen prüfen und für unskalierte Felder null verlangen."
+      },
+      "threats": [
+        "T-02",
+        "T-07"
+      ],
+      "implementation": [
+        "src/BSMCrypt01.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/BSMCrypt01.tests.ts",
+          "cases": [
+            "verifies independently signed negative scales and negative power for each snapshot",
+            "rejects a changed in-range RCR scale without a matching signature",
+            "rejects a changed in-range TotWhImp scale without a matching signature",
+            "rejects a changed in-range W scale without a matching signature",
+            "rejects a nonzero scale on the unscaled Typ field",
+            "rejects a nonzero scale on the unscaled RCnt field",
+            "rejects a nonzero scale on the unscaled OS field",
+            "rejects a nonzero scale on the unscaled Epoch field",
+            "rejects a nonzero scale on the unscaled TZO field",
+            "rejects a nonzero scale on the unscaled EpochSetCnt field",
+            "rejects a nonzero scale on the unscaled EpochSetOS field",
+            "rejects a nonzero scale on the unscaled DI field",
+            "rejects a nonzero scale on the unscaled DO field",
+            "rejects a nonzero scale on the unscaled Evt field",
+            "rejects an invalid energy scale undefined",
+            "rejects an invalid energy scale null",
+            "rejects an invalid energy scale 0",
+            "rejects an invalid energy scale 0.5",
+            "rejects an invalid energy scale -129",
+            "rejects an invalid energy scale 128",
+            "rejects an invalid energy scale 256",
+            "rejects a malformed counter scale null",
+            "rejects a malformed counter scale 0",
+            "rejects a malformed counter scale 0.5",
+            "rejects a malformed counter scale 256"
+          ]
+        }
+      ],
+      "fixtures": [
+        "tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json"
+      ]
+    },
+    {
+      "id": "CHARGY-BSM-003",
+      "category": "signature",
+      "requirement": {
+        "en": "BSM. Require unique fields per snapshot and unsigned 32-bit energy registers.",
+        "de": "BSM. Eindeutige Felder je Momentaufnahme und vorzeichenlose 32-Bit-Energieregister verlangen."
+      },
+      "threats": [
+        "T-02",
+        "T-07"
+      ],
+      "implementation": [
+        "src/BSMCrypt01.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/BSMCrypt01.tests.ts",
+          "cases": [
+            "rejects a non-uint32 energy value undefined",
+            "rejects a non-uint32 energy value null",
+            "rejects a non-uint32 energy value 1",
+            "rejects a non-uint32 energy value 1.5",
+            "rejects a non-uint32 energy value -1",
+            "rejects a non-uint32 energy value 4294967296",
+            "does not reuse a numeric field from the preceding snapshot",
+            "rejects duplicate numeric fields"
+          ]
+        }
+      ],
+      "fixtures": [
+        "tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json"
       ]
     },
     {
@@ -2220,14 +2354,17 @@
       "implementation": [
         "src/EnergyQuantities.ts",
         "src/EVReconciliation.ts",
-        "src/EVClockAlignment.ts"
+        "src/EVClockAlignment.ts",
+        "src/EVConfirmationVerification.ts"
       ],
       "tests": [
         {
           "file": "tests/EnergyNormalization.tests.ts",
           "cases": [
-            "compares the chargeIT register exactly at the > limit",
-            "checks each signed chargeIT scale and the unit of the final sample separately"
+            "checks each signed chargeIT scale and the unit of the final sample separately",
+            "distinguishes a matching quantity without payload evidence from a unit conflict in an EV confirmation",
+            "reconciles independent import and export registers without netting their different prefixes",
+            "uses the signed measurement scale, never a different one of the reading"
           ]
         },
         {
@@ -2238,6 +2375,84 @@
             "reconciles V2G charge/discharge/auxiliary and detects omitted rejections in reconcileDualCTRs"
           ]
         }
+      ]
+    },
+    {
+      "id": "CHARGY-ENERGY-002",
+      "category": "metrology",
+      "requirement": {
+        "en": "Resolve energy units and DLMS codes together. Diagnose ambiguous, missing and contradictory inputs.",
+        "de": "Energieeinheiten und DLMS-Codes gemeinsam auswerten. Mehrdeutige, fehlende und widersprüchliche Angaben melden."
+      },
+      "threats": [
+        "T-07"
+      ],
+      "implementation": [
+        "src/EnergyQuantities.ts",
+        "src/VerificationReport.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/EnergyNormalization.tests.ts",
+          "cases": [
+            "converts Wh with DLMS code 30 to 3600 J",
+            "converts WATT_HOUR with DLMS code 30 to 3600 J",
+            "converts kWh with DLMS code 30 to 3600000 J",
+            "converts MWh with DLMS code 30 to 3600000000 J",
+            "converts mWh with DLMS code 30 to 3.6 J",
+            "converts J with DLMS code 22 to 1 J",
+            "converts kJ with DLMS code 25 to 1000 J",
+            "converts MJ with DLMS code 25 to 1000000 J",
+            "converts mJ with DLMS code 25 to 0.001 J",
+            "converts undefined with DLMS code 30 to 3600 J",
+            "converts undefined with DLMS code 22 to 1 J",
+            "converts undefined with DLMS code 25 to 1 J",
+            "diagnoses undefined and undefined",
+            "diagnoses  and undefined",
+            "diagnoses mwh and 30",
+            "diagnoses mj and 25",
+            "diagnoses W and 30",
+            "diagnoses kWh and 27",
+            "diagnoses J and 30",
+            "diagnoses Wh and 25",
+            "reports contradictory unit evidence independently of the signed DLMS bytes"
+          ]
+        }
+      ],
+      "fixtures": [
+        "tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy"
+      ]
+    },
+    {
+      "id": "CHARGY-ENERGY-003",
+      "category": "metrology",
+      "requirement": {
+        "en": "Apply the scale once and evaluate all six exact comparison operators at the limit.",
+        "de": "Einmal skalieren und alle sechs Vergleichsoperatoren am exakten Grenzwert auswerten."
+      },
+      "threats": [
+        "T-07"
+      ],
+      "implementation": [
+        "src/EnergyQuantities.ts",
+        "src/chargy.ts"
+      ],
+      "tests": [
+        {
+          "file": "tests/EnergyNormalization.tests.ts",
+          "cases": [
+            "subtracts beyond binary64 precision, applies scale once and respects CBOR bounds",
+            "compares the chargeIT register exactly at the > limit",
+            "compares the chargeIT register exactly at the >= limit",
+            "compares the chargeIT register exactly at the < limit",
+            "compares the chargeIT register exactly at the <= limit",
+            "compares the chargeIT register exactly at the = limit",
+            "compares the chargeIT register exactly at the == limit"
+          ]
+        }
+      ],
+      "fixtures": [
+        "tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy"
       ]
     },
     {
@@ -2324,9 +2539,10 @@
             "enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection",
             "rejects substituted DCCs (serial, manufacturer, model, firmware mismatch), expired/not-yet-valid certificates, out-of-range operation, and understated uncertainty",
             "supports PEM & raw key descriptors, nested subItems, D-SI lists, ppm/one units, absolute energy uncertainty, inline dccXml, and standalone DCC handling in Chargy",
-            "VerificationReport v5 binds DCC trust policy, meters, GUM balances, connector diagnostics, decision log, COSE & VEP replay and rejects tampering",
+            "VerificationReport v6 binds DCC trust policy, meters, GUM balances, connector diagnostics, decision log v2, COSE & VEP replay and rejects tampering",
             "buildDCCSessionDetailSummary returns a pure DOM-free, language-neutral summary and i18n.json maps every DCC finding code",
-            "verifies binary mCBOR-DCC v1 (COSE_Sign Tag 98, dual-hybrid co-signatures, preserved XMLDSig Tag 55799) and HashML-DSA / HashSLH-DSA profiles across Chargy, VerificationReport v5, and VEP replay"
+            "verifies binary mCBOR-DCC v1 (COSE_Sign Tag 98, dual-hybrid co-signatures, preserved XMLDSig Tag 55799) and HashML-DSA / HashSLH-DSA profiles across Chargy, VerificationReport v6, and VEP replay",
+            "evaluates declared and companion DCCs without laboratory keys (C1-C7): separates binding/schema/signature/signer, populates unauthenticated contents, detects notCheckable signatures, exposes station declaredMeters, and preserves archived v4 replay"
           ]
         }
       ]

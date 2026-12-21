@@ -47,7 +47,7 @@ Chargy operates within a highly regulated environment. The following constraints
 
 | Constraint | Description, Background |
 |------------|-------------------------|
-| Cross-Platform Runtimes | `ChargyCore.TS` must run identically in Node.js (`>= 22.18`, CLI/server/Electron main) and modern browsers (WebApp, Electron renderer, Cordova WebView) without DOM dependencies in the verification kernel. |
+| Cross-Platform Runtimes | `ChargyCore.TS` must run identically in Node.js (`>= 24.11.0`, CLI/server/Electron main) and modern browsers (WebApp, Electron renderer, Cordova WebView) without DOM dependencies in the verification kernel. |
 | Heterogeneous & Legacy Cryptography | Legacy certified charging stations use curves such as `secp192r1` or `secp224k1` and often export raw public keys instead of X.509 certificate chains, while modern formats use `secp256r1`, `secp256k1`, `secp384r1`, `secp521r1`, `Ed25519`, `Ed448`, and post-quantum `ML-DSA-44/65/87`. |
 | Deterministic & Offline Verifiability | All verification works completely offline by default (`resolveURLs = false`) and builds reproducibly with SHA-256/SHA-512 manifests and CycloneDX/SPDX SBOMs. |
 

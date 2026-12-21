@@ -10,10 +10,8 @@ const consumer = mkdtempSync(path.join(artifacts, "packed-consumer-"));
 
 try {
     const { name } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-    // npm 10 (bundled with Node 22) still runs the "prepare" script during
-    // pack despite --ignore-scripts, and the build output of that script ends
-    // up on stdout. So the archive is found in the fresh consumer directory
-    // instead of being read from what npm prints.
+    // Locate the single archive in the fresh consumer directory. Lifecycle
+    // script output can share stdout with the filename printed by npm pack.
     const packArgs = [
         "pack", "--ignore-scripts", "--silent",
         "--pack-destination", consumer,

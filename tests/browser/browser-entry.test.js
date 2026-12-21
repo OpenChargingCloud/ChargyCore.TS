@@ -15,6 +15,7 @@ import {
   verifyVerificationDecisionLog,
   serializeVerificationDecisionLog,
   getSessionSourceFile,
+  getSessionCostEvidence,
   createWWCPPOIEvidenceVerifier,
   signVerificationReportCose,
   verifyVerificationReportCose,
@@ -28,7 +29,7 @@ import {
   signJSONMessage,
   verifyJSONMessageSignatures,
   collectDocumentPublicKeys,
-  verificationReportContextV5
+  verificationReportContextV6
 } from "@open-charging-cloud/chargy-core";
 
 import vepUrl from "../fixtures/time/alfen.vep?url&inline";
@@ -265,6 +266,7 @@ describe("browser package entry", () => {
     expect(record.chargingSessions, JSON.stringify(record.message ?? record.errors)).toHaveLength(1);
     const [session] = record.chargingSessions;
     expect(session["@id"]).toBe("19");
+    expect(getSessionCostEvidence(session)).toEqual([]);
     expect(session.verificationResult.status).toBe(SessionVerificationResult.ValidSignature);
     expect(session.verificationResult.dimensions).toMatchObject({
       signatureScope: "readings", signature: "valid", keyTrust: "not-evaluated",
@@ -370,7 +372,7 @@ describe("browser package entry", () => {
     expect(session?.evVerificationResult?.reconciliationResult?.charge?.dccBalance?.budget.decision).toBe("nonConforming");
     expect(chargy.GetMultilanguageText("DCC_BALANCE_NON_CONFORMING")["en"]).toMatch(/tolerance/i);
 
-    const v5Report = await createVerificationReport([
+    const v6Report = await createVerificationReport([
       { name: "session.json", data: new TextEncoder().encode(dccOverbillingSession) },
       { name: "station-meter-dcc.xml", data: new TextEncoder().encode(dccStationXml) },
       { name: "ev-inlet-meter-dcc.xml", data: new TextEncoder().encode(dccEvXml) }
@@ -379,8 +381,32 @@ describe("browser package entry", () => {
       evPublicKeys: evKeys,
       dccTrust: dccOverbillingTrust
     });
-    expect(v5Report["@context"]).toBe(verificationReportContextV5);
-    expect(v5Report.sessions[0]?.dccVerification?.balances.charge?.budget.decision).toBe("nonConforming");
+    expect(v6Report["@context"]).toBe(verificationReportContextV6);
+    expect(v6Report.sessions[0]?.dccVerification?.balances.charge?.budget.decision).toBe("nonConforming");
+    expect(v6Report.sessions[0]?.dccVerification?.meters[0]).toMatchObject({
+      binding: "match",
+      schema: "valid",
+      signature: "intact",
+      signer: "trusted",
+      contentBasis: "authenticated"
+    });
+
+    // Without dccTrust (C1/C3/C6), Core still evaluates declared DCCs and populates unauthenticated metadata in Chromium
+    const noTrustRecord = await new Chargy(i18n, ["en"], undefined, false, undefined, evKeys).DetectAndConvertContentFormat([
+      { name: "session.json", data: new TextEncoder().encode(dccOverbillingSession) },
+      { name: "station-meter-dcc.xml", data: new TextEncoder().encode(dccStationXml) },
+      { name: "ev-inlet-meter-dcc.xml", data: new TextEncoder().encode(dccEvXml) }
+    ]);
+    const noTrustDcc = noTrustRecord.chargingSessions?.[0]?.evVerificationResult?.dccVerification;
+    expect(noTrustDcc?.status).toBe("not-evaluated");
+    expect(noTrustDcc?.declaredMeters).toHaveLength(2);
+    expect(noTrustDcc?.stationMeters["DE-PTB-DC-2026-8801"]).toMatchObject({
+      signer: "noTrustAnchors",
+      signature: "intact",
+      contentBasis: "unauthenticated",
+      trusted: false,
+      certificateId: "DE-DAKKS-DC-2026-8801"
+    });
   });
 
 });

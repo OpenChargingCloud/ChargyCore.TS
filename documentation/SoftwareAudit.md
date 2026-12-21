@@ -109,8 +109,15 @@ and fixed counts and zero skipped inputs. A targeted replay cannot satisfy the g
 ## Build and sign
 
 `npm run audit:package` produces a signed preview under `artifacts/software-audit/`. It
-captures tracked working files and selected new code and audit files. Untracked local
-signing helpers and unrelated files are excluded. Review a dirty preview against its
+captures tracked working files, including the repository's public test key fixtures.
+A preview may add non-ignored files from explicit package and schema declarations,
+module rules, matrix implementations, named suites and fixture paths, and selected
+audit helpers. Missing or disallowed references, links and new PEM private keys stop
+assembly. Keep all operational credentials outside the checkout. The builder checks
+static npm files against the source SHA-256 digests and requires source for every
+executed suite. Check `evidence/audit-evidence.json` for `selection.suites[].unmapped`
+and distinguish unique linked tests from the number of requirement links.
+Review a dirty preview against its
 included source snapshot. HEAD alone cannot reproduce uncommitted changes.
 
 The builder runs type checking, lint, two builds and npm pack comparisons, the matrix

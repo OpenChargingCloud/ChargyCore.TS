@@ -435,7 +435,12 @@ export function verifySessionEVData(
     const hasScheduled = Array.isArray(session.scheduledReadingRequests) && session.scheduledReadingRequests.length > 0;
     const hasCP        = (session.legallyRelevantLogMessages ?? []).some(m => m.code === "CP_STATE_CHANGED");
     const hasRecon     = session.evReconciliation !== undefined;
-    const hasDcc       = options.dccVerification !== undefined && options.dccVerification.status !== "not-evaluated";
+    const hasDcc       = options.dccVerification !== undefined && (
+        options.dccVerification.status !== "not-evaluated" ||
+        options.dccVerification.declaredMeters.length > 0 ||
+        Object.keys(options.dccVerification.stationMeters).length > 0 ||
+        Object.keys(options.dccVerification.evMeters).length > 0
+    );
 
     if (!hasClock && !hasEV && !hasConfirm && !hasScheduled && !hasCP && !hasRecon && !hasDcc)
         return undefined;

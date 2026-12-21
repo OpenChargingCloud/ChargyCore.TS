@@ -19,6 +19,30 @@ The evidence records HEAD and whether the working tree has changes.
 The local record is unsigned. Use a clean checkout for revision comparisons.
 The packed guides need the matching source checkout for links to code and tests.
 
+`selection.linked` counts a Node test once even if it supports several
+requirements. Inspect `selection.suites[].unmapped` for the remaining titles
+and their actual statuses. Passing an unlinked test provides no specific
+matrix claim. `CHARGY-BSM-001` through `003` separate unit codes, scales and
+field structure. `CHARGY-ENERGY-002` and `003` cover unit conflicts and the
+six comparison operators at the limit.
+
+Before signing, the [audit preview](SoftwareAudit.md) checks declared
+sources, tests and vectors against the source inventory. Each static npm
+file must have the same SHA-256 digest in the snapshot and build manifest.
+
+### Tariff and cost provenance
+
+`getSessionCostEvidence(session)` returns one entry for each present field
+among `chargingTariffs`, `chargingPeriods` and `totalCosts`.
+`source: "alfen-container"` identifies outer metadata outside the AP meter
+signature (`meterSignature: "not-covered"`). Other session fields and JSON
+round trips yield `source: "session"` and `meterSignature: "not-evaluated"`.
+In both cases `verification: "not-evaluated"` means no independent tariff
+or invoice check was performed. Consult `getSessionSourceFile(session)` for
+the original bytes. Provenance follows the imported field reference and
+cannot attest to later edits. This runtime query leaves report formats
+v1 through v6 unchanged. See `CHARGY-COST-001`.
+
 ### Executable invariants and fuzzing
 
 Run `npm run test:properties` for the [invariant profile](invariants.json).
@@ -61,7 +85,7 @@ This document is the central technical audit guide for the **`@open-charging-clo
 | Package name | `@open-charging-cloud/chargy-core` |
 | Package version | See [package.json](../package.json). Record the commit and any local changes. |
 | License | `AGPL-3.0-only` ([`LICENSE`](../LICENSE)) |
-| Target runtimes | Node.js `>= 22.18` (`dist/node/index.js`) & Browser ESM (`dist/browser/index.js`) |
+| Target runtimes | Node.js `>= 24.11.0` (`dist/node/index.js`) & Browser ESM (`dist/browser/index.js`) |
 | Language / Build | TypeScript 6 (`strict: true`, `noImplicitAny`, `strictNullChecks`), `tsup`, ESLint `strictTypeChecked` (`--max-warnings=0`) |
 | Security policy | [`SECURITY.md`](../SECURITY.md) (GitHub Private Vulnerability Reporting + PGP `0xC6CBE6A4`) |
 
@@ -490,9 +514,9 @@ To ensure full traceability for PTB freeze identification (SHA-512), **EU CRA An
 
 ### 7.2 CI Enforcement ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
-Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 22.18 & 26, `windows-latest` Node 24), three dedicated supply-chain jobs run on every push and pull request. `ci.yml` and `nightly.yml` grant the `GITHUB_TOKEN` only `contents: read`, and every checkout uses `persist-credentials: false`, so `npm ci`, `npm install` and the test suites run without a stored repository credential:
+Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 24.11.0 & 26, `windows-latest` Node 24), three dedicated supply-chain jobs run on every push and pull request. `ci.yml` and `nightly.yml` grant the `GITHUB_TOKEN` only `contents: read`, and every checkout uses `persist-credentials: false`, so `npm ci`, `npm install` and the test suites run without a stored repository credential:
 
-1. **`supply-chain-audit` (`ubuntu-latest`, Node 22.18):**
+1. **`supply-chain-audit` (`ubuntu-latest`, Node 24):**
    - `npm ci` (strict lockfile installation)
    - `npm run verify:reproducible` (two-pass build & tarball determinism across all published files + `npm pack` archive)
    - Independent GNU coreutils verification: `sha256sum -c artifacts/SHA256SUMS.txt`, `sha512sum -c artifacts/SHA512SUMS.txt`, `sha256sum -c artifacts/TARBALL-SHA256SUMS.txt`, `sha512sum -c artifacts/TARBALL-SHA512SUMS.txt`
@@ -501,7 +525,7 @@ Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 22
    - `npm run test:coverage` checks all per-file thresholds in `vitest.config.ts`.
    - `npm audit --omit=dev --audit-level=high` on the production dependency tree
    - Uploads `sbom.cdx.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA512SUMS.txt`, `TARBALL-SHA256SUMS.txt`, `TARBALL-SHA512SUMS.txt`, and `build-manifest.json` as `audit-supply-chain-artifacts`
-2. **`reproducible-build-matrix` (`ubuntu-latest`, `windows-latest`, `macos-latest`, all on Node 22.18 & `TZ=UTC`):**
+2. **`reproducible-build-matrix` (`ubuntu-latest`, `windows-latest`, `macos-latest`, all on Node 24 & `TZ=UTC`):**
    - Independently executes `npm ci` + `npm run verify:reproducible` on all three operating systems and uploads each platform's `build-manifest.json` and SHA-256/SHA-512 manifests
 3. **`reproducible-build-compare` (`ubuntu-latest`, after `reproducible-build-matrix`):**
    - Directly compares `SHA256SUMS.txt` and `SHA512SUMS.txt` across Linux, Windows, and macOS via `cmp -s`

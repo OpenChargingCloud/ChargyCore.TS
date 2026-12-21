@@ -9,6 +9,108 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Added
+
+- Expose `getSessionCostEvidence` for session tariffs, periods and costs.
+  Preserve chargeIT billing metadata on Alfen imports and identify it as
+  outside the AP meter signature. No independent billing check is performed.
+- List unlinked Node test outcomes by suite in the audit evidence and link
+  the BSM and energy normalization cases by decision rule.
+
+### Fixed
+
+- Include declared new schemas, tests and vectors in local audit previews.
+  Reject incomplete snapshots and mismatched static package files before signing.
+
+
+## [0.27.0] - 2026-12-21
+
+### Breaking changes
+
+- Require Node.js 24.11.0 or later. CI and nightly tests exercise the
+  minimum version alongside the current Node 24 and Node 26 releases.
+- **Orthogonal DCC verification dimensions, `declaredMeters`, and automatic evaluation without laboratory keys (C1–C7):**
+  - `IDCCVerificationResult` and `IDCCMeterDetailSummary` now always carry five
+    orthogonal verification fields:
+    - `binding: "match" | "mismatch" | "undeclared"`
+    - `schema: "valid" | "invalid"`
+    - `signature: "intact" | "invalid" | "unsigned" | "notCheckable"`
+    - `signer: "trusted" | "unknown" | "noTrustAnchors"`
+    - `contentBasis: "authenticated" | "unauthenticated"`
+  - `ISessionDCCVerificationResult` and `IDCCSessionDetailSummary` now always
+    include `declaredMeters: readonly IDCCDeclaredMeterReference[]` listing all
+    declared station and vehicle DCC references (`role`, `meterId`, `dccHash`,
+    `dccUrl`, `hasInlineXml`).
+  - `Chargy` and `createVerificationReport` now evaluate declared and companion
+    PTB DCC certificates even when `dccTrust` is omitted (treating absence as
+    the empty policy `{ trustedKeys: [] }` with zero TOFU); pass `dccTrust: null`
+    to `Chargy` to opt out explicitly. Fresh reports select **`VerificationReport` v6**
+    whenever `dccTrust` is supplied or any session carries declared/companion
+    DCCs. Sessions without DCCs and without `dccTrust` remain byte-identical to
+    v1–v4, and `reproduceVerificationReport` / `reproduceEvidencePackage`
+    preserve archived v1–v5 report versions without automatic upgrade.
+  - Adjusted DCC finding severities and session statuses: `DCC_NO_TRUST_ANCHORS`
+    is now `"informational"` (session DCC status `"not-evaluated"`), and
+    `DCC_UNTRUSTED_SIGNER` with an intact or `notCheckable` signature is now
+    `"warning"` (session DCC status `"warning"`), while tampered/invalid
+    signatures, hash mismatches, unsigned DCCs, and invalid schemas remain
+    `"error"` (`"invalid"`).
+  - Decoders up to 0.26.0 reject `VerificationReport` v6 and
+    `VerificationDecisionLog` v2 reports and archives.
+
+### Added
+
+- **`VerificationReport` v6 (`verificationReportContextV6`, `verificationReportSchemaV6`, `./verification-report-v6.schema.json`):**
+  - Extends `sessions[].dccVerification` with `declaredMeters[]` and per-meter
+    `binding`, `schema`, `signature`, `signer`, and `contentBasis`.
+  - Records the hash of the empty laboratory trust policy in
+    `policy.dccTrustSha256` when `dccTrust` is omitted on a DCC-bearing session
+    for deterministic offline replay.
+  - `parseVerificationReport` strictly enforces v6 invariants (rejecting
+    `contentBasis: "authenticated"` without trusted signer / intact signature /
+    valid schema / non-mismatched binding, duplicate `declaredMeters`, and
+    GUM balances backed by untrusted DCCs).
+- **`VerificationDecisionLog` v2 (`verificationDecisionLogContextV2`, `./verification-decision-log-v2.schema.json`):**
+  - Emitted for v6 reports, adding per-meter `DCC.Certificate` decisions
+    (`implementation: "DCCVerification.ts"`) pointing to `/binding`, `/schema`,
+    `/signature`, `/signer`, and `/policy/dccTrustSha256`. Reports v1–v5 continue
+    to emit `VerificationDecisionLog` v1 byte-identically.
+- **`collectSessionDeclaredDCCs(session, enclosingDocument)`:**
+  - Exported helper exposing all declared station and vehicle meter DCC
+    references (`IDCCDeclaredMeterReference`) independently of automatic C1
+    evaluation.
+- **Unauthenticated descriptive metadata & `signature: "notCheckable"`:**
+  - Every schema-valid DCC now populates descriptive fields (`certificateId`,
+    laboratory, dates, device/model/firmware, ranges, uncertainties, algorithms)
+    marked `contentBasis: "unauthenticated"` when not backed by a trusted
+    laboratory key, and distinguishes XMLDSig / `COSE_Sign` envelopes lacking
+    embedded key material (`signature: "notCheckable"`) from invalid signatures.
+  - Secondary checks (validity window, device/firmware binding, operating
+    ranges) run on unauthenticated contents with reduced severity
+    (`"informational"` / `"warning"`) without affecting `trusted` or GUM energy
+    balances.
+- **Session cost provenance (`getSessionCostEvidence`, `ISessionCostEvidence`):**
+  - Reports the wrapper source (`"alfen-container"` vs `"session"`) and
+    explicit `"not-covered"` / `"not-evaluated"` scope for `chargingTariffs`,
+    `chargingPeriods`, and `totalCosts` outside the signed meter payload.
+- **Audit tooling & review documentation:**
+  - Verify newly declared package schemas and audit-matrix inputs in local
+    software-audit previews (`scripts/software-audit.mjs`) and report unmapped
+    Node test titles per suite (`scripts/audit-matrix.mjs`).
+
+### Changed
+
+- Update globals to 17.15.1, rimraf to 6.1.6, typescript-eslint to 8.77.0
+  and Vite to 8.4.5. Refresh compatible transitive dependencies.
+- Pin @noble/curves and @noble/hashes to the exact 2.5.0 versions required
+  by @noble/post-quantum 0.8.0. Keep the development compiler on TypeScript
+  6.0.x within the supported typescript-eslint range.
+
+### Fixed
+
+- Include `documentation/README.md` explicitly across npm 11 and 12. Check
+  the names and sizes returned by `npm pack` against the build manifest.
+
 
 ## [0.26.0] - 2026-12-21
 

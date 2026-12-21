@@ -10,6 +10,8 @@ Mit `npm run audit:impact -- src/OCPI.ts` erhältst du direkte Zuordnungen und t
 
 Das Inventar erfasst 85 Quelldateien und 67 Node-Testsuiten. Siehe [Modulregeln](software-boundaries.json) und [Prüfverfahren](SoftwareAudit.md). Die Zuordnung einer Suite gilt nur für die in der Matrix benannten Testfälle.
 
+In `artifacts/audit-evidence.json` zählt `selection.suites` jeden Node-Test einmal. Unter `unmapped` stehen nicht zugeordnete Titel mit Status. Das Array `evidence` enthält alle bestätigten Anforderungsverknüpfungen.
+
 ## Vertrauensgrenzen
 
 | ID | Datenfluss | Annahme |
@@ -24,15 +26,15 @@ Das Inventar erfasst 85 Quelldateien und 67 Node-Testsuiten. Siehe [Modulregeln]
 
 | ID | Grenze | Szenario | Maßnahme | Restrisiko | Anforderungen |
 | --- | --- | --- | --- | --- | --- |
-| T-01 | INPUT | Mehrdeutige Hüllen, ausgelassene Nachweise oder Ressourcenerschöpfung | Inkonsistente Datensätze ablehnen und Importgrenzen durchsetzen. | Die Anwendung begrenzt Laufzeit und Speicher des gesamten Auftrags. | CHARGY-INV-003, CHARGY-INV-010, CHARGY-SHAPE-001, CHARGY-NETWORK-001, CHARGY-LIMITS-001, CHARGY-ADAPTER-001, CHARGY-QUORUM-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-SAFE-001, CHARGY-PTB-001, CHARGY-CIT-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001 |
-| T-02 | METER | Geänderter Messwert oder abgeschnittenes Feld | Signierte Bytes rekonstruieren und Einzelsignaturen vor der Zusammenfassung prüfen. | Kompromittierte Zähler, physische Genauigkeit und unsignierte Kosten bleiben außerhalb der Signaturprüfung. | CHARGY-INV-001, CHARGY-INV-010, CHARGY-INV-011, CHARGY-INV-012, CHARGY-JCS-001, CHARGY-DOCUMENT-001, CHARGY-OCMFID-001, CHARGY-PRICE-001, CHARGY-CLOCK-001, CHARGY-MCBOR-001, CHARGY-HISTORY-001, CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-ALFEN-001, CHARGY-BSM-001, CHARGY-CP-001, CHARGY-EDL-001, CHARGY-EMH-001, CHARGY-MEN-001, CHARGY-OCMF-001, CHARGY-PCDF-001 |
+| T-01 | INPUT | Mehrdeutige Hüllen, ausgelassene Nachweise oder Ressourcenerschöpfung | Inkonsistente Datensätze ablehnen und Importgrenzen durchsetzen. | Die Anwendung begrenzt Laufzeit und Speicher des gesamten Auftrags. | CHARGY-INV-003, CHARGY-INV-010, CHARGY-SHAPE-001, CHARGY-NETWORK-001, CHARGY-LIMITS-001, CHARGY-ADAPTER-001, CHARGY-QUORUM-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-COST-001, CHARGY-SAFE-001, CHARGY-PTB-001, CHARGY-CIT-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001 |
+| T-02 | METER | Geänderter Messwert oder abgeschnittenes Feld | Signierte Bytes rekonstruieren und Einzelsignaturen vor der Zusammenfassung prüfen. | Kompromittierte Zähler, physische Genauigkeit und unsignierte Kosten bleiben außerhalb der Signaturprüfung. | CHARGY-INV-001, CHARGY-INV-010, CHARGY-INV-011, CHARGY-INV-012, CHARGY-JCS-001, CHARGY-DOCUMENT-001, CHARGY-OCMFID-001, CHARGY-PRICE-001, CHARGY-CLOCK-001, CHARGY-MCBOR-001, CHARGY-HISTORY-001, CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-ALFEN-001, CHARGY-BSM-001, CHARGY-BSM-002, CHARGY-BSM-003, CHARGY-CP-001, CHARGY-EDL-001, CHARGY-EMH-001, CHARGY-MEN-001, CHARGY-OCMF-001, CHARGY-PCDF-001 |
 | T-03 | METER | Verfahrenswechsel oder fehlende hybride Komponente | Prüfung an das deklarierte Profil binden und beide hybriden Komponenten verlangen. | Die Betriebsrichtlinie kann ein gültiges Altverfahren untersagen. | CHARGY-INV-013, CHARGY-INV-014, CHARGY-DER-001, CHARGY-SUITES-001, CHARGY-LEGACY-001, CHARGY-KEYIO-001, CHARGY-MODERN-001, CHARGY-REPORTIO-001, CHARGY-TSA-001, CHARGY-HYBRID-001, CHARGY-DCC-001 |
 | T-04 | AUTH | Ausgetauschter, offengelegter oder rückwirkend widerrufener Zählerschlüssel | Zuordnungsintervalle, unabhängige Betreiber und lokale Widerrufsnachweise prüfen. | Unbekannte Kompromittierungen können unerkannt bleiben. | CHARGY-INV-002, CHARGY-INV-003, CHARGY-INV-004, CHARGY-INV-005, CHARGY-INV-008, CHARGY-DER-001, CHARGY-LEGACY-001, CHARGY-DOCUMENT-001, CHARGY-KEYIO-001, CHARGY-OCMFID-001, CHARGY-MODERN-001, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-HISTORY-001, CHARGY-KEY-001 |
 | T-05 | AUTH | Widersprüchliche POI-Checkpoints oder unbefugte Zeugen | Lokalen Vertrauensanker, Zuordnung und Zeugenrichtlinie verlangen. | Eine unbekannte Abzweigung oder die Absprache aller benötigten Zeugen ist offline nicht erkennbar. | CHARGY-INV-002, CHARGY-INV-008, CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
 | T-06 | EV | Fremde Gegenzeichnung oder wiederholte Bestätigung | Quellkontext, Signaturrolle und Verweis auf den exakten Messwert prüfen. | Eine gültige Antwort belegt keinen vollständigen Empfang aller Anfragen. | CHARGY-INV-004, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CTR-001, CHARGY-EV-001 |
-| T-07 | EV | Falsches Vorzeichen, Skalierung, Korrelation oder Zeitzuordnung | Größen einmal normalisieren und Annahmen zur Unsicherheit und Entscheidungen ausweisen. | Der Aufrufer prüft Toleranzen und Kalibriernachweise. DCC-Verweise sind Angaben. | CHARGY-INV-006, CHARGY-INV-007, CHARGY-INV-013, CHARGY-PRICE-001, CHARGY-CLOCK-001, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-MCBOR-001, CHARGY-ENERGY-001, CHARGY-UNC-001, CHARGY-DCC-001 |
+| T-07 | EV | Falsches Vorzeichen, Skalierung, Korrelation oder Zeitzuordnung | Größen einmal normalisieren und Annahmen zur Unsicherheit und Entscheidungen ausweisen. | Der Aufrufer prüft Toleranzen und Kalibriernachweise. DCC-Verweise sind Angaben. | CHARGY-INV-006, CHARGY-INV-007, CHARGY-INV-013, CHARGY-PRICE-001, CHARGY-CLOCK-001, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-MCBOR-001, CHARGY-BSM-001, CHARGY-BSM-002, CHARGY-BSM-003, CHARGY-ENERGY-001, CHARGY-ENERGY-002, CHARGY-ENERGY-003, CHARGY-UNC-001, CHARGY-DCC-001 |
 | T-08 | AUTH | Wiederholtes Live-Dokument oder unbefugter Schlüsselwechsel | Aktualisierungen an akzeptierte Historie und Betreiberautorisierung binden. | Die Anwendung sichert den letzten akzeptierten Stand über Neustarts hinweg. | CHARGY-DOCUMENT-001, CHARGY-NETWORK-001, CHARGY-LINK-001, CHARGY-LIVE-001 |
-| T-09 | AUDIT | Gefälschtes Urteil oder abweichende Richtlinie | Berichte authentisieren und Originalnachweise unter lokalen Regeln erneut prüfen. | Die Berichtssignatur authentisiert den Aussteller auch bei negativem Ergebnis. | CHARGY-INV-009, CHARGY-INV-011, CHARGY-INV-014, CHARGY-JCS-001, CHARGY-SHAPE-001, CHARGY-DETAILS-001, CHARGY-LINK-001, CHARGY-REPORTIO-001, CHARGY-TIMETARGET-001, CHARGY-REPORT-001, CHARGY-VEP-001, CHARGY-VEP-002, CHARGY-ENDORSE-001 |
+| T-09 | AUDIT | Gefälschtes Urteil oder abweichende Richtlinie | Berichte authentisieren und Originalnachweise unter lokalen Regeln erneut prüfen. | Die Berichtssignatur authentisiert den Aussteller auch bei negativem Ergebnis. | CHARGY-INV-009, CHARGY-INV-011, CHARGY-INV-014, CHARGY-JCS-001, CHARGY-SHAPE-001, CHARGY-DETAILS-001, CHARGY-LINK-001, CHARGY-REPORTIO-001, CHARGY-TIMETARGET-001, CHARGY-COST-001, CHARGY-REPORT-001, CHARGY-VEP-001, CHARGY-VEP-002, CHARGY-ENDORSE-001 |
 | T-10 | AUDIT | Rückdatierung, Rücksetzen oder verspätete Erneuerung | Externen Archivhash, Zeitnachweiskette und historische Verfahrensrichtlinie prüfen. | Die externe Uhr muss vertrauenswürdig sein. Ohne fixierten Archivhash ist ein älterer gültiger Stand nicht erkennbar. | CHARGY-INV-005, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001, CHARGY-ENDORSE-001, CHARGY-VEPL-001 |
 
 ## Unterstützung und Prüfnachweise
@@ -82,7 +84,10 @@ Das Inventar erfasst 85 Quelldateien und 67 Node-Testsuiten. Siehe [Modulregeln]
 | CHARGY-XML-001 | Hülle | EDL-XML. Einheitliches Register verlangen und jede ECDSA192SHA256-Signatur über 320 Bytes prüfen. | T-01, T-02 | [XMLContainer.ts](../src/XMLContainer.ts), [EMHCrypt01.ts](../src/EMHCrypt01.ts), [chargy.ts](../src/chargy.ts) | [FormatAudit.tests.ts](../tests/FormatAudit.tests.ts), [edl.xml](../tests/fixtures/format-audit/edl.xml) |
 | CHARGY-OCPI-001 | Hülle | OCPI. Alle OCMF-Einträge einer Gruppe auswerten oder ablehnen. Alfen- und BSM-Hülle in ocpi-2.1 vor der Übergabe prüfen. | T-01, T-02 | [OCPI.ts](../src/OCPI.ts), [OCMF.ts](../src/OCMF.ts), [chargy.ts](../src/chargy.ts) | [FormatAudit.tests.ts](../tests/FormatAudit.tests.ts), [OCPI.tests.ts](../tests/OCPI.tests.ts), [completed-session-with-evse-proof.chargy](../tests/fixtures/POISession/completed-session-with-evse-proof.chargy), [signed-negative-scale.alfen](../tests/fixtures/ALFEN/signed-negative-scale.alfen), [bsm-ws36a-good.json](../tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json) |
 | CHARGY-ALFEN-001 | Signatur | Alfen AP. Signiertes Register prüfen und die skalierte Differenz exakt vergleichen. | T-02 | [Alfen.ts](../src/Alfen.ts) | [ALFEN.tests.ts](../tests/ALFEN.tests.ts), [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts) |
-| CHARGY-BSM-001 | Signatur | Bauer BSM. Messwerte und Einheitencodes beider Signaturen prüfen. | T-02 | [BSMCrypt01.ts](../src/BSMCrypt01.ts) | [BSMCrypt01.tests.ts](../tests/BSMCrypt01.tests.ts) |
+| CHARGY-COST-001 | Hülle | Tarife, Zeitabschnitte und Kosten aus der Alfen-Hülle bei Einzel- und Mehrfachimporten getrennt von Zählersignaturen ausweisen. | T-01, T-09 | [Alfen.ts](../src/Alfen.ts), [chargeIT.ts](../src/chargeIT.ts), [CTRSource.ts](../src/CTRSource.ts) | [ALFEN.tests.ts](../tests/ALFEN.tests.ts), [signed-negative-scale.alfen](../tests/fixtures/ALFEN/signed-negative-scale.alfen) |
+| CHARGY-BSM-001 | Signatur | Bauer BSM. Messwerte und Einheitencodes beider Signaturen prüfen. | T-02, T-07 | [BSMCrypt01.ts](../src/BSMCrypt01.ts) | [BSMCrypt01.tests.ts](../tests/BSMCrypt01.tests.ts), [bsm-ws36a-good.json](../tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json) |
+| CHARGY-BSM-002 | Signatur | BSM. Signierte Skalen prüfen und für unskalierte Felder null verlangen. | T-02, T-07 | [BSMCrypt01.ts](../src/BSMCrypt01.ts) | [BSMCrypt01.tests.ts](../tests/BSMCrypt01.tests.ts), [bsm-ws36a-good.json](../tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json) |
+| CHARGY-BSM-003 | Signatur | BSM. Eindeutige Felder je Momentaufnahme und vorzeichenlose 32-Bit-Energieregister verlangen. | T-02, T-07 | [BSMCrypt01.ts](../src/BSMCrypt01.ts) | [BSMCrypt01.tests.ts](../tests/BSMCrypt01.tests.ts), [bsm-ws36a-good.json](../tests/fixtures/chargeIT/bsm/bsm-ws36a-good.json) |
 | CHARGY-CP-001 | Signatur | ChargePoint. Sitzungssignatur von Signaturen einzelner Messwerte unterscheiden. | T-02 | [chargePoint.ts](../src/chargePoint.ts), [SessionVerification.ts](../src/SessionVerification.ts) | [ChargePoint.tests.ts](../tests/ChargePoint.tests.ts), [SessionVerification.tests.ts](../tests/SessionVerification.tests.ts) |
 | CHARGY-EDL-001 | Signatur | EDL40 und ISA SML. Signierten Block rekonstruieren und bereits skalierte Werte berücksichtigen. | T-02 | [EDL40.ts](../src/EDL40.ts) | [EDL40.tests.ts](../tests/EDL40.tests.ts) |
 | CHARGY-EMH-001 | Signatur | EMH. Geänderte Daten von fehlenden oder fehlerhaften Schlüsseln unterscheiden. | T-02 | [EMHCrypt01.ts](../src/EMHCrypt01.ts), [chargeIT.ts](../src/chargeIT.ts) | [EMHCrypt01.tests.ts](../tests/EMHCrypt01.tests.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
@@ -100,7 +105,9 @@ Das Inventar erfasst 85 Quelldateien und 67 Node-Testsuiten. Siehe [Modulregeln]
 | CHARGY-KEY-001 | Vertrauen | Mitgelieferte Schlüssel von zum Messzeitpunkt gültigen Zuordnungen trennen. | T-04 | [MeterKeyVerification.ts](../src/MeterKeyVerification.ts), [MeterKeyTrust.ts](../src/MeterKeyTrust.ts) | [MeterKeyTrust.tests.ts](../tests/MeterKeyTrust.tests.ts), [MeterKeyVerification.tests.ts](../tests/MeterKeyVerification.tests.ts) |
 | CHARGY-POI-001 | Vertrauen | WWCP/POI. Geltungsbereich, Widerruf und lokal verlangte Zeugen prüfen. | T-05 | [EmbeddedEvidence.ts](../src/EmbeddedEvidence.ts), [PublicKeyEvidence.ts](../src/PublicKeyEvidence.ts), [WWCPPOIEvidence.ts](../src/WWCPPOIEvidence.ts) | [PublicKeyEvidence.tests.ts](../tests/PublicKeyEvidence.tests.ts) |
 | CHARGY-LIVE-001 | Vertrauen | LiveLink. Autorisierte Schlüsselwechsel des Betreibers verlangen und fremde Aktualisierungen ablehnen. | T-08 | [LiveSessionContinuity.ts](../src/LiveSessionContinuity.ts), [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts), [DocumentSignatures.ts](../src/DocumentSignatures.ts) | [LiveCPOAuthority.tests.ts](../tests/LiveCPOAuthority.tests.ts), [LiveSessionContinuity.tests.ts](../tests/LiveSessionContinuity.tests.ts) |
-| CHARGY-ENERGY-001 | Metrologie | Signierte Skalierungen, V2G-Richtung und Uhrensprünge berücksichtigen. | T-07 | [EnergyQuantities.ts](../src/EnergyQuantities.ts), [EVReconciliation.ts](../src/EVReconciliation.ts), [EVClockAlignment.ts](../src/EVClockAlignment.ts) | [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts), [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) |
+| CHARGY-ENERGY-001 | Metrologie | Signierte Skalierungen, V2G-Richtung und Uhrensprünge berücksichtigen. | T-07 | [EnergyQuantities.ts](../src/EnergyQuantities.ts), [EVReconciliation.ts](../src/EVReconciliation.ts), [EVClockAlignment.ts](../src/EVClockAlignment.ts), [EVConfirmationVerification.ts](../src/EVConfirmationVerification.ts) | [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts), [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) |
+| CHARGY-ENERGY-002 | Metrologie | Energieeinheiten und DLMS-Codes gemeinsam auswerten. Mehrdeutige, fehlende und widersprüchliche Angaben melden. | T-07 | [EnergyQuantities.ts](../src/EnergyQuantities.ts), [VerificationReport.ts](../src/VerificationReport.ts) | [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts), [chargeIT-Testdata-02.chargy](../tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy) |
+| CHARGY-ENERGY-003 | Metrologie | Einmal skalieren und alle sechs Vergleichsoperatoren am exakten Grenzwert auswerten. | T-07 | [EnergyQuantities.ts](../src/EnergyQuantities.ts), [chargy.ts](../src/chargy.ts) | [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts), [chargeIT-Testdata-02.chargy](../tests/fixtures/chargeIT/chargeIT-Testdata-02.chargy) |
 | CHARGY-UNC-001 | Metrologie | Korrelation fortpflanzen und Schutzabstand vor der Rundung vergleichen. Eine unsignierte Messunsicherheit der Station nie als Toleranz und eine unsignierte Verlustschätzung nie in einer Bilanz verwenden. | T-07 | [MeasurementUncertainty.ts](../src/MeasurementUncertainty.ts), [EVReconciliation.ts](../src/EVReconciliation.ts) | [MeasurementUncertainty.tests.ts](../tests/MeasurementUncertainty.tests.ts), [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts), [EVGoldenFixturesAndCoverage.tests.ts](../tests/EVGoldenFixturesAndCoverage.tests.ts) |
 | CHARGY-DCC-001 | Metrologie | PTB-DCC-v3.4.0-/D-SI-v2.3.0-XML- und binäre mCBOR-DCC-Zertifikate (COSE_Sign Tag 98 / Tag 55799) offline gegen festgelegte Laborschlüssel, Hashverweise, Zähler-Seriennummer/Modell/Firmware, Gültigkeitszeiträume und Betriebsbereiche prüfen; zu klein angegebene Unsicherheiten ablehnen und authentifizierte GUM-Energiebilanzen, asymmetrische V2G-Fehlerkurven und 4-Leiter-Steckerdegradation nur aus bestätigten Zertifikaten ableiten. | T-03, T-07 | [DCCVerification.ts](../src/DCCVerification.ts), [MeasurementDetails.ts](../src/MeasurementDetails.ts), [EVReconciliation.ts](../src/EVReconciliation.ts), [EVMeasurementVerification.ts](../src/EVMeasurementVerification.ts), [chargy.ts](../src/chargy.ts), [VerificationReportSchema.ts](../src/VerificationReportSchema.ts), [VerificationReport.ts](../src/VerificationReport.ts), [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts), [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | [DCCVerification.tests.ts](../tests/DCCVerification.tests.ts), [session.json](../tests/fixtures/DCC/dc-overbilling-60kwh/session.json), [station-meter-dcc.xml](../tests/fixtures/DCC/dc-overbilling-60kwh/station-meter-dcc.xml), [ev-inlet-meter-dcc.xml](../tests/fixtures/DCC/dc-overbilling-60kwh/ev-inlet-meter-dcc.xml), [dcc-trust-policy.json](../tests/fixtures/DCC/dc-overbilling-60kwh/dcc-trust-policy.json), [session.json](../tests/fixtures/DCC/hpc-connector-degradation/session.json), [hpc-station-cable-dcc.xml](../tests/fixtures/DCC/hpc-connector-degradation/hpc-station-cable-dcc.xml), [dcc-trust-policy.json](../tests/fixtures/DCC/hpc-connector-degradation/dcc-trust-policy.json), [session.json](../tests/fixtures/DCC/v2g-asymmetric-bias/session.json), [v2g-station-meter-dcc.xml](../tests/fixtures/DCC/v2g-asymmetric-bias/v2g-station-meter-dcc.xml), [dcc-trust-policy.json](../tests/fixtures/DCC/v2g-asymmetric-bias/dcc-trust-policy.json) |
 | CHARGY-REPORT-001 | Audit | Berichte und Entscheidungsprotokolle. Berichtsauthentizität, Signaturgültigkeit und Plausibilität trennen. | T-09 | [VerificationReport.ts](../src/VerificationReport.ts), [VerificationReportCose.ts](../src/VerificationReportCose.ts), [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | [VerificationReport.tests.ts](../tests/VerificationReport.tests.ts), [VerificationDecisionLog.tests.ts](../tests/VerificationDecisionLog.tests.ts) |
@@ -130,7 +137,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | CHARGY-INV-011 | `verify(C) ⇒ ¬verify(flipSignatureBit(C,i)) ∧ ¬verify(truncate(C,n))` | 384 | 2 |
 | CHARGY-INV-012 | `decode(DER(r,s)) = (r,s) ∧ reject(truncated ∨ padded ∨ trailing bytes)` | 512 | 1 |
 | CHARGY-INV-013 | `trusted(Dₛ) ∧ trusted(Dᵥ) ∧ U(D) ≤ U(C) ⇒ V(D) ≤ V(C) ∧ (decision(C) ∈ {conforming,nonConforming} ⇒ decision(D) = decision(C)); ¬trusted(Dₛ) ∨ ¬trusted(Dᵥ) ⇒ decision = notEvaluated` | 384 | 2 |
-| CHARGY-INV-014 | `decode(encode(R₅)) = R₅ ∧ replay(VEP(R₅),files,P) ∧ ¬replay(VEP(R₅),files′,P) ∧ ¬replay(VEP(R₅),files,P′) ∧ (ageDays < 208 ⇔ decision = notEvaluated)` | 16 | 3 |
+| CHARGY-INV-014 | `decode(encode(R₆)) = R₆ ∧ replay(VEP(R₆),files,P) ∧ ¬replay(VEP(R₆),files′,P) ∧ ¬replay(VEP(R₆),files,P′) ∧ (ageDays < 208 ⇔ decision = notEvaluated)` | 16 | 3 |
 
 ## Rückverfolgung ab Quelldatei
 
@@ -138,23 +145,23 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | --- | --- | --- |
 | [ACrypt.ts](../src/ACrypt.ts) | signatures | CHARGY-LEGACY-001, CHARGY-DETAILS-001 |
 | [ASN1.ts](../src/ASN1.ts) | primitives | CHARGY-INV-012, CHARGY-DER-001, CHARGY-TSA-001 |
-| [Alfen.ts](../src/Alfen.ts) | formats | CHARGY-HISTORY-001, CHARGY-ALFEN-001 |
+| [Alfen.ts](../src/Alfen.ts) | formats | CHARGY-HISTORY-001, CHARGY-ALFEN-001, CHARGY-COST-001 |
 | [ApplicationIdentity.ts](../src/ApplicationIdentity.ts) | preservation | CHARGY-VEP-002, CHARGY-ENDORSE-001 |
-| [BSMCrypt01.ts](../src/BSMCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-BSM-001 |
-| [CTRSource.ts](../src/CTRSource.ts) | primitives | CHARGY-INV-003, CHARGY-CTR-001 |
+| [BSMCrypt01.ts](../src/BSMCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-BSM-001, CHARGY-BSM-002, CHARGY-BSM-003 |
+| [CTRSource.ts](../src/CTRSource.ts) | primitives | CHARGY-INV-003, CHARGY-COST-001, CHARGY-CTR-001 |
 | [DCCVerification.ts](../src/DCCVerification.ts) | metrology | CHARGY-INV-013, CHARGY-INV-014, CHARGY-DCC-001 |
 | [DocumentSignatures.ts](../src/DocumentSignatures.ts) | signatures | CHARGY-INV-001, CHARGY-INV-004, CHARGY-JCS-001, CHARGY-DOCUMENT-001, CHARGY-HISTORY-001, CHARGY-CTR-001, CHARGY-LIVE-001 |
 | [EDL40.ts](../src/EDL40.ts) | formats | CHARGY-HISTORY-001, CHARGY-EDL-001 |
 | [EMHCrypt01.ts](../src/EMHCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-XML-001, CHARGY-EMH-001, CHARGY-CIT-001 |
 | [EVClockAlignment.ts](../src/EVClockAlignment.ts) | vehicle | CHARGY-CLOCK-001, CHARGY-SCHEDULE-001, CHARGY-ENERGY-001 |
-| [EVConfirmationVerification.ts](../src/EVConfirmationVerification.ts) | vehicle | CHARGY-EVENT-001, CHARGY-EV-001 |
+| [EVConfirmationVerification.ts](../src/EVConfirmationVerification.ts) | vehicle | CHARGY-EVENT-001, CHARGY-EV-001, CHARGY-ENERGY-001 |
 | [EVDualCTRMerge.ts](../src/EVDualCTRMerge.ts) | vehicle | CHARGY-CTR-001 |
 | [EVMeasurementVerification.ts](../src/EVMeasurementVerification.ts) | vehicle | CHARGY-INV-001, CHARGY-INV-003, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-EV-001, CHARGY-DCC-001 |
 | [EVMetrologicalCBOR.ts](../src/EVMetrologicalCBOR.ts) | metrology | CHARGY-MCBOR-001, CHARGY-EV-001 |
 | [EVReconciliation.ts](../src/EVReconciliation.ts) | vehicle | CHARGY-ENERGY-001, CHARGY-UNC-001, CHARGY-DCC-001 |
 | [EVSignaturePolicy.ts](../src/EVSignaturePolicy.ts) | vehicle | CHARGY-INV-004, CHARGY-EVENT-001, CHARGY-HISTORY-001, CHARGY-EV-001 |
 | [EmbeddedEvidence.ts](../src/EmbeddedEvidence.ts) | trust | CHARGY-INV-002, CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
-| [EnergyQuantities.ts](../src/EnergyQuantities.ts) | metrology | CHARGY-INV-006, CHARGY-ENERGY-001 |
+| [EnergyQuantities.ts](../src/EnergyQuantities.ts) | metrology | CHARGY-INV-006, CHARGY-ENERGY-001, CHARGY-ENERGY-002, CHARGY-ENERGY-003 |
 | [EvidenceArchive.ts](../src/EvidenceArchive.ts) | preservation | CHARGY-LIMITS-001, CHARGY-VEP-001 |
 | [EvidenceCose.ts](../src/EvidenceCose.ts) | primitives | CHARGY-INV-009, CHARGY-INV-011, CHARGY-REPORTIO-001 |
 | [EvidenceEndorsementFormat.ts](../src/EvidenceEndorsementFormat.ts) | preservation | CHARGY-ENDORSE-001 |
@@ -194,14 +201,14 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [TimeRounds.ts](../src/TimeRounds.ts) | preservation | CHARGY-LIMITS-001, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-ENDORSE-001 |
 | [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | reports | CHARGY-DCC-001, CHARGY-REPORT-001 |
 | [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | replay | CHARGY-INV-014, CHARGY-DCC-001, CHARGY-VEP-001, CHARGY-VEP-002, CHARGY-ENDORSE-001 |
-| [VerificationReport.ts](../src/VerificationReport.ts) | reports | CHARGY-INV-009, CHARGY-INV-014, CHARGY-REPORTIO-001, CHARGY-DCC-001, CHARGY-REPORT-001 |
+| [VerificationReport.ts](../src/VerificationReport.ts) | reports | CHARGY-INV-009, CHARGY-INV-014, CHARGY-REPORTIO-001, CHARGY-ENERGY-002, CHARGY-DCC-001, CHARGY-REPORT-001 |
 | [VerificationReportCose.ts](../src/VerificationReportCose.ts) | reports | CHARGY-INV-009, CHARGY-INV-011, CHARGY-INV-014, CHARGY-REPORTIO-001, CHARGY-REPORT-001 |
 | [VerificationReportSchema.ts](../src/VerificationReportSchema.ts) | reports | CHARGY-INV-014, CHARGY-REPORTIO-001, CHARGY-DCC-001 |
 | [WWCPPOIEvidence.ts](../src/WWCPPOIEvidence.ts) | trust | CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
 | [XMLContainer.ts](../src/XMLContainer.ts) | formats | CHARGY-XML-001 |
-| [chargeIT.ts](../src/chargeIT.ts) | formats | CHARGY-EMH-001, CHARGY-CIT-001 |
+| [chargeIT.ts](../src/chargeIT.ts) | formats | CHARGY-COST-001, CHARGY-EMH-001, CHARGY-CIT-001 |
 | [chargePoint.ts](../src/chargePoint.ts) | formats | CHARGY-HISTORY-001, CHARGY-CP-001 |
-| [chargy.ts](../src/chargy.ts) | importer | CHARGY-INV-003, CHARGY-INV-004, CHARGY-KEYIO-001, CHARGY-NETWORK-001, CHARGY-LIMITS-001, CHARGY-DETAILS-001, CHARGY-LINK-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001, CHARGY-CTR-001, CHARGY-DCC-001 |
+| [chargy.ts](../src/chargy.ts) | importer | CHARGY-INV-003, CHARGY-INV-004, CHARGY-KEYIO-001, CHARGY-NETWORK-001, CHARGY-LIMITS-001, CHARGY-DETAILS-001, CHARGY-LINK-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001, CHARGY-CTR-001, CHARGY-ENERGY-003, CHARGY-DCC-001 |
 | [declarations.d.ts](../src/declarations.d.ts) | definitions | Nur Typdeklarationen, keine Prüfaussage |
 | [index.ts](../src/index.ts) | api | CHARGY-SHAPE-001 |
 | [CryptoUtils.ts](../src/interfaces/CryptoUtils.ts) | signatures | CHARGY-JCS-001, CHARGY-SUITES-001 |
@@ -226,11 +233,11 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 
 | Testsuite | Anforderungen |
 | --- | --- |
-| [ALFEN.tests.ts](../tests/ALFEN.tests.ts) | CHARGY-ADAPTER-001, CHARGY-ALFEN-001, CHARGY-MEDIA-001 |
+| [ALFEN.tests.ts](../tests/ALFEN.tests.ts) | CHARGY-ADAPTER-001, CHARGY-ALFEN-001, CHARGY-COST-001, CHARGY-MEDIA-001 |
 | [ASN1.tests.ts](../tests/ASN1.tests.ts) | CHARGY-DER-001 |
 | [AdversarialSecurity.tests.ts](../tests/AdversarialSecurity.tests.ts) | CHARGY-OCMF-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001 |
 | [ApplicationIdentity.tests.ts](../tests/ApplicationIdentity.tests.ts) | CHARGY-VEP-002 |
-| [BSMCrypt01.tests.ts](../tests/BSMCrypt01.tests.ts) | CHARGY-BSM-001 |
+| [BSMCrypt01.tests.ts](../tests/BSMCrypt01.tests.ts) | CHARGY-BSM-001, CHARGY-BSM-002, CHARGY-BSM-003 |
 | [CTRJSONReverification.tests.ts](../tests/CTRJSONReverification.tests.ts) | CHARGY-OCMF-001 |
 | [CanonicalJSON.test.ts](../tests/CanonicalJSON.test.ts) | CHARGY-JCS-001 |
 | [ChargePoint.tests.ts](../tests/ChargePoint.tests.ts) | CHARGY-CP-001 |
@@ -245,7 +252,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) | CHARGY-CLOCK-001, CHARGY-SCHEDULE-001, CHARGY-EVENT-001, CHARGY-EV-001, CHARGY-ENERGY-001, CHARGY-UNC-001 |
 | [EVGoldenFixturesAndCoverage.tests.ts](../tests/EVGoldenFixturesAndCoverage.tests.ts) | CHARGY-EVENT-001, CHARGY-MCBOR-001, CHARGY-UNC-001 |
 | [EVMetrologicalCBOR.tests.ts](../tests/EVMetrologicalCBOR.tests.ts) | CHARGY-EV-001 |
-| [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts) | CHARGY-CIT-001, CHARGY-ENERGY-001 |
+| [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts) | CHARGY-CIT-001, CHARGY-ENERGY-001, CHARGY-ENERGY-002, CHARGY-ENERGY-003 |
 | [EvidenceEndorsements.tests.ts](../tests/EvidenceEndorsements.tests.ts) | CHARGY-QUORUM-001, CHARGY-ENDORSE-001 |
 | [FormatAudit.tests.ts](../tests/FormatAudit.tests.ts) | CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001 |
 | [ImportIsolation.tests.ts](../tests/ImportIsolation.tests.ts) | CHARGY-CTR-001 |

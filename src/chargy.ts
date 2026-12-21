@@ -211,7 +211,7 @@ export class Chargy {
     public  readonly resolveURLs:      boolean;
     public  readonly urlResolver:      simpleURL.URLResolver | undefined;
     private readonly evPublicKeys:     readonly documentSignatures.IDocumentPublicKey[] | undefined;
-    private readonly dccTrust:         IDCCTrustPolicy | undefined;
+    private readonly dccTrust:         IDCCTrustPolicy | null | undefined;
 
     private index = new RecordIndex();
 
@@ -234,7 +234,7 @@ export class Chargy {
                 resolveURLs:      boolean = false,
                 urlResolver?:     simpleURL.URLResolver,
                 evPublicKeys?:    readonly documentSignatures.IDocumentPublicKey[],
-                dccTrust?:        IDCCTrustPolicy) {
+                dccTrust?:        IDCCTrustPolicy | null) {
 
         this.i18n             = i18n;
         this.uiLanguages      = this.NormalizeUILanguages(UILanguages);
@@ -1606,7 +1606,7 @@ export class Chargy {
 
     //#region DetectAndConvertContentFormat(FileInfos)
 
-    public async DetectAndConvertContentFormat(FileInfos: Array<chargyInterfaces.IFileInfo>, meterKeyTrust?: MeterKeyPolicy, dccTrust?: IDCCTrustPolicy)
+    public async DetectAndConvertContentFormat(FileInfos: Array<chargyInterfaces.IFileInfo>, meterKeyTrust?: MeterKeyPolicy, dccTrust?: IDCCTrustPolicy | null)
 
         : Promise<chargeTransparencyRecord.  IChargeTransparencyRecord   |
                   chargeTransparencyLiveLink.IChargeTransparencyLiveLink |
@@ -1631,7 +1631,7 @@ export class Chargy {
         let expandedFiles    = new Array<chargyInterfaces.IFileInfo>();
         const processedFiles = new Array<chargeTransparencyRecord.IExtendedFileInfo>();
         const companionDCCs  = new Array<IDCCDocumentInput>();
-        const activeDccTrust = dccTrust ?? this.dccTrust;
+        const activeDccTrust = dccTrust !== undefined ? dccTrust : this.dccTrust;
 
         //#endregion
 
@@ -2151,11 +2151,13 @@ export class Chargy {
         //#endregion
 
 
-        const effectiveDccTrust: IDCCTrustPolicy | undefined = activeDccTrust === undefined
+        const effectiveDccTrust: IDCCTrustPolicy | undefined = activeDccTrust === null
             ? undefined
-            : companionDCCs.length === 0
-                ? activeDccTrust
-                : { ...activeDccTrust, certificates: [...(activeDccTrust.certificates ?? []), ...companionDCCs] };
+            : activeDccTrust === undefined
+                ? { trustedKeys: [], ...(companionDCCs.length > 0 ? { certificates: companionDCCs } : {}) }
+                : companionDCCs.length === 0
+                    ? activeDccTrust
+                    : { ...activeDccTrust, certificates: [...(activeDccTrust.certificates ?? []), ...companionDCCs] };
 
         if (processedFiles.length === 0 && companionDCCs.length > 0)
             return {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { checkMatrix, checkResults, impact, render } from "../../scripts/audit-matrix.mjs";
+import { checkMatrix, checkResults, evaluateResults, impact, render } from "../../scripts/audit-matrix.mjs";
 
 const source = () => JSON.parse(readFileSync(new URL("../../documentation/audit-matrix.json", import.meta.url), "utf8"));
 const profile = JSON.parse(readFileSync(new URL("../../documentation/invariants.json", import.meta.url), "utf8"));
@@ -11,6 +11,26 @@ function passed(title) {
     return {title, status: "passed", ...(p ? {meta: {invariant: {id: title, seed: profile.seed, runs: p.runs,
         regressions: p.examples.length, version, replay: false, skips: 0}}} : {})};
 }
+
+test("test selection counts shared evidence once and lists unlinked outcomes per suite deterministically", () => {
+    const file = "tests/A.tests.ts";
+    const tests = [{file, cases: ["linked"]}];
+    const matrix = {requirements: [{id: "first", tests}, {id: "second", tests}]};
+    const report = {success: true, testResults: [
+        {name: "tests/B.tests.ts", assertionResults: [passed("linked")]},
+        {name: file, assertionResults: [passed("other"), passed("linked"), {title: "absent", status: "skipped"}]}
+    ]};
+    const result = evaluateResults(matrix, report);
+    expect(result.evidence).toHaveLength(2);
+    expect(result.selection).toEqual({total: 4, linked: 1, suites: [
+        {file, total: 3, linked: 1, unmapped: [{title: "absent", status: "skipped"}, passed("other")]},
+        {file: "tests/B.tests.ts", total: 1, linked: 0, unmapped: [passed("linked")]}
+    ]});
+    report.testResults.reverse();
+    report.testResults[0].assertionResults.reverse();
+    expect(evaluateResults(matrix, report)).toEqual(result);
+    expect(() => evaluateResults(matrix, {...report, numTotalTests: 5})).toThrow(/Incomplete/);
+});
 
 test("invariant evidence rejects orphan mappings, short runs, replays and unrecorded generator changes", () => {
     const matrix = source();

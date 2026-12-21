@@ -11,7 +11,7 @@ import {
     decodeDERECDSASignature, decodeVerificationEvidencePackage, decodeVerificationReportMcbor,
     encodeVerificationReportToMcbor, evaluateDCCEnergyBalance, evidencePolicySha256, parseJSONWithoutDuplicateKeys,
     parseMetrologicalEnergyToJoules, parseVerificationReport, reproduceEvidencePackage, reproduceVerificationReport,
-    serializeVerificationReport, signVerificationReportCose, stationDeltaEnergy, verificationReportContextV5,
+    serializeVerificationReport, signVerificationReportCose, stationDeltaEnergy, verificationReportContextV6,
     verifyVerificationReportCose,
     type IDCCTrustPolicy, type IDCCVerificationResult, type IEnergyBalancePolicy,
     type IEnergyBalanceTerm, type IEVSignaturesResult, type IFileInfo, type IMeasurement, type IMeterKeyTrustPolicy,
@@ -230,7 +230,12 @@ function synthDCC(id: string, bps: number, trusted: boolean): IDCCVerificationRe
     return {
         status: trusted ? "verified" : "untrusted-signer",
         trusted,
-        sha256: trusted ? "a".repeat(64) : null,
+        binding: "undeclared",
+        schema: "valid",
+        signature: "intact",
+        signer: trusted ? "trusted" : "unknown",
+        contentBasis: trusted ? "authenticated" : "unauthenticated",
+        sha256: "a".repeat(64),
         certificateId: id,
         schemaVersion: "3.4.0-rc.4",
         laboratoryName: "PTB",
@@ -249,7 +254,7 @@ function synthDCC(id: string, bps: number, trusted: boolean): IDCCVerificationRe
         uncertaintyConsistent: trusted,
         chargeCalibration: cal,
         dischargeCalibration: cal,
-        findings: trusted ? [] : [{ code: "DCC_UNTRUSTED_SIGNER", severity: "error", details: "Untrusted signer" }]
+        findings: trusted ? [] : [{ code: "DCC_UNTRUSTED_SIGNER", severity: "warning", details: "Untrusted signer" }]
     };
 }
 
@@ -324,6 +329,7 @@ invariant("CHARGY-INV-013", fc.record({
     // DOM-free summary preserves exact Joule residual through kWh Metrological Text projection.
     const summary = buildDCCSessionDetailSummary({
         status: "verified",
+        declaredMeters: [],
         stationMeters: { "ST-1": synthDCC("ST-1", input.pCal, true) },
         evMeters: { "EV-1": synthDCC("EV-1", input.qCal, true) },
         ...(input.direction === "charge" ? { chargeBalance: calResult } : { dischargeBalance: calResult }),
@@ -385,8 +391,16 @@ invariant("CHARGY-INV-014", fc.record({
         signing: { manifestKey: signer, reportKey: signer }
     });
     const report = decodeVerificationEvidencePackage(vepBytes, trust).report;
-    expect(report["@context"]).toBe(verificationReportContextV5);
+    expect(report["@context"]).toBe(verificationReportContextV6);
     expect(report.policy.dccTrustSha256).toMatch(/^[0-9a-f]{64}$/);
+    const v6StationMeter = report.sessions[0]?.dccVerification?.meters[0];
+    expect(v6StationMeter).toMatchObject({
+        binding: "match",
+        schema: "valid",
+        signature: "intact",
+        signer: "trusted",
+        contentBasis: "authenticated"
+    });
 
     // Independent BigInt oracle for v2g-asymmetric-bias:
     // endPerformanceDate 2026-05-21 to session end 2026-12-15T20:00Z = 208 days;

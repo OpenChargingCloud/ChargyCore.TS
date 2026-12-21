@@ -21,7 +21,12 @@ function safe(path) {
 }
 
 function read(path) {
-    const file = resolve(root, safe(path));
+    const parts = safe(path).split("/");
+    let file = root;
+    for (const part of parts) {
+        file = resolve(file, part);
+        if (lstatSync(file).isSymbolicLink()) throw new Error("Linked audit path " + path);
+    }
     if (!lstatSync(file).isFile()) throw new Error("Expected regular file " + path);
     return readFileSync(file);
 }
@@ -93,16 +98,47 @@ export function checkBuild(manifest, version) {
     return bytes;
 }
 
-function snapshot(mode) {
-    const files = git("ls-files", "-z", "--cached").split("\0").filter(Boolean);
-    // Allow new implementation files in a working preview. Never sweep up local Git helpers or credentials.
-    if (mode === "preview") {
-        const extras = git("ls-files", "-z", "--others", "--exclude-standard").split("\0");
-        const properties = ["documentation/invariants.json", "tests/Invariants.tests.ts", "tests/propertyHarness.ts", "tests/meterTrustFixture.ts"];
-        files.push(...extras.filter(path => properties.includes(path) ||
-            /^(src\/[\w/.-]+\.ts|tests\/build\/software-[\w-]+\.test\.js|scripts\/((sign-|verify-)?software-audit|software-boundaries)\.mjs|documentation\/(SoftwareAudit\.md|software-boundaries\.json)|\.github\/workflows\/software-audit\.yml)$/.test(path)));
+// A manifest reference is a completeness requirement, never permission to read arbitrary local files.
+export function snapshotSources(mode, tracked, extras, readSource) {
+    const files = new Map(tracked.map(path => ["source/" + safe(path), readSource(path)]));
+    const available = new Set(mode === "preview" ? extras : []);
+    function include(path, allowed) {
+        const key = "source/" + safe(path);
+        if (files.has(key)) return;
+        if (!available.has(path) || !allowed.test(path)) throw new Error("Missing or disallowed audit source " + path);
+        const bytes = readSource(path);
+        if (/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(bytes.toString("utf8")))
+            throw new Error("Private key in preview source " + path);
+        files.set(key, bytes);
     }
-    return new Map(files.sort().map(file => ["source/" + file, read(file)]));
+    const pkg = JSON.parse(files.get("source/package.json"));
+    const matrix = JSON.parse(files.get("source/documentation/audit-matrix.json"));
+    const published = /^(?:schemas\/[\w-]+\.schema\.json|documentation\/[\w.-]+\.(?:md|json))$/;
+    for (const path of pkg.files)
+        if (path !== "dist") include(path, published);
+    for (const target of Object.values(pkg.exports))
+        if (typeof target === "string" && target.startsWith("./schemas/")) include(target.slice(2), published);
+    const implementation = /^src\/(?:[\w-]+\/)*[\w-]+\.ts$/;
+    for (const row of matrix.requirements) {
+        for (const path of row.implementation) include(path, implementation);
+        for (const {file} of row.tests) include(file, /^tests\/(?:[\w-]+\/)*[\w-]+\.tests?\.ts$/);
+        for (const path of row.fixtures ?? [])
+            include(path, /^tests\/fixtures\/(?:[\w-]+\/)*[\w-]+\.(?:json|xml|chargy|ocmf|alfen|txt|csv|bin|cbor|vep|vepl|pdf|png|jpg|svg|zip)$/);
+    }
+    const layers = files.get("source/documentation/software-boundaries.json");
+    if (layers)
+        for (const layer of Object.values(JSON.parse(layers)))
+            for (const path of layer.files) include(path, implementation);
+    const helpers = /^(?:tests\/(?:propertyHarness|meterTrustFixture)\.ts|tests\/build\/software-(?:audit|boundaries)\.test\.js|scripts\/(?:(?:sign-|verify-)?software-audit|software-boundaries)\.mjs|\.github\/workflows\/software-audit\.yml)$/;
+    for (const path of available)
+        if (helpers.test(path)) include(path, helpers);
+    return files;
+}
+
+function snapshot(mode) {
+    const tracked = git("ls-files", "-z", "--cached").split("\0").filter(Boolean);
+    const extras = mode === "preview" ? git("ls-files", "-z", "--others", "--exclude-standard").split("\0") : [];
+    return snapshotSources(mode, tracked, extras, read);
 }
 
 export function checkRelease({modified, revision, version, provider, locked}, tagRevision) {
@@ -153,8 +189,15 @@ function assemble(mode) {
         throw new Error("Stale requirement evidence");
     const manifest = JSON.parse(files.get("evidence/build-manifest.json"));
     files.set("evidence/" + manifest.tarball.filename, checkBuild(manifest, id.version));
+    for (const [path, expected] of Object.entries(manifest.files)) {
+        if (path.startsWith("dist/")) continue;
+        const source = files.get("source/" + path);
+        if (!source || hashes(source).sha256 !== expected.sha256) throw new Error("Unmatched package source " + path);
+    }
     for (const report of reports) {
         const result = normalizeResults(JSON.parse(read("artifacts/" + report + ".json")));
+        for (const {file} of result.tests)
+            if (!files.has("source/" + file)) throw new Error("Missing test source " + file);
         files.set("evidence/" + report + ".json", json(result));
         console.log(report, result.passed, "passed,", result.skipped, "skipped");
     }

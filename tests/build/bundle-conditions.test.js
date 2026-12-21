@@ -106,7 +106,7 @@ describe("conditional build artifacts", () => {
       const baseManifest = {
         package: "@open-charging-cloud/chargy-core",
         version: "0.19.2",
-        nodeVersion: "v22.18.0",
+        nodeVersion: "v24.11.0",
         reproducible: true,
         fileCount: 2,
         files: {

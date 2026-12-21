@@ -202,7 +202,7 @@
       ]
     },
     "CHARGY-INV-014": {
-      "predicate": "decode(encode(R₅)) = R₅ ∧ replay(VEP(R₅),files,P) ∧ ¬replay(VEP(R₅),files′,P) ∧ ¬replay(VEP(R₅),files,P′) ∧ (ageDays < 208 ⇔ decision = notEvaluated)",
+      "predicate": "decode(encode(R₆)) = R₆ ∧ replay(VEP(R₆),files,P) ∧ ¬replay(VEP(R₆),files′,P) ∧ ¬replay(VEP(R₆),files,P′) ∧ (ageDays < 208 ⇔ decision = notEvaluated)",
       "runs": 16,
       "examples": [
         {

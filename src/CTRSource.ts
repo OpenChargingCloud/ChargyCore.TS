@@ -25,6 +25,46 @@ import type { JSONObject } from "./interfaces/chargyLib";
 const scopes = new WeakMap<object, WeakMap<object, JSONObject>>();
 const files = new WeakMap<IChargingSession, IFileInfo>();
 
+const costFields = ["chargingTariffs", "chargingPeriods", "totalCosts"] as const;
+type CostField = typeof costFields[number];
+const alfenCosts = new WeakMap<IChargingSession, Map<CostField, object>>();
+
+export interface ISessionCostEvidence {
+    readonly field: CostField;
+    readonly source: "alfen-container" | "session";
+    readonly meterSignature: "not-covered" | "not-evaluated";
+    readonly verification: "not-evaluated";
+}
+
+/** The Alfen AP signature covers the adapter dataset. Billing data comes from its wrapper. */
+export function rememberAlfenCosts(session: IChargingSession, original: IChargingSession = session): void {
+    const fields = new Map<CostField, object>();
+    for (const field of costFields) {
+        const value = session[field];
+        if (value !== undefined && (original === session ||
+            (original[field] !== undefined && alfenCosts.get(original)?.get(field) === original[field])))
+            fields.set(field, value);
+    }
+    if (fields.size > 0) alfenCosts.set(session, fields);
+}
+
+/** Reports provenance only. No tariff, period or monetary amount is independently verified. */
+export function getSessionCostEvidence(session: IChargingSession): readonly ISessionCostEvidence[] {
+    const evidence: ISessionCostEvidence[] = [];
+    for (const field of costFields) {
+        const value: unknown = session[field];
+        if (value === undefined || value === null) continue;
+        const fromContainer = alfenCosts.get(session)?.get(field) === value;
+        evidence.push({
+            field,
+            source: fromContainer ? "alfen-container" : "session",
+            meterSignature: fromContainer ? "not-covered" : "not-evaluated",
+            verification: "not-evaluated"
+        });
+    }
+    return evidence;
+}
+
 export function rememberSourceFile(record: IChargeTransparencyRecord, file: IFileInfo): void {
     if (!file.data) return;
     const source = { name: file.name, type: file.type, data: file.data instanceof ArrayBuffer
@@ -45,6 +85,7 @@ export function copySources(copy: IChargeTransparencyRecord, original: IChargeTr
         if (!from) continue;
         const file = files.get(from);
         if (file) files.set(session, file);
+        if (alfenCosts.has(from)) rememberAlfenCosts(session, from);
         if (scopes.has(original)) bindSource(copy, session, original, from);
     }
 }
