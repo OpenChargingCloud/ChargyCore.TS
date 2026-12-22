@@ -450,9 +450,9 @@ of the meter SPKI revocation list and the operator quorum.
 
 ### Hybrid meter-key evidence
 
-WWCP/POI 0.8.0 verifies both current and historical proofs for the
+Since 0.8.0, WWCP/POI verifies both current and historical proofs for the
 [five OCMF composite profiles](OCMF/README.md#hybrid-ocmf-signatures).
-Use `spki-der` (the default). Chargy Core requires WWCP/POI `^0.8.0`; the
+Use `spki-der` (the default). Chargy Core requires WWCP/POI `^0.9.0`; the
 0.7.x provider could not verify composite assignments.
 
 ```ts
@@ -484,7 +484,7 @@ Each file represents an independent test history with public test keys.
 Use only the external policy for trust. The input's bootstrap anchor is
 never an authority.
 
-The lockfile installs the published WWCP/POI 0.8.0, so these checks run in
+The lockfile installs the published WWCP/POI 0.9.0, so these checks run in
 every CI leg as part of the regular suites. To run only them after `npm ci`:
 
 ```sh

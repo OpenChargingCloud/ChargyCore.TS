@@ -24,8 +24,9 @@ rules), and session cost provenance (`getSessionCostEvidence`). With
 (`./verification-report-v7.schema.json`) and **Verification Decision Log v3**
 (`./verification-decision-log-v3.schema.json`) with billing provenance,
 verifier source hashes and locked dependency identities. It moves to
-`@vanaheimr/dcc` 0.5.0, so an mCBOR-DCC signature with an unprotected X.509
-`x5chain` is now `invalid`. Sessions without DCCs and without `dccTrust` stay
+`@open-charging-cloud/wwcp-poi` 0.9.0, which shares COSE, Metrological CBOR,
+DCC and Noble with Chargy Core, and to `@vanaheimr/dcc` 0.5.0, so an mCBOR-DCC
+signature with an unprotected X.509 `x5chain` is now `invalid`. Sessions without DCCs and without `dccTrust` stay
 byte-identical to v1–v4, and archived v1–v5 reports replay in their original
 version without automatic upgrade; decoders up to 0.26.0 reject v6 and v7
 reports and v2 and v3 decision logs (see the
@@ -364,7 +365,7 @@ npm publish ./open-charging-cloud-chargy-core-0.27.0.tgz --access public
 Applications can update to `@open-charging-cloud/chargy-core@^0.27.0` (or consume
 `@open-charging-cloud/chargy-gui` for shared HTML presentation and WWCP POI panels),
 refresh their lockfile and verify a clean install. The proof verifier loads
-`@open-charging-cloud/wwcp-poi` `^0.8.0` on demand as an optional dependency.
+`@open-charging-cloud/wwcp-poi` `^0.9.0` on demand as an optional dependency.
 
 
 ## Funding
@@ -507,7 +508,7 @@ See [diagnostics and replay](documentation/VerificationReport.md#source-isolatio
 
 To check inclusion proofs embedded in a CTR or PTB container, supply an
 independently provisioned trust anchor and authorized identity key IDs.
-Chargy loads the optional `@open-charging-cloud/wwcp-poi` package (`^0.8.0`)
+Chargy loads the optional `@open-charging-cloud/wwcp-poi` package (`^0.9.0`)
 on demand. It also verifies [proofs for hybrid OCMF keys](documentation/VerificationReport.md#hybrid-meter-key-evidence).
 
 ```ts

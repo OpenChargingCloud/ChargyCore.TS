@@ -128,8 +128,12 @@ versions and are always listed first below.
   `@vanaheimr/metrological-cbor` to 0.15.0. DCC now shares COSE and the CBOR
   codec with ChargyCore. Test the COSE copies resolved from ChargyCore and DCC
   against the same signed report and check all three direct dependencies'
-  versions and integrity values in the v7 report inventory. WWCP-POI still uses
-  COSE 0.17.0 and Metrological CBOR 0.13.x.
+  versions and integrity values in the v7 report inventory.
+
+- Update the optional `@open-charging-cloud/wwcp-poi` to 0.9.0. It uses the
+  same COSE, Metrological CBOR, DCC and Noble versions as ChargyCore, so one
+  copy of each is installed; COSE 0.17.0 and Metrological CBOR 0.13.0 are gone.
+  A range of `^0.8.0` does not admit 0.9.0.
 
 - Update `@noble/post-quantum` to 0.8.1 with the exact `@noble/curves` 2.5.2
   and `@noble/hashes` 2.5.1 it requires. One copy of each is installed.

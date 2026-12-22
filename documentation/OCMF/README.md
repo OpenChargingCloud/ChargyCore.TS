@@ -268,7 +268,7 @@ Direct OCMF verification and explicitly authorized meter-key bindings
 support all five profiles. Standalone P-521 uses `SA=ECDSA-secp521r1-SHA512`
 and the meter-key algorithm `ECDSA-secp521r1`.
 
-With WWCP/POI 0.8.0, [current and historical inclusion proofs](../VerificationReport.md#hybrid-meter-key-evidence)
+Since WWCP/POI 0.8.0, [current and historical inclusion proofs](../VerificationReport.md#hybrid-meter-key-evidence)
 can authorize the complete composite key for a meter. The identifier is
 SHA-256 over the entire DER SubjectPublicKeyInfo, including the algorithm OID
 and both public keys in order. Separate authorizations for the two components

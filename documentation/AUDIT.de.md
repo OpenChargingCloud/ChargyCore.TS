@@ -428,7 +428,7 @@ Bei expliziter Übergabe von `meterKeyTrust` prüft [MeterKeyTrust](../src/Meter
 
 Für [v3](VerificationReport.md#embedded-proofs-in-v3) `npm run test:node -- tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts` ausführen. Die Angaben unter `proofChecks` im [Referenzbericht](../tests/fixtures/VerificationReport/historical.embedded.report.json) mit dem Originalnachweis und der lokalen Testkonfiguration vergleichen. Ein Austausch des Vertrauensankers oder des Commits muss die Autorisierung verhindern. Bei jedem [hybriden OCMF-Profil](OCMF/README.md#hybrid-ocmf-signatures) muss die Manipulation einer beliebigen Teilsignatur die Gesamtsignatur ungültig machen. Die Beispielschlüssel dienen ausschließlich dem Test.
 
-Für [hybride Zählerschlüssel](VerificationReport.md#hybrid-meter-key-evidence) mit dem im Lockfile festgelegten WWCP/POI 0.8.0
+Für [hybride Zählerschlüssel](VerificationReport.md#hybrid-meter-key-evidence) mit dem im Lockfile festgelegten WWCP/POI 0.9.0
 `npm run test:node -- tests/WWCPComposite.tests.ts` ausführen. Für jedes der fünf
 Profile den SHA-256-Wert des vollständigen DER-SPKI bei beiden Ablesungen
 mit der `canonicalId` im [Testmanifest](../tests/fixtures/POISession/composite/manifest.json)
