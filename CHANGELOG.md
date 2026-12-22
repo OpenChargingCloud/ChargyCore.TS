@@ -9,71 +9,8 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
-### Breaking changes
 
-- An mCBOR-DCC signature whose X.509 `x5chain` lies unprotected in the signer
-  header is now `invalid`, even with a trusted laboratory key (DCC 0.5.0).
-  Anyone can replace such a certificate, so ChargyCore does not accept it as a
-  key hint either. DCC.NET versions without the X.509 binding of DCC.TS 0.5.0
-  write this form; re-sign with the chain or its thumbprint in the protected
-  header. Signatures without a certificate and XML signatures are unaffected.
-
-### Added
-
-- Add a findings comparison for the updated .NET peer. Distinguish v7
-  findings and wire verification from native report production.
-
-- Compare fresh ChargyCore.NET reports with the eleven portable TypeScript
-  vectors. Check both producers' canonical JSON, mCBOR and decision logs,
-  replay a signed VEP and record unsupported profiles and finding differences
-  separately. Manual CI checks the reviewed regression baseline.
-
-- Opt in to Verification Report v7 and Decision Log v3 with `reportVersion: 7`.
-  Record session billing provenance, verifier source hashes, locked dependency
-  identities and versioned trust fingerprints. Bind the VEP policy and replay
-  the original profile. Existing report selection stays unchanged.
-- Classify each Node test by requirement or a reviewed technical exclusion.
-  Reject stale exceptions and compare verifier dependencies with CycloneDX.
-
-- Compare canonical reports, Metrological CBOR and decision logs across the
-  packed Node and Chromium entries. Verify ES384 signatures in both directions
-  and export portable vectors with original inputs, policies and SHA-256 digests.
-
-- Expose `getSessionCostEvidence` for session tariffs, periods and costs.
-  Preserve chargeIT billing metadata on Alfen imports and identify it as
-  outside the AP meter signature. No independent billing check is performed.
-- List unlinked Node test outcomes by suite in the audit evidence and link
-  the BSM and energy normalization cases by decision rule.
-
-### Changed
-
-- Update `@vanaheimr/dcc` to 0.5.0, `@vanaheimr/cose` to 0.20.0 and
-  `@vanaheimr/metrological-cbor` to 0.15.0. DCC now shares COSE and the CBOR
-  codec with ChargyCore. Test the COSE copies resolved from ChargyCore and DCC
-  against the same signed report and check all three direct dependencies'
-  versions and integrity values in the v7 report inventory. WWCP-POI still uses
-  COSE 0.17.0 and Metrological CBOR 0.13.x.
-
-- Update `@noble/post-quantum` to 0.8.1 with the exact `@noble/curves` 2.5.2
-  and `@noble/hashes` 2.5.1 it requires. One copy of each is installed.
-
-- Split the Chargy importer into archive and media handling, format and key
-  detection, live links, source-local verification and CTR merging. The public
-  API, report schemas and decision-log identifiers remain unchanged.
-
-### Fixed
-
-- Report an mCBOR-DCC signature without embedded key material as
-  `notCheckable` again with DCC 0.5.0, which words that error differently.
-
-- Preserve ordinary GZIP and BZIP2 documents of 512 bytes or more. Check the
-  first TAR header checksum before interpreting a decompressed stream as TAR.
-
-- Include declared new schemas, tests and vectors in local audit previews.
-  Reject incomplete snapshots and mismatched static package files before signing.
-
-
-## [0.27.0] - 2026-12-21
+## [0.27.0] - 2026-12-22
 
 ### Breaking changes
 
@@ -107,6 +44,13 @@ versions and are always listed first below.
     `"error"` (`"invalid"`).
   - Decoders up to 0.26.0 reject `VerificationReport` v6 and
     `VerificationDecisionLog` v2 reports and archives.
+
+- An mCBOR-DCC signature whose X.509 `x5chain` lies unprotected in the signer
+  header is now `invalid`, even with a trusted laboratory key (DCC 0.5.0).
+  Anyone can replace such a certificate, so ChargyCore does not accept it as a
+  key hint either. DCC.NET versions without the X.509 binding of DCC.TS 0.5.0
+  write this form; re-sign with the chain or its thumbprint in the protected
+  header. Signatures without a certificate and XML signatures are unaffected.
 
 ### Added
 
@@ -148,18 +92,65 @@ versions and are always listed first below.
     software-audit previews (`scripts/software-audit.mjs`) and report unmapped
     Node test titles per suite (`scripts/audit-matrix.mjs`).
 
+- Add a findings comparison for the updated .NET peer. Distinguish v7
+  findings and wire verification from native report production.
+
+- Compare fresh ChargyCore.NET reports with the eleven portable TypeScript
+  vectors. Check both producers' canonical JSON, mCBOR and decision logs,
+  replay a signed VEP and record unsupported profiles and finding differences
+  separately. Manual CI checks the reviewed regression baseline.
+
+- Opt in to Verification Report v7 and Decision Log v3 with `reportVersion: 7`.
+  Record session billing provenance, verifier source hashes, locked dependency
+  identities and versioned trust fingerprints. Bind the VEP policy and replay
+  the original profile. Existing report selection stays unchanged.
+- Classify each Node test by requirement or a reviewed technical exclusion.
+  Reject stale exceptions and compare verifier dependencies with CycloneDX.
+
+- Compare canonical reports, Metrological CBOR and decision logs across the
+  packed Node and Chromium entries. Verify ES384 signatures in both directions
+  and export portable vectors with original inputs, policies and SHA-256 digests.
+
+- Expose `getSessionCostEvidence` for session tariffs, periods and costs.
+  Preserve chargeIT billing metadata on Alfen imports and identify it as
+  outside the AP meter signature. No independent billing check is performed.
+- List unlinked Node test outcomes by suite in the audit evidence and link
+  the BSM and energy normalization cases by decision rule.
+
 ### Changed
 
 - Update globals to 17.15.1, rimraf to 6.1.6, typescript-eslint to 8.77.0
   and Vite to 8.4.5. Refresh compatible transitive dependencies.
-- Pin @noble/curves and @noble/hashes to the exact 2.5.0 versions required
-  by @noble/post-quantum 0.8.0. Keep the development compiler on TypeScript
-  6.0.x within the supported typescript-eslint range.
+- Keep the development compiler on TypeScript 6.0.x within the supported
+  typescript-eslint range.
+
+- Update `@vanaheimr/dcc` to 0.5.0, `@vanaheimr/cose` to 0.20.0 and
+  `@vanaheimr/metrological-cbor` to 0.15.0. DCC now shares COSE and the CBOR
+  codec with ChargyCore. Test the COSE copies resolved from ChargyCore and DCC
+  against the same signed report and check all three direct dependencies'
+  versions and integrity values in the v7 report inventory. WWCP-POI still uses
+  COSE 0.17.0 and Metrological CBOR 0.13.x.
+
+- Update `@noble/post-quantum` to 0.8.1 with the exact `@noble/curves` 2.5.2
+  and `@noble/hashes` 2.5.1 it requires. One copy of each is installed.
+
+- Split the Chargy importer into archive and media handling, format and key
+  detection, live links, source-local verification and CTR merging. The public
+  API, report schemas and decision-log identifiers remain unchanged.
 
 ### Fixed
 
 - Include `documentation/README.md` explicitly across npm 11 and 12. Check
   the names and sizes returned by `npm pack` against the build manifest.
+
+- Report an mCBOR-DCC signature without embedded key material as
+  `notCheckable` again with DCC 0.5.0, which words that error differently.
+
+- Preserve ordinary GZIP and BZIP2 documents of 512 bytes or more. Check the
+  first TAR header checksum before interpreting a decompressed stream as TAR.
+
+- Include declared new schemas, tests and vectors in local audit previews.
+  Reject incomplete snapshots and mismatched static package files before signing.
 
 
 ## [0.26.0] - 2026-12-21

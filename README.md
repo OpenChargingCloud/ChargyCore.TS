@@ -19,11 +19,18 @@ automatic evaluation of declared and companion DCCs without laboratory keys
 (`collectSessionDeclaredDCCs`), **Verification Report v6**
 (`./verification-report-v6.schema.json`), **Verification Decision Log v2**
 (`./verification-decision-log-v2.schema.json` with per-meter `DCC.Certificate`
-rules), and session cost provenance (`getSessionCostEvidence`). Sessions without
-DCCs and without `dccTrust` stay byte-identical to v1–v4, and archived v1–v5
-reports replay in their original version without automatic upgrade; decoders up
-to 0.26.0 reject v6 reports and v2 decision logs (see the
-[changelog](CHANGELOG.md#0270---2026-12-21)).
+rules), and session cost provenance (`getSessionCostEvidence`). With
+`reportVersion: 7` it writes the auditable **Verification Report v7**
+(`./verification-report-v7.schema.json`) and **Verification Decision Log v3**
+(`./verification-decision-log-v3.schema.json`) with billing provenance,
+verifier source hashes and locked dependency identities. It moves to
+`@vanaheimr/dcc` 0.5.0, so an mCBOR-DCC signature with an unprotected X.509
+`x5chain` is now `invalid`. Sessions without DCCs and without `dccTrust` stay
+byte-identical to v1–v4, and archived v1–v5 reports replay in their original
+version without automatic upgrade; decoders up to 0.26.0 reject v6 and v7
+reports and v2 and v3 decision logs (see the
+[changelog](CHANGELOG.md#0270---2026-12-22)). The tag `v0.27.0` was first set
+on 2026-12-21 without an npm release and has been moved to this release.
 
 0.26.0 was released on npm on 2026-12-21. This minor release adds offline verification
 of PTB Digital Calibration Certificates (**DCC v3.4.0 / D-SI v2.3.0** XML and
