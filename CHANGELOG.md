@@ -9,6 +9,15 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Documentation
+
+- State what the DCC fields mean when a declared certificate was not supplied
+  (`status: "missing-certificate"`): `binding`, `schema`, `signature`,
+  `signatureAlgorithms` and `uncertaintyConsistent` are placeholders, and
+  `binding: "undeclared"` does not say that no digest was declared. The declared
+  digest is in `declaredMeters[].dccHash`. The values themselves are unchanged,
+  since reports v6 and v7 are released with them; a test now pins them.
+
 
 ## [0.27.0] - 2026-12-22
 

@@ -1749,4 +1749,34 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
         )).toBe(true);
     });
 
+    it("reports a declared certificate that was not supplied as missing, with fixed placeholders and the declared digest in declaredMeters", async () => {
+        const report = await createVerificationReport(
+            [{ name: "session.json", type: "application/json", data: readFixtureBytes("dc-overbilling-60kwh/session.json") }]
+        );
+        expect(report["@context"]).toBe(verificationReportContextV6);
+        const dcc = report.sessions[0]?.dccVerification;
+
+        // The record declares a digest for both meters. That is where a reader finds it.
+        expect(dcc?.declaredMeters?.map(({ meterId, dccHash }) => ({ meterId, dccHash }))).toEqual([
+            { meterId: "DE-PTB-DC-2026-8801", dccHash: "sha256:" + computeDCCSha256(readFixtureBytes("dc-overbilling-60kwh/station-meter-dcc.xml")) },
+            { meterId: "EV-INLET-REF-4401",   dccHash: "sha256:" + computeDCCSha256(readFixtureBytes("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml")) }
+        ]);
+
+        // Without a document there is nothing to answer for. The values are frozen with v6 and
+        // v7: another one would make archived reports irreproducible and break older decoders.
+        expect(dcc?.meters).toHaveLength(2);
+        for (const meter of dcc?.meters ?? []) {
+            expect(meter).toMatchObject({
+                status: "missing-certificate", trusted: false, contentBasis: "unauthenticated", sha256: null,
+                binding: "undeclared", schema: "invalid", signature: "notCheckable",
+                signatureAlgorithms: [], uncertaintyConsistent: true
+            });
+            expect(meter.findingCodes).toContain("DCC_CERTIFICATE_MISSING");
+        }
+
+        // The decision log names the missing certificate, not one of the placeholders.
+        const decisions = createVerificationDecisionLog(report).decisions.filter(({ ruleId }) => ruleId === "DCC.Certificate");
+        expect(decisions.map(({ result }) => result)).toEqual(["missing-certificate", "missing-certificate"]);
+    });
+
 });

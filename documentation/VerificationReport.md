@@ -715,6 +715,13 @@ v6 extends `sessions[].dccVerification` with:
   - `signature`: `"intact" | "invalid" | "unsigned" | "notCheckable"` (`"notCheckable"` when a signed XMLDSig or `COSE_Sign` envelope omits embedded key material and no laboratory trust anchor matches)
   - `signer`: `"trusted" | "unknown" | "noTrustAnchors"`
   - `contentBasis`: `"authenticated" | "unauthenticated"`
+- With `status: "missing-certificate"` no document was available, so there was
+  nothing to check. `sha256` is `null`, and `binding: "undeclared"`,
+  `schema: "invalid"`, `signature: "notCheckable"`, an empty
+  `signatureAlgorithms` and `uncertaintyConsistent: true` are fixed
+  placeholders. Readers must not present them as results: the record may well
+  declare a digest, which `declaredMeters[].dccHash` then holds. The values are
+  part of the released formats v6 and v7 and stay as they are.
 - Descriptive metadata (certificate ID, laboratory, dates, device/model/firmware,
   ranges, uncertainties, and algorithms) is populated for every schema-valid DCC
   and explicitly marked `contentBasis: "unauthenticated"` whenever `signer` is

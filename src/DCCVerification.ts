@@ -276,6 +276,13 @@ export interface IDCCDeclaredMeterReference {
     readonly hasInlineXml: boolean;
 }
 
+/**
+ * The outcome for one meter. With `status: "missing-certificate"` there was no document to
+ * check: `sha256` is `null`, and `binding`, `schema`, `signature`, `signatureAlgorithms` and
+ * `uncertaintyConsistent` carry fixed placeholders that state nothing about a certificate. In
+ * particular `binding: "undeclared"` does not mean that no digest was declared; what the record
+ * declares is in `ISessionDCCVerificationResult.declaredMeters`.
+ */
 export interface IDCCVerificationResult {
     readonly status: DCCVerificationOutcome;
     readonly binding: DCCBindingStatus;
@@ -1412,6 +1419,8 @@ export async function verifyDigitalCalibrationCertificate(
             severity: "warning",
             details: `No Digital Calibration Certificate document available for meter '${options.meterId ?? options.meter?.["@id"] ?? "unknown"}'.`
         });
+        // Placeholders, see IDCCVerificationResult: reports v6 and v7 have no value for "not
+        // available", and their parsers require schema "invalid" here.
         return baseFailure("missing-certificate", null, "undeclared", "invalid", "notCheckable", defaultSigner);
     }
 

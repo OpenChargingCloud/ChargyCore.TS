@@ -2984,7 +2984,8 @@
             "VerificationReport v6 binds DCC trust policy, meters, GUM balances, connector diagnostics, decision log v2, COSE & VEP replay and rejects tampering",
             "buildDCCSessionDetailSummary returns a pure DOM-free, language-neutral summary and i18n.json maps every DCC finding code",
             "verifies binary mCBOR-DCC v1 (COSE_Sign Tag 98, dual-hybrid co-signatures, preserved XMLDSig Tag 55799) and HashML-DSA / HashSLH-DSA profiles across Chargy, VerificationReport v6, and VEP replay",
-            "evaluates declared and companion DCCs without laboratory keys (C1-C7): separates binding/schema/signature/signer, populates unauthenticated contents, detects notCheckable signatures, exposes station declaredMeters, and preserves archived v4 replay"
+            "evaluates declared and companion DCCs without laboratory keys (C1-C7): separates binding/schema/signature/signer, populates unauthenticated contents, detects notCheckable signatures, exposes station declaredMeters, and preserves archived v4 replay",
+            "reports a declared certificate that was not supplied as missing, with fixed placeholders and the declared digest in declaredMeters"
           ]
         }
       ]
