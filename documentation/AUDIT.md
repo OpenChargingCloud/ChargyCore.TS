@@ -566,7 +566,7 @@ To ensure full traceability for PTB freeze identification (SHA-512), **EU CRA An
 
 ### 7.2 CI Enforcement ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml))
 
-Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 24.11.0 & 26, `windows-latest` Node 24), three dedicated supply-chain jobs run on every push and pull request. `ci.yml` and `nightly.yml` grant the `GITHUB_TOKEN` only `contents: read`, and every checkout uses `persist-credentials: false`, so `npm ci`, `npm install` and the test suites run without a stored repository credential:
+Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 24.11.0 & 26, `windows-latest` Node 24), three dedicated supply-chain jobs run on every push and pull request. `ci.yml` and `nightly.yml` grant the `GITHUB_TOKEN` only `contents: read`, except that the `macos` job, which checks out no code, may start and cancel workflow runs (`actions: write`) and the comparison may read their artifacts (`actions: read`). Every checkout uses `persist-credentials: false`, so `npm ci`, `npm install` and the test suites run without a stored repository credential:
 
 1. **`supply-chain-audit` (`ubuntu-latest`, Node 24):**
    - `npm ci` (strict lockfile installation)
@@ -579,7 +579,8 @@ Alongside the multi-OS / multi-Node verification matrix (`ubuntu-latest` Node 24
    - Uploads `sbom.cdx.json`, `sbom.spdx.json`, `SHA256SUMS.txt`, `SHA512SUMS.txt`, `TARBALL-SHA256SUMS.txt`, `TARBALL-SHA512SUMS.txt`, and `build-manifest.json` as `audit-supply-chain-artifacts`
 2. **`reproducible-build-matrix` (`ubuntu-latest`, `windows-latest`, `macos-latest`, all on Node 24 & `TZ=UTC`):**
    - Independently executes `npm ci` + `npm run verify:reproducible` on all three operating systems and uploads each platform's `build-manifest.json` and SHA-256/SHA-512 manifests
-3. **`reproducible-build-compare` (`ubuntu-latest`, after `reproducible-build-matrix`):**
+   - The `macos` job starts the macOS build as a separate run ([`macos-if-available.yml`](../.github/workflows/macos-if-available.yml)) and waits for it. If GitHub has no macOS runner free, macOS is skipped with a warning and only Linux and Windows are compared; the report lists the platforms it covers. A macOS build that ran and failed fails the CI run.
+3. **`reproducible-build-compare` (`ubuntu-latest`, after `reproducible-build-matrix` and `macos`):**
    - Directly compares `SHA256SUMS.txt` and `SHA512SUMS.txt` across Linux, Windows, and macOS via `cmp -s`
    - Runs `scripts/compare-cross-os-builds.mjs --github-summary` to assert 100 % byte-for-byte identity of all published files plus `.tar` and `.tgz` across `linux/x64`, `win32/x64`, and `darwin/arm64`, writes the digest table to the GitHub Actions Step Summary, and uploads `cross-os-reproducibility-report.json` / `.md` as `cross-os-reproducibility-report`
 

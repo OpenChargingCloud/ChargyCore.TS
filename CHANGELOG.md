@@ -9,6 +9,13 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Changed
+
+- CI no longer fails when GitHub has no macOS runner free. The macOS build runs
+  as a workflow run of its own; without a runner it is skipped with a warning,
+  and the reproducibility report covers Linux and Windows only. A macOS build
+  that runs and fails still fails CI.
+
 ### Documentation
 
 - State what the DCC fields mean when a declared certificate was not supplied

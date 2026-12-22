@@ -5,8 +5,12 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
-  # Manual runs from the Actions tab ("Run workflow").
+  # Manual runs from the Actions tab ("Run workflow"), and the macos job.
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Leave empty. Set by the macos job, the commit to build on macOS only.
+        type: string
 
 concurrency:
   # Pull requests: one run per branch, newest wins — a run against a head
@@ -22,11 +26,12 @@ concurrency:
   # off, is what makes that hold for more than two pushes: a group keeps at
   # most one run *pending*, so a third push discards the second before it
   # ever starts.
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ inputs.macos && format('macos-{0}', inputs.macos) || github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Read-only token for every job. Nothing here writes to the repository, its
-# releases or its packages; artifacts use the separate runtime token. Each
+# Read-only token for every job but one. The macos job may start and cancel
+# workflow runs, and it checks out no code. Nothing here writes to the
+# repository, its releases or its packages; artifacts use the separate runtime token. Each
 # checkout also drops the token from .git/config, so lifecycle scripts run by
 # npm ci or npm install, and every test, never see a usable credential.
 permissions:
@@ -53,6 +58,7 @@ jobs:
     # fail-fast is off on purpose: "red on exactly one leg" is the most
     # valuable signal this matrix produces, so one leg must not cancel the
     # others.
+    if: ${{ !inputs.macos }}
     strategy:
       fail-fast: false
       matrix:
@@ -154,7 +160,7 @@ jobs:
   differential:
     # Independent verifier with its own SDK and source graph. The regression
     # baseline records known gaps. Only the strict CLI can claim conformance.
-    if: github.event_name == 'workflow_dispatch'
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos }}
     needs: report-parity
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -199,6 +205,7 @@ jobs:
     # Verifies deterministic two-pass builds, SHA-256/SHA-512 artifact
     # checksums, and CycloneDX 1.6 + SPDX 2.3 SBOM generation for PTB
     # (WELMEC 7.2 / PTB-A 50.7) and EU CRA (Regulation (EU) 2024/2847) audits.
+    if: ${{ !inputs.macos }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -272,16 +279,17 @@ jobs:
     # Builds and packs the release artifacts independently on Linux, Windows,
     # and macOS using the exact same Node.js version, verifying intra-OS
     # two-pass determinism on each runner before cross-OS comparison.
+    #
+    # macOS is not part of a normal run. The macos job below starts it as a run
+    # of its own, with the commit in inputs.macos.
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            os_label: linux
-          - os: windows-latest
-            os_label: windows
-          - os: macos-latest
-            os_label: macos
+        include: >-
+          ${{ fromJSON(inputs.macos
+          && '[{ "os": "macos-latest",   "os_label": "macos"   }]'
+          || '[{ "os": "ubuntu-latest",  "os_label": "linux"   },
+               { "os": "windows-latest", "os_label": "windows" }]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -289,6 +297,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # Empty in a normal run, which means the commit of the run.
+          ref: ${{ inputs.macos }}
           persist-credentials: false
 
       - uses: actions/setup-node@v7
@@ -313,12 +323,28 @@ jobs:
             artifacts/TARBALL-SHA256SUMS.txt
             artifacts/TARBALL-SHA512SUMS.txt
 
+  macos:
+    # GitHub does not always have a macOS runner free. Then macOS is skipped with
+    # a warning; a macOS build that ran and failed fails this job.
+    if: ${{ !inputs.macos }}
+    permissions:
+      actions: write
+    uses: ./.github/workflows/macos-if-available.yml
+    with:
+      workflow: ci.yml
+
   reproducible-build-compare:
     # Proves that Linux, Windows, and macOS produce byte-for-byte identical
     # published files and npm pack archives (PTB WELMEC 7.2 / EU CRA).
-    needs: [reproducible-build-matrix]
+    # Without a macOS runner it compares Linux and Windows only, and says so.
+    needs: [reproducible-build-matrix, macos]
+    if: ${{ !inputs.macos }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads the manifests of the separate macOS run.
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -328,25 +354,47 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Download Linux, Windows, and macOS build manifests
+      - name: Download Linux and Windows build manifests
         uses: actions/download-artifact@v7
         with:
           pattern: reproducible-build-*
           path: artifacts/cross-os
 
-      - name: Compare SHA-256 and SHA-512 manifests directly (Linux vs. Windows vs. macOS)
-        run: |
-          cmp -s artifacts/cross-os/reproducible-build-linux/SHA256SUMS.txt artifacts/cross-os/reproducible-build-windows/SHA256SUMS.txt
-          cmp -s artifacts/cross-os/reproducible-build-linux/SHA256SUMS.txt artifacts/cross-os/reproducible-build-macos/SHA256SUMS.txt
-          cmp -s artifacts/cross-os/reproducible-build-linux/SHA512SUMS.txt artifacts/cross-os/reproducible-build-windows/SHA512SUMS.txt
-          cmp -s artifacts/cross-os/reproducible-build-linux/SHA512SUMS.txt artifacts/cross-os/reproducible-build-macos/SHA512SUMS.txt
+      - name: Download the macOS build manifest
+        if: ${{ needs.macos.outputs.run-id != '' }}
+        uses: actions/download-artifact@v7
+        with:
+          name: reproducible-build-macos
+          path: artifacts/cross-os/reproducible-build-macos
+          run-id: ${{ needs.macos.outputs.run-id }}
+          github-token: ${{ github.token }}
 
-      - name: Compare published files, uncompressed .tar, and .tgz digests across all OSes
+      - name: Name the platforms to compare
+        env:
+          MACOS_RUN: ${{ needs.macos.outputs.run-id }}
         run: |
-          node scripts/compare-cross-os-builds.mjs \
-            artifacts/cross-os/reproducible-build-linux/build-manifest.json \
-            artifacts/cross-os/reproducible-build-windows/build-manifest.json \
-            artifacts/cross-os/reproducible-build-macos/build-manifest.json \
+          if [ -n "$MACOS_RUN" ]; then
+            echo "OTHERS=windows macos" >> "$GITHUB_ENV"
+          else
+            echo "OTHERS=windows" >> "$GITHUB_ENV"
+            echo "**Not compared with macOS:** no macOS build is available for this run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Compare SHA-256 and SHA-512 manifests directly
+        run: |
+          for os in $OTHERS; do
+            for sums in SHA256SUMS.txt SHA512SUMS.txt; do
+              cmp "artifacts/cross-os/reproducible-build-linux/$sums" "artifacts/cross-os/reproducible-build-$os/$sums"
+            done
+          done
+
+      - name: Compare published files, uncompressed .tar, and .tgz digests across the OSes
+        run: |
+          manifests=()
+          for os in linux $OTHERS; do
+            manifests+=("artifacts/cross-os/reproducible-build-$os/build-manifest.json")
+          done
+          node scripts/compare-cross-os-builds.mjs "${manifests[@]}" \
             --out-dir artifacts/cross-os-report \
             --github-summary
 
