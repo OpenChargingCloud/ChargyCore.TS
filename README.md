@@ -11,7 +11,7 @@ This software is written as a modern ESM TypeScript package with generated decla
 
 ## Release status
 
-**0.27.0 is prepared for release.** This minor release requires Node.js 24.11.0
+**0.27.0 was released on npm on 2026-12-22.** This minor release requires Node.js 24.11.0
 or later and adds orthogonal PTB DCC verification dimensions (`binding`,
 `schema`, `signature` including `"notCheckable"`, `signer`, `contentBasis`),
 automatic evaluation of declared and companion DCCs without laboratory keys
@@ -325,7 +325,7 @@ npx playwright install chromium
 
 ## Publishing
 
-Version 0.27.0 is prepared for npm release. The commands below record the release
+Version 0.27.0 was released on npm on 2026-12-22. The commands below record the release
 procedure. For a future release, choose a new version and replace the version,
 tag and archive names below; published versions are immutable. Update
 package.json, package-lock.json and the release notes, then validate the source
