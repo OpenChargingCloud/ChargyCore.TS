@@ -9,6 +9,15 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Breaking changes
+
+- An mCBOR-DCC signature whose X.509 `x5chain` lies unprotected in the signer
+  header is now `invalid`, even with a trusted laboratory key (DCC 0.5.0).
+  Anyone can replace such a certificate, so ChargyCore does not accept it as a
+  key hint either. DCC.NET versions without the X.509 binding of DCC.TS 0.5.0
+  write this form; re-sign with the chain or its thumbprint in the protected
+  header. Signatures without a certificate and XML signatures are unaffected.
+
 ### Added
 
 - Add a findings comparison for the updated .NET peer. Distinguish v7
@@ -38,15 +47,24 @@ versions and are always listed first below.
 
 ### Changed
 
-- Update `@vanaheimr/cose` to 0.18.0 and share `@vanaheimr/metrological-cbor`
-  0.14.0 with ChargyCore. WWCP-POI 0.8.0 still uses COSE 0.17.0. Both
-  WWCP-POI and DCC retain their declared Metrological CBOR 0.13.x ranges.
+- Update `@vanaheimr/dcc` to 0.5.0, `@vanaheimr/cose` to 0.20.0 and
+  `@vanaheimr/metrological-cbor` to 0.15.0. DCC now shares COSE and the CBOR
+  codec with ChargyCore. Test the COSE copies resolved from ChargyCore and DCC
+  against the same signed report and check all three direct dependencies'
+  versions and integrity values in the v7 report inventory. WWCP-POI still uses
+  COSE 0.17.0 and Metrological CBOR 0.13.x.
+
+- Update `@noble/post-quantum` to 0.8.1 with the exact `@noble/curves` 2.5.2
+  and `@noble/hashes` 2.5.1 it requires. One copy of each is installed.
 
 - Split the Chargy importer into archive and media handling, format and key
   detection, live links, source-local verification and CTR merging. The public
   API, report schemas and decision-log identifiers remain unchanged.
 
 ### Fixed
+
+- Report an mCBOR-DCC signature without embedded key material as
+  `notCheckable` again with DCC 0.5.0, which words that error differently.
 
 - Preserve ordinary GZIP and BZIP2 documents of 512 bytes or more. Check the
   first TAR header checksum before interpreting a decompressed stream as TAR.

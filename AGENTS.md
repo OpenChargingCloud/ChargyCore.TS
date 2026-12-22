@@ -123,7 +123,7 @@ Every code or test change must keep the live traceability system consistent:
     1. `package.json` (`"files"` and, for JSON Schemas, `"exports"`), and
     2. `scripts/verify-reproducible-build.mjs` (`staticFiles`).
 - **Intentional Dependency Pins:**
-  - Keep `@noble/curves` and `@noble/hashes` at the exact versions required by `@noble/post-quantum` (both `2.5.0` for `0.8.0`). Verify a single installed copy with `npm ls @noble/curves @noble/hashes @noble/post-quantum --all`.
+  - Keep `@noble/curves` and `@noble/hashes` at the exact versions required by `@noble/post-quantum` (`2.5.2` and `2.5.1` for `0.8.1`). Verify a single installed copy with `npm ls @noble/curves @noble/hashes @noble/post-quantum --all`.
   - Keep the development compiler on TypeScript 6.0.x while `typescript-eslint` requires `<6.1`. Recheck its peer range and the TypeScript compiler API used in `scripts/software-boundaries.mjs` before a major upgrade.
   - For dependency updates, compare `npm outdated`, `npm audit` and `npm audit --omit=dev` before and after. Review lockfile changes, optional platform binaries and overrides. Verify the clean installation with `npm ci --engine-strict` on the minimum Node version.
   - When changing the Node minimum, synchronize `package.json`, the lockfile, CI, nightly and software-audit workflows, README, architecture notes and both audit guides. Keep historical release entries intact.

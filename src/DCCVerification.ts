@@ -1164,10 +1164,12 @@ function evaluateConnectorDegradation(
     };
 }
 
+// DCC 0.4.0 reports "Missing embedded SPKI/x5chain key material in COSE_Signature unprotected header.",
+// DCC 0.5.0 "Missing SPKI/x5chain key material in COSE signer headers.".
 function isMissingEmbeddedKeyError(reason: string): boolean {
     return reason.includes("Expected exactly one KeyInfo") ||
            reason.includes("Expected exactly one DEREncodedKeyValue") ||
-           reason.startsWith("Missing embedded SPKI/x5chain key material");
+           (reason.startsWith("Missing ") && reason.includes("SPKI/x5chain key material"));
 }
 
 interface SignatureLayerOutcome {

@@ -12,6 +12,41 @@ function readDistFile(path) {
 
 describe("conditional build artifacts", () => {
 
+  test("DCC, COSE and ChargyCore share the CBOR codec and error class across import and require", () => {
+    execFileSync(process.execPath, ["--input-type=module", "-e", `
+      import assert from "node:assert/strict";
+      import { readFileSync } from "node:fs";
+      import { createRequire } from "node:module";
+      import { cbor, CborError } from "@vanaheimr/metrological-cbor";
+      import * as cose from "@vanaheimr/cose";
+      import { DigitalCalibrationCertificate } from "@vanaheimr/dcc";
+      import { DCCKey } from "@vanaheimr/dcc/crypto";
+      const require = createRequire(import.meta.url);
+      assert.equal(require("@vanaheimr/dcc").DigitalCalibrationCertificate, DigitalCalibrationCertificate);
+      assert.equal(require("@vanaheimr/dcc/crypto").DCCKey, DCCKey);
+      const fromDcc = createRequire(require.resolve("@vanaheimr/dcc"));
+      assert.equal(fromDcc("@vanaheimr/metrological-cbor").CborError, CborError);
+      assert.equal(require("@vanaheimr/cose").CoseSign1, cose.CoseSign1);
+      assert.equal(require("@vanaheimr/metrological-cbor").CborError, CborError);
+      // DCC may resolve its own COSE copy. Exchange encoded data across that boundary.
+      const fixture = name => readFileSync("tests/fixtures/VerificationReport/" + name);
+      const signed = fixture("ptb.cose");
+      const tampered = Buffer.from(signed);
+      tampered[tampered.length - 1] ^= 1;
+      for (const api of [cose, require("@vanaheimr/cose"), fromDcc("@vanaheimr/cose")]) {
+        assert.equal(api.cbor, cbor);
+        const key = api.CoseKey.parse(fixture("signer-public.cose"));
+        const envelope = api.CoseSign1.parse(signed);
+        assert.equal(envelope.verify(key).verified, true);
+        assert.deepEqual(Buffer.from(envelope.toBytes()), signed);
+        assert.equal(api.CoseSign1.parse(tampered).verify(key).verified, false);
+        // A CBOR break outside an indefinite-length item must preserve its typed cause.
+        assert.throws(() => api.CoseSign1.parse(Uint8Array.of(0xff)),
+          error => error instanceof api.CoseError && error.cause instanceof CborError);
+      }
+    `], { cwd: projectRoot });
+  });
+
   test("imports Core without the optional POI provider and reports its absence on demand", () => {
     execFileSync(process.execPath, ["--input-type=module", "-e", `
       import { registerHooks } from "node:module";

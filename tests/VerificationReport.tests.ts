@@ -34,6 +34,7 @@ import {
 import poiTrust from "./fixtures/VerificationReport/poi-trust.json";
 import historical from "./fixtures/VerificationReport/historical.key-policy.json";
 import packageInfo from "../package.json";
+import packageLock from "../package-lock.json";
 import schema from "../schemas/verification-report-v1.schema.json";
 
 const name = "completed-session-with-evse-proof.chargy";
@@ -340,7 +341,14 @@ describe("Audit profile v7", () => {
         expect(paths?.[1]).toEqual(components?.bySession[0]);
         const broken = {...combined, software: {...combined.software, components: {...combined.software.components, bySession: []}}};
         expect(() => parseVerificationReport(JSON.stringify(broken))).toThrow(/component/i);
-        expect(components?.dependencies.some(d => d.purl.endsWith("metrological-cbor@0.14.0"))).toBe(true);
+        // Transitive copies used by DCC or WWCP-POI cannot stand in for the direct dependencies.
+        for (const name of ["cose", "dcc", "metrological-cbor"] as const) {
+            const direct = packageLock.packages[`node_modules/@vanaheimr/${name}`];
+            expect(components?.dependencies).toContainEqual({
+                purl: `pkg:npm/%40vanaheimr/${name}@${direct.version}`,
+                integrity: direct.integrity
+            });
+        }
         const changed = serializeVerificationReport(report).replace(components?.packageLockSha256 ?? "", "0".repeat(64));
         expect(() => parseVerificationReport(changed)).toThrow(/component/i);
         expect((await createVerificationReport([], options)).software.components?.modules).toEqual([]);
