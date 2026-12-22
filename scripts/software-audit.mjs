@@ -130,8 +130,13 @@ export function snapshotSources(mode, tracked, extras, readSource) {
         for (const layer of Object.values(JSON.parse(layers)))
             for (const path of layer.files) include(path, implementation);
     const helpers = /^(?:tests\/(?:propertyHarness|meterTrustFixture)\.ts|tests\/build\/software-(?:audit|boundaries)\.test\.js|scripts\/(?:(?:sign-|verify-)?software-audit|software-boundaries)\.mjs|\.github\/workflows\/software-audit\.yml)$/;
-    for (const path of available)
+    const classification = /^(?:documentation\/test-exclusions\.json|scripts\/component-inventory\.(?:mjs|d\.mts))$/;
+    const parity = /^(?:tests\/browser\/report-parity(?:\.test)?\.js|tests\/build\/report-parity\.test\.js|scripts\/report-vectors\.mjs)$/;
+    for (const path of available) {
         if (helpers.test(path)) include(path, helpers);
+        if (classification.test(path)) include(path, classification);
+        if (parity.test(path)) include(path, parity);
+    }
     return files;
 }
 
@@ -162,7 +167,7 @@ function assemble(mode) {
     const id = identity(mode);
     const files = snapshot(mode);
     const reports = ["audit-tests", "audit-bundle", "audit-browser"];
-    const evidence = ["audit-evidence.json", "module-graph.json", "build-manifest.json", "sbom.cdx.json", "sbom.spdx.json",
+    const evidence = ["audit-evidence.json", "report-parity.json", "module-graph.json", "build-manifest.json", "sbom.cdx.json", "sbom.spdx.json",
         "SHA256SUMS.txt", "SHA512SUMS.txt", "TARBALL-SHA256SUMS.txt", "TARBALL-SHA512SUMS.txt"];
     for (const path of [...evidence, ...reports.map(name => name + ".json")])
         rmSync(resolve(root, "artifacts", path), {force: true});

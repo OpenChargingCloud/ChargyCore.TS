@@ -1,6 +1,8 @@
+import { componentInventory } from "./scripts/component-inventory.mjs";
 import { defineConfig } from "vitest/config";
 
 const config: ReturnType<typeof defineConfig> = defineConfig({
+  define: { __CHARGY_COMPONENTS__: JSON.stringify(componentInventory()) },
   resolve: {
     alias: {
       "@open-charging-cloud/chargy-core": new URL("./src/index.ts", import.meta.url).pathname,
@@ -44,7 +46,17 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
       // trust-boundary, and CTR-EV verification modules (PTB / EU MID & EU CRA regression guard).
       thresholds: {
         "src/SignatureCrypto.ts":              { branches: 95 },
+        "src/ArchiveExtraction.ts":            { branches: 80 },
+        "src/FormatDetection.ts":              { branches: 85 },
+        "src/ImportKeys.ts":                   { branches: 85 },
+        "src/ImportMedia.ts":                  { branches: 70 },
+        "src/ImportScopes.ts":                 { branches: 75 },
+        "src/LiveLinkImport.ts":               { branches: 70 },
+        "src/RecordIndex.ts":                  { branches: 80 },
+        "src/CTRMerge.ts":                     { branches: 90 },
+        "src/RecordVerification.ts":           { branches: 80 },
         "src/SessionVerification.ts":          { branches: 90 },
+        "src/VerificationProvenance.ts":        { branches: 85 },
         "src/VerificationReport.ts":           { branches: 85 },
         "src/EvidenceArchive.ts":              { branches: 80 },
         "src/TimeRounds.ts":                   { branches: 85 },

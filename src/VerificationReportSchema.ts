@@ -15,6 +15,7 @@
  * limitations under the License.
  */
 
+import type { ICostEvidence, IVerificationTrustProfile, IVerificationComponents } from "./VerificationProvenance";
 import { SessionVerificationResult, VerificationResult, WarningLevel } from "./interfaces/chargyInterfaces";
 import type { ISessionVerificationDimensions, ValidationRuleOperator } from "./interfaces/chargyInterfaces";
 import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoUtils";
@@ -47,6 +48,7 @@ export const verificationReportContextV2 = "https://open.charging.cloud/contexts
 export const verificationReportContextV3 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v3";
 export const verificationReportContextV4 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v4";
 export const verificationReportContextV5 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v5";
+export const verificationReportContextV7 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v7";
 export const verificationReportContextV6 = "https://open.charging.cloud/contexts/ChargyVerificationReport/v6";
 
 /**
@@ -161,6 +163,7 @@ export interface IVerificationReportDCC {
 }
 
 export interface IVerificationReportSession {
+    readonly costEvidence?: readonly ICostEvidence[];
     readonly energyBalances?: { charge: IMetrologicalBalance | null; discharge: IMetrologicalBalance | null };
     readonly dccVerification?: IVerificationReportDCC;
     readonly id: string;
@@ -174,6 +177,7 @@ export interface IVerificationReportSession {
 }
 
 export interface IVerificationReportPolicy {
+    readonly trust?: IVerificationTrustProfile;
     readonly energyBalance?: ReturnType<typeof normalizeBalancePolicy>;
     readonly totalEnergy: {
         readonly operator: ValidationRuleOperator;
@@ -187,8 +191,8 @@ export interface IVerificationReportPolicy {
 }
 
 export interface IVerificationReport {
-    readonly "@context": typeof verificationReportContext | typeof verificationReportContextV2 | typeof verificationReportContextV3 | typeof verificationReportContextV4 | typeof verificationReportContextV5 | typeof verificationReportContextV6;
-    readonly software: { readonly name: string; readonly version: string };
+    readonly "@context": typeof verificationReportContext | typeof verificationReportContextV2 | typeof verificationReportContextV3 | typeof verificationReportContextV4 | typeof verificationReportContextV5 | typeof verificationReportContextV6 | typeof verificationReportContextV7;
+    readonly software: { readonly components?: IVerificationComponents; readonly name: string; readonly version: string };
     /** Optional caller-supplied UTC instant. No wall clock is read by the report writer. */
     readonly createdAt: string | null;
     readonly inputs: readonly IVerificationReportInput[];
@@ -210,6 +214,7 @@ type Field =
     | { type: "integer"; minimum: number; maximum: number }
     | { type: "boolean" }
     | { type: "string"; pattern?: string; enum?: readonly string[] }
+    | { oneOf: Field[] }
     | { anyOf: [Field, { type: "null" }] };
 
 function object<T>(properties: Record<keyof T, Field>): Field {
@@ -428,16 +433,42 @@ const dccVerificationFieldV6 = object<Required<Pick<IVerificationReportDCC, "dec
     connectorCheck: dccConnectorCheckField,
     findingCodes: list(text)
 });
+const costEvidence: Field = { oneOf: ["alfen-container", "session"].map(source => object<ICostEvidence>({
+    field: choice("chargingTariffs", "chargingPeriods", "totalCosts"), source: choice(source),
+    meterSignature: choice(source === "alfen-container" ? "not-covered" : "not-evaluated"),
+    verification: choice("not-evaluated"), sourceSha256: hash, valueSha256: hash
+})) };
+const modulePath: Field = {type: "string", pattern: "^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]ts$"};
+const components = object<IVerificationComponents>({
+    sha256: hash, sourceTreeSha256: hash, packageLockSha256: hash,
+    modules: list(object({ path: modulePath, sha256: hash })), bySession: list(list(modulePath)),
+    dependencies: list(object({
+        purl: {type: "string", pattern: "^pkg:npm/[A-Za-z0-9%._/-]+@[A-Za-z0-9.+-]+$"},
+        integrity: {type: "string", pattern: "^sha512-[A-Za-z0-9+/]{86}==$"}
+    }))
+});
+const trustProfile = object<IVerificationTrustProfile>({
+    profile: choice("evqi-trust/v1"), configurationSha256: hash,
+    association: nullable(choice("current-snapshot", "historical-attestation")), evaluatedAt: nullable(count),
+    anchors: list(object({
+        kind: choice("ev-key", "meter-key", "wwcp-root", "wwcp-identity", "wwcp-certificate", "dcc-key"), sha256: hash
+    }))
+});
+
 function reportSchema(context: IVerificationReport["@context"], dimensions: Field, withBalance = context === verificationReportContextV4): Field {
     const withTrust = dimensions !== dimensionsV1;
-    const withDCC = context === verificationReportContextV5 || context === verificationReportContextV6;
-    const dccField = context === verificationReportContextV6 ? dccVerificationFieldV6 : dccVerificationField;
+    const audit = context === verificationReportContextV7;
+    const withDCC = audit || context === verificationReportContextV5 || context === verificationReportContextV6;
+    const dccField = audit || context === verificationReportContextV6 ? dccVerificationFieldV6 : dccVerificationField;
     return object<IVerificationReport>({
         "@context": choice(context),
-        software: object<IVerificationReport["software"]>({ name: choice(...verificationImplementations), version: text }),
+        software: object<Omit<IVerificationReport["software"], "components">>({
+            name: choice(...verificationImplementations), version: text, ...(audit ? { components } : {})
+        }),
         createdAt: nullable({ type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" }),
         inputs: list(object<IVerificationReportInput>({ name: text, mediaType: nullable(text), bytes: count, sha256: hash })),
-        policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256" | "energyBalance" | "dccTrustSha256">>({
+        policy: object<Omit<IVerificationReportPolicy, "meterKeyTrustSha256" | "energyBalance" | "dccTrustSha256" | "trust">>({
+            ...(audit ? { trust: trustProfile } : {}),
             ...(withBalance ? { energyBalance: balancePolicy } : {}),
             totalEnergy: nullable(object<NonNullable<IVerificationReportPolicy["totalEnergy"]>>({
                 operator: choice(">", ">=", "<", "<=", "=", "=="), threshold: text, unit: text, level: choice(...Object.values(WarningLevel))
@@ -449,7 +480,8 @@ function reportSchema(context: IVerificationReport["@context"], dimensions: Fiel
         policySha256: hash, recordId: nullable(text),
         importStatus: choice("record", "unsupported", ...Object.values(SessionVerificationResult).filter(s => s !== SessionVerificationResult.ValidSignature)),
         invalidDataSetCount: count, recordWarningCount: count, recordErrorCount: count,
-        sessions: list(object<Omit<IVerificationReportSession, "energyBalances" | "dccVerification">>({
+        sessions: list(object<Omit<IVerificationReportSession, "energyBalances" | "dccVerification" | "costEvidence">>({
+            ...(audit ? { costEvidence: list(costEvidence) } : {}),
             ...(withBalance ? { energyBalances: object({ charge: balance, discharge: balance }) } : {}),
             ...(withDCC ? { dccVerification: dccField } : {}),
             id: text, context: nullable(text), evseId: nullable(text), status: sessionStatus, dimensions,
@@ -468,6 +500,11 @@ const schemasV5 = [dimensionsV1, dimensionsV2, dimensionsV3].flatMap(d => [
 const schemasV6 = [dimensionsV1, dimensionsV2, dimensionsV3].flatMap(d => [
     reportSchema(verificationReportContextV6, d, false),
     reportSchema(verificationReportContextV6, d, true)
+]);
+
+const schemasV7 = [dimensionsV1, dimensionsV2, dimensionsV3].flatMap(d => [
+    reportSchema(verificationReportContextV7, d, false),
+    reportSchema(verificationReportContextV7, d, true)
 ]);
 
 function freeze<T>(value: T): T {
@@ -514,7 +551,14 @@ export const verificationReportSchemaV6: Readonly<Record<string, unknown>> = fre
     anyOf: schemasV6
 });
 
+export const verificationReportSchemaV7: Readonly<Record<string, unknown>> = freeze({
+    $schema: "http://json-schema.org/draft-07/schema#",
+    title: "Chargy verification report v7 with billing, verifier and trust provenance",
+    anyOf: schemasV7
+});
+
 function conforms(field: Field, value: unknown): boolean {
+    if ("oneOf" in field) return field.oneOf.filter(item => conforms(item, value)).length === 1;
     if ("anyOf" in field) return value === null || conforms(field.anyOf[0], value);
     switch (field.type) {
         case "boolean": return typeof value === "boolean";
@@ -698,7 +742,8 @@ export function parseVerificationReport(json: string): IVerificationReport {
     if (!conforms(schema, value) && !conforms(schemaV2, value) && !conforms(schemaV3, value) &&
         !schemasV4.some(candidate => conforms(candidate, value)) &&
         !schemasV5.some(candidate => conforms(candidate, value)) &&
-        !schemasV6.some(candidate => conforms(candidate, value))) throw new Error("Invalid Chargy verification report");
+        !schemasV6.some(candidate => conforms(candidate, value)) &&
+        !schemasV7.some(candidate => conforms(candidate, value))) throw new Error("Invalid Chargy verification report");
     const report = value as IVerificationReport;
     if (report.createdAt !== null && new Date(report.createdAt).toISOString() !== report.createdAt)
         throw new Error("Invalid report timestamp");
@@ -706,7 +751,36 @@ export function parseVerificationReport(json: string): IVerificationReport {
         throw new Error("Unexpected sessions without a record");
     if (report.policySha256 !== bytesToHex(sha256(canonicalJSONBytes(report.policy))))
         throw new Error("Verification policy digest mismatch");
+    if (report.software.components) {
+        const { sha256: expected, ...inventory } = report.software.components;
+        const sorted = (keys: readonly string[]): boolean => keys.every((key, i) => i === 0 || (keys[i - 1] ?? "") < key);
+        const referenced = new Set(inventory.bySession.flat());
+        if (inventory.bySession.length !== report.sessions.length ||
+            inventory.bySession.some(paths => !paths.length || !sorted(paths)) ||
+            referenced.size !== inventory.modules.length || inventory.modules.some(m => !referenced.has(m.path)))
+            throw new Error("Inconsistent session component references");
+        if (!sorted(inventory.modules.map(m => m.path)) || !sorted(inventory.dependencies.map(d => d.purl)) ||
+            inventory.dependencies.length === 0 || (report.sessions.length > 0) !== (inventory.modules.length > 0) ||
+            expected !== bytesToHex(sha256(canonicalJSONBytes(inventory))))
+            throw new Error("Invalid component inventory");
+    }
+    const trust = report.policy.trust;
+    if (trust && ((trust.association !== null) !== (report.policy.meterKeyTrustSha256 !== undefined) ||
+        (trust.evaluatedAt === null) !== (trust.association === null) ||
+        trust.anchors.some(a => a.kind === "ev-key" ? report.policy.evPublicKeysSha256 === null :
+            a.kind !== "dcc-key" && trust.association === null)))
+        throw new Error("Inconsistent trust profile");
     for (const session of report.sessions) {
+        if (session.costEvidence) {
+            const order = ["chargingTariffs", "chargingPeriods", "totalCosts"];
+            let previous = -1;
+            for (const item of session.costEvidence) {
+                const index = order.indexOf(item.field);
+                if (index <= previous || item.sourceSha256 !== session.costEvidence[0]?.sourceSha256)
+                    throw new Error("Inconsistent billing evidence");
+                previous = index;
+            }
+        }
         if (session.energyBalances && report.policy.energyBalance) {
             for (const direction of ["charge", "discharge"] as const) {
                 const item = session.energyBalances[direction];
@@ -715,7 +789,7 @@ export function parseVerificationReport(json: string): IVerificationReport {
                 if (item) checkBalance(item, direction, report.policy.energyBalance);
             }
         }
-        if (session.dccVerification) checkDCCVerification(session.dccVerification, report.policy.energyBalance, report["@context"] === verificationReportContextV6);
+        if (session.dccVerification) checkDCCVerification(session.dccVerification, report.policy.energyBalance, report["@context"] === verificationReportContextV6 || report["@context"] === verificationReportContextV7);
         if (session.dimensions.keyEvidence) checkKeyEvidence(session, session.dimensions.keyEvidence);
         const counts = session.dimensions.readings;
         const actual = { valid: 0, invalid: 0, notEvaluated: 0 };

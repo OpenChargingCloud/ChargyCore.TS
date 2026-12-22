@@ -19,6 +19,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import type { Decimal } from "decimal.js";
 import packageInfo from "../package.json";
+import { describeComponents, describeCosts, describeTrust } from "./VerificationProvenance";
 import { Chargy } from "./chargy";
 import type { IDocumentPublicKey } from "./DocumentSignatures";
 import { stationDeltaEnergy, stationEnergyDirection, stationReadingEnergy } from "./EnergyQuantities";
@@ -40,7 +41,7 @@ import {
 } from "./DCCVerification";
 import {
     parseVerificationReport, serializeVerificationReport, verificationReportContext, verificationReportContextV2,
-    verificationReportContextV3, verificationReportContextV4, verificationReportContextV5, verificationReportContextV6,
+    verificationReportContextV3, verificationReportContextV4, verificationReportContextV5, verificationReportContextV6, verificationReportContextV7,
     type IVerificationReport, type IVerificationReportDCC, type IVerificationReportDCCBalance,
     type IVerificationReportDCCDirection, type IVerificationReportDCCMeter,
     type IVerificationReportMeasurement, type IVerificationReportReading, type IVerificationReportSession
@@ -53,6 +54,8 @@ export const verificationSoftware: { readonly name: string; readonly version: st
     Object.freeze({ name: packageInfo.name, version: packageInfo.version });
 
 export interface IVerificationReportOptions {
+    /** Explicit audit profile. Omit for automatic v1–v6 selection. */
+    readonly reportVersion?: 7;
     readonly validationRules?: IValidationRules;
     readonly evPublicKeys?: readonly IDocumentPublicKey[];
     readonly meterKeyTrust?: MeterKeyPolicy;
@@ -230,12 +233,13 @@ function describeDCCVerification(session: IChargingSession, dcc: ISessionDCCVeri
     };
 }
 
-function describeSession(session: IChargingSession, withBalance: boolean, dccMode: "none" | "v5" | "v6"): IVerificationReportSession {
+function describeSession(session: IChargingSession, withBalance: boolean, dccMode: "none" | "v5" | "v6", audit: boolean): IVerificationReportSession {
     const result = session.verificationResult;
     if (!result?.dimensions) throw new Error("Session has no fresh verification dimensions");
     const hashes = new Map<string, string>();
     const reconciliation = session.evVerificationResult?.reconciliationResult;
     return {
+        ...(audit ? { costEvidence: describeCosts(session) } : {}),
         ...(withBalance ? { energyBalances: {
             charge: reconciliation?.charge?.metrology ?? null, discharge: reconciliation?.discharge?.metrology ?? null
         } } : {}),
@@ -280,6 +284,9 @@ async function runVerification(
     observe?: (sessions: readonly IChargingSession[]) => void,
     targetContext?: IVerificationReport["@context"]
 ): Promise<IVerificationReport> {
+    const profile: unknown = options.reportVersion;
+    if (profile !== undefined && profile !== 7) throw new Error("Unsupported report profile");
+    const audit = targetContext === undefined ? options.reportVersion === 7 : targetContext === verificationReportContextV7;
     const createdAt = options.createdAt?.toISOString() ?? null;
     const copies = files.map(file => {
         if (file.data === undefined) throw new Error("Report inputs require file bytes");
@@ -296,7 +303,7 @@ async function runVerification(
     const replayLegacyNoDCC =
         targetContext !== undefined &&
         targetContext !== verificationReportContextV5 &&
-        targetContext !== verificationReportContextV6 &&
+        targetContext !== verificationReportContextV6 && !audit &&
         dccPolicy === undefined;
     const verifier = new Chargy(
         {}, ["en"], structuredClone(options.validationRules), false, undefined, keys,
@@ -305,16 +312,18 @@ async function runVerification(
     const limit = verifier.validationRules.chargingSession?.totalEnergy;
     const balance = verifier.validationRules.chargingSession?.energyBalance;
     const keyPolicy = options.meterKeyTrust === undefined ? undefined : snapshotKeyPolicy(options.meterKeyTrust);
+    const trust = audit ? describeTrust(options, verifier.validationRules) : undefined;
     const result = await verifier.DetectAndConvertContentFormat(copies, keyPolicy);
     const record = result === verifier.internalCTR && IsAChargeTransparencyRecord(result) ? result : undefined;
     const hasSessionDCC = (record?.chargingSessions ?? []).some(sessionHasDCCEvidence);
 
     const dccMode: "none" | "v5" | "v6" =
         targetContext === verificationReportContextV5 && dccPolicy !== undefined ? "v5"
-        : dccPolicy !== undefined || (!replayLegacyNoDCC && hasSessionDCC) ? "v6"
+        : audit || dccPolicy !== undefined || (!replayLegacyNoDCC && hasSessionDCC) ? "v6"
         : "none";
     const effectiveDccPolicy = dccMode === "none" ? undefined : (dccPolicy ?? snapshotDCCTrustPolicy({ trustedKeys: [] }));
     const policy = {
+        ...(trust ? { trust } : {}),
         ...(balance ? { energyBalance: normalizeBalancePolicy(balance) } : {}),
         totalEnergy: limit === undefined ? null : {
             operator: limit.rule[0], threshold: limit.rule[1], unit: limit.rule[2], level: limit.level
@@ -324,12 +333,15 @@ async function runVerification(
         ...(effectiveDccPolicy === undefined ? {} : { dccTrustSha256: digest(canonicalJSONBytes(effectiveDccPolicy)) })
     };
     const report: IVerificationReport = {
-        "@context": dccMode === "v6" ? verificationReportContextV6
+        "@context": audit ? verificationReportContextV7 : dccMode === "v6" ? verificationReportContextV6
             : dccMode === "v5" ? verificationReportContextV5
             : balance ? verificationReportContextV4
             : keyPolicy === undefined ? verificationReportContext
             : "verifiers" in keyPolicy ? verificationReportContextV3 : verificationReportContextV2,
-        software: { name: verificationSoftware.name, version: verificationSoftware.version },
+        software: {
+            ...verificationSoftware,
+            ...(audit ? { components: describeComponents(record?.chargingSessions ?? []) } : {})
+        },
         createdAt, inputs, policy,
         policySha256: digest(canonicalJSONBytes(policy)),
         recordId: stringOrNull(record?.["@id"]),
@@ -339,7 +351,7 @@ async function runVerification(
         invalidDataSetCount: record?.invalidDataSets?.length ?? 0,
         recordWarningCount: record?.warnings?.length ?? 0,
         recordErrorCount: record?.errors?.length ?? 0,
-        sessions: (record?.chargingSessions ?? []).map(s => describeSession(s, !!balance, dccMode))
+        sessions: (record?.chargingSessions ?? []).map(s => describeSession(s, !!balance, dccMode, audit))
     };
     const snapshot = parseVerificationReport(serializeVerificationReport(report));
     observe?.(record?.chargingSessions ?? []);
@@ -347,7 +359,7 @@ async function runVerification(
     return snapshot;
 }
 
-/** Preserve even an absent timestamp and archived report version when replaying v1–v6 reports. */
+/** Preserve even an absent timestamp and archived report version when replaying v1–v7 reports. */
 export async function rerunVerification(
     report: IVerificationReport, files: readonly IFileInfo[], options: Omit<IVerificationReportOptions, "createdAt">,
     observe?: (sessions: readonly IChargingSession[]) => void

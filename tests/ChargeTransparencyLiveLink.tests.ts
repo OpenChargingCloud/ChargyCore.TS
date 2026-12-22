@@ -67,6 +67,23 @@ async function verifyChargeTransparencyLiveLink(fileName: string): DetectionResu
 }
 
 describe("Charge Transparency LiveLink", () => {
+    test("keeps live-link detection separate from publication of verified meter values", async () => {
+        const chargy = createTestChargy(Chargy, { i18n: coreI18n });
+        const previous = chargy.internalCTR;
+        const name = "ChargeTransparencyLive/ChargeTransparencyLiveLink_1.json";
+        const link = await chargy.DetectAndConvertContentFormat([{name, data: new TextEncoder().encode(readFixture(name))}]);
+        if (!IsAChargeTransparencyLiveLink(link)) throw new Error("Expected live link");
+        expect(chargy.internalCTR).toBe(previous);
+        const before = JSON.stringify(link);
+        const record = await chargy.TryToParseLiveLinkMeterValues(link);
+        expect(record?.chargingSessions?.[0]?.verificationResult?.dimensions?.signature).toBe("valid");
+        expect(chargy.internalCTR).toBe(record);
+        expect(JSON.stringify(link)).toBe(before);
+        const empty = readLiveLink("ChargeTransparencyLive/OCMF-Test-01/OCMF-Test-01__0000.json");
+        expect(await chargy.TryToParseLiveLinkMeterValues(empty)).toBeUndefined();
+        expect(chargy.internalCTR).toBe(record);
+    });
+
 
     test("recognizes live links by their JSON-LD context", () => {
 

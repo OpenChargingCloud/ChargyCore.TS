@@ -20,7 +20,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, test } from "vitest";
-import { Chargy, IsAChargeTransparencyRecord, createVerificationReport, WarningLevel, verifySessionEVData,
+import { Chargy, IsAChargeTransparencyRecord, createVerificationReport, WarningLevel, verifySessionEVData, MAX_ARCHIVE_NESTING_DEPTH,
     CloneCTR, getSessionSourceFile, verifyEmbeddedSignatures, canonicalJSONBytes, reconcileDualCTRs,
     type IChargeTransparencyRecord, type IDocumentPublicKey, type IEVMeasurementValueVerificationResult } from "@open-charging-cloud/chargy-core";
 import fixture from "./fixtures/CTR-EV/signed-reading.json";
@@ -70,6 +70,79 @@ function archive(...entries: { name: string; data: Buffer }[]): Buffer {
 }
 
 describe("Source-local CTR verification", () => {
+    test("indexes operator, pool, station and EVSE paths without adding parents to the source", async () => {
+        type Id = { "@id": string };
+        type EVSE = Id & { energyMeters: Id[] };
+        type Station = Id & { EVSEs: EVSE[] };
+        const evse = (id: string): EVSE => ({ "@id": id, energyMeters: [{ "@id": "m-" + id }] });
+        const station = (id: string): Station => ({ "@id": id, EVSEs: [evse(id)] });
+        const pool = (id: string): Id & { chargingStations: Station[] } => ({ "@id": id, chargingStations: [station(id)] });
+        const ctr = {
+            ...source("hierarchy"),
+            chargingStationOperators: [{
+                "@id": "operator",
+                chargingPools: [pool("operator-pool")],
+                chargingStations: [station("operator-station")],
+                EVSEs: [evse("operator-evse")]
+            }],
+            chargingPools: [pool("pool")],
+            chargingStations: [station("station"), { "@id": "direct", energyMeters: [{ "@id": "meter" }] }]
+        };
+        const chargy = new Chargy({}, ["en"]);
+        const result = await chargy.DetectAndConvertContentFormat(files(ctr));
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Missing indexed record");
+        for (const id of ["operator-pool", "operator-station", "pool", "station"]) {
+            const meter = chargy.GetMeter("m-" + id);
+            expect(meter).toMatchObject({ EVSEId: id, chargingStationId: id });
+            expect(meter?.EVSE).toBe(chargy.GetEVSE(id));
+            expect(meter?.chargingStation).toBe(chargy.GetChargingStation(id));
+            expect(meter?.EVSE?.chargingStation).toBe(meter?.chargingStation);
+        }
+        expect(chargy.GetChargingPool("operator-pool")?.chargingStations?.[0]).toBe(chargy.GetChargingStation("operator-pool"));
+        expect(chargy.GetMeter("m-operator-evse")?.EVSE).toBe(chargy.GetEVSE("operator-evse"));
+        expect(chargy.GetMeter("m-operator-evse")?.chargingStation).toBeUndefined();
+        expect(chargy.GetMeter("meter")?.chargingStation).toBe(chargy.GetChargingStation("direct"));
+        expect(chargy.GetMeter("meter")?.EVSE).toBeUndefined();
+        expect(chargy.currentCTR.chargingStationOperators).toEqual(ctr.chargingStationOperators);
+        expect(chargy.currentCTR.chargingPools).toEqual(ctr.chargingPools);
+        expect(chargy.currentCTR.chargingStations).toEqual(ctr.chargingStations);
+    });
+
+    test("preserves source bytes and decisions at the archive depth limit and resets the budget per import", async () => {
+        const name = "signed-negative-scale.alfen";
+        const data = readFileSync(new URL("./fixtures/ALFEN/" + name, import.meta.url));
+        let nested = {name, data};
+        for (let depth = 0; depth < MAX_ARCHIVE_NESTING_DEPTH; depth++)
+            nested = {name: nested.name + ".gz", data: gzipSync(nested.data)};
+        const over = {name: nested.name + ".gz", data: gzipSync(nested.data)};
+        const chargy = new Chargy({}, ["en"]);
+        expect(IsAChargeTransparencyRecord(await chargy.DetectAndConvertContentFormat([over]))).toBe(false);
+        const checked = await chargy.DetectAndConvertContentFormat([nested]);
+        if (!IsAChargeTransparencyRecord(checked)) throw new Error("Missing nested CTR");
+        const session = checked.chargingSessions?.[0];
+        if (!session) throw new Error("Missing nested session");
+        expect(getSessionSourceFile(session)).toMatchObject({name, data: Uint8Array.from(data)});
+        expect(session.verificationResult?.dimensions?.signature).toBe("valid");
+        const plain = await createVerificationReport([{name, data}]);
+        expect((await createVerificationReport([nested])).sessions).toEqual(plain.sessions);
+    });
+
+    test("publishes only the completed aggregate and keeps the failed input beside its verified sibling", async () => {
+        const chargy = new Chargy({}, ["en"]);
+        const valid = files(source("a", "base64"));
+        const malformed = {name: "broken.json", data: Buffer.from('{"@context":}')};
+        const checked = await chargy.DetectAndConvertContentFormat([malformed, ...valid]);
+        if (!IsAChargeTransparencyRecord(checked)) throw new Error("Missing mixed CTR");
+        expect(chargy.internalCTR).toBe(checked);
+        expect(checked.invalidDataSets).toMatchObject([{name: malformed.name, result: {status: "InvalidSessionFormat"}}]);
+        expect(checked.chargingSessions?.[0]?.evVerificationResult?.evMeasurementResults[0]?.valueResults[0]?.signatureVerification.status).toBe("allValid");
+        const original = chargy.currentCTR;
+        expect(original.chargingSessions?.[0]?.verificationResult).toBeUndefined();
+        await chargy.DetectAndConvertContentFormat([malformed]);
+        expect(chargy.internalCTR).toBe(checked);
+        expect(chargy.currentCTR).toBe(original);
+    });
+
     test("only advertises an identical explicit pipeline on a combined view, even for partial records", () => {
         const merge = (inputs: IChargeTransparencyRecord[]): IChargeTransparencyRecord =>
             new Chargy({}, ["en"]).MergeChargeTransparencyRecords(inputs);

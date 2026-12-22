@@ -48,8 +48,7 @@ import {
     exponentOf,
     mantissaOf,
     Units,
-    type DecimalNumber,
-    type MetrologicalValue
+    type DecimalNumber
 } from "@vanaheimr/metrological-cbor";
 import { Decimal } from "decimal.js";
 import {
@@ -346,11 +345,15 @@ function decimalFromNumber(dn: DecimalNumber): Decimal {
     return new Calc(`${mantissaOf(dn).toString()}e${exponentOf(dn)}`);
 }
 
+// Use the DCC adapter's own value type. Its mCBOR minor may differ from
+// the core codec. Only the decimal fields and unit identifiers cross here.
+type MetrologicalValue = NonNullable<ReturnType<typeof tryParseDSIRealToMetrologicalValue>>;
+
 function mvBaseMagnitude(mv: MetrologicalValue): Decimal {
     return new Calc(`${mantissaOf(mv.value).toString()}e${exponentOf(mv.value) + mv.prefix}`);
 }
 
-function mvUncertaintyBase(mv: MetrologicalValue): { expanded: Decimal; standard: Decimal; k: Decimal } | null {
+function mvUncertaintyBase(mv: Pick<MetrologicalValue, "uncertainty" | "prefix">): { expanded: Decimal; standard: Decimal; k: Decimal } | null {
     const u = mv.uncertainty;
     if (u === undefined) return null;
     const expanded = new Calc(`${mantissaOf(u.magnitude).toString()}e${exponentOf(u.magnitude) + mv.prefix}`);

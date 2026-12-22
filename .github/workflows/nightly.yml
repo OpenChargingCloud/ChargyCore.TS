@@ -115,7 +115,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nightly-results-${{ matrix.leg }}
-          path: artifacts/*.xml
+          path: |
+            artifacts/*.xml
+            artifacts/report-parity.json
 
   # The same suite, but installed without the lockfile, so every '^' range
   # resolves to the newest release instead of the version we pinned. This is
@@ -201,7 +203,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nightly-results-floating
-          path: artifacts/*.xml
+          path: |
+            artifacts/*.xml
+            artifacts/report-parity.json
 
   # npm audit against the tree we actually ship. Deliberately not in the gate:
   # the advisory database changes daily, so this would turn merges red for

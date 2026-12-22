@@ -43,7 +43,12 @@ publisher identity or pass release verification.
    checksums. The four checksum lists use paths relative to a build checkout, with the
    tarball under `artifacts/`. The CycloneDX and SPDX SBOMs describe the lockfile. A preview
    with a locally substituted WWCP-POI provider can differ from that inventory.
-5. For independent reproduction, use a clean checkout of the recorded revision, the same
+5. Inspect [the report comparison vectors](VerificationReport.md#portable-test-vectors)
+   in `evidence/report-parity.json` alongside the Chromium test outcomes.
+   The test keys used for mutual verification in Node and Chromium are public
+   fixture material. Only the external software audit signature attests to
+   the dossier. CI also compares the exported vectors across Linux and Windows.
+6. For independent reproduction, use a clean checkout of the recorded revision, the same
    Node/npm environment, `npm ci`, `npx playwright install chromium`, then `npm run audit:package`.
    Compare published file and tarball hashes and individual test outcomes. Offline rebuilds
    need a prepopulated dependency and browser cache. The ZIP omits Git history, node_modules
@@ -119,6 +124,13 @@ executed suite. Check `evidence/audit-evidence.json` for `selection.suites[].unm
 and distinguish unique linked tests from the number of requirement links.
 Review a dirty preview against its
 included source snapshot. HEAD alone cannot reproduce uncommitted changes.
+
+Inspect `evidence/build-manifest.json` under `verificationComponents` for the
+source SHA-256 values, lockfile digest and selected package URLs. Compare
+them to the [v7 report](VerificationReport.md#audit-profile-v7) and verify
+the source bytes against the signed inventory. SBOM validation checks each
+listed package URL and SHA-512 against CycloneDX. Local previews include
+the component generator and the explicit test classification exceptions.
 
 The builder runs type checking, lint, two builds and npm pack comparisons, the matrix
 and Node coverage checks, bundle and packed Chromium tests, and both SBOM validations.

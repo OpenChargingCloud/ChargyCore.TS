@@ -10,6 +10,8 @@ const config: ReturnType<typeof defineConfig> = defineConfig({
     include: [
       (process.env["CHARGY_CONSUMER_DIR"] ?? ".") + "/tests/browser/**/*.test.js"
     ],
+    // Only the packed consumer supplies Node results and checks the signed replies.
+    exclude: process.env["CHARGY_CONSUMER_DIR"] === undefined ? ["**/report-parity.test.js"] : [],
     browser: {
       enabled: true,
       provider: playwright({}),

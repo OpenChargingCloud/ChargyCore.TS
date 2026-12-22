@@ -346,7 +346,7 @@ describe("CTR-EV Milestone 2: EV confirmations, scheduled readings, CP events, r
         { reference: "meter", expectedEV: false, expectedStation: false, offset: "100 ms" },
         { reference: "utc", expectedEV: true, expectedStation: true, offset: "100 ms" },
         { reference: "utc", expectedEV: false, expectedStation: false, offset: "100 ms", unsynchronized: true }
-    ] as const)("uses the requested $reference clock and peer identity", vector => {
+    ] as const)("uses the requested $reference clock and peer identity (EV=$expectedEV)", vector => {
         const at = (ms: number): string => new Date(Date.UTC(2026, 11, 1) + ms).toISOString();
         const request: IScheduledReadingRequest = { "@id": "request", issuedAt: at(0), targetTimestamp: at(vector.reference === "evse" ? 1100 : 1000),
             clockReference: vector.reference, clockComparisonSeriesId: "link", issuerRole: "electricVehicle", targetRole: "chargingStation",

@@ -1,0 +1,22 @@
+[
+  {
+    "file": "tests/chargyInterfaces.tests.ts",
+    "title": "completes generated multilanguage texts for all configured UI languages",
+    "reason": "Translation fallback for generated messages. No verdict is selected."
+  },
+  {
+    "file": "tests/data-structures.test.ts",
+    "title": "converts OBIS values between human and hex forms",
+    "reason": "Human-readable OBIS display conversion. Register semantics are covered independently."
+  },
+  {
+    "file": "tests/Timestamps.tests.ts",
+    "title": "formats human-readable UTC timestamps without moment",
+    "reason": "UTC display formatting only. Signed timestamp bytes are tested separately."
+  },
+  {
+    "file": "tests/Timestamps.tests.ts",
+    "title": "formats local date, weekday, HMS and numeric date-time helpers",
+    "reason": "Local calendar and clock presentation only. No verification decision."
+  }
+]

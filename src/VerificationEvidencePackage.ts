@@ -19,6 +19,7 @@ import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { bytesEqual, type CoseKey } from "@vanaheimr/cose";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
+import { archivePolicy as policyBytes } from "./VerificationProvenance";
 import defaultRules from "../validationRules.json";
 import { MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
 import {
@@ -29,10 +30,10 @@ import type { IFileInfo } from "./interfaces/chargyInterfaces";
 import { parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
 import { canonicalJSONBytes, canonicalJSONStringify } from "./interfaces/CryptoUtils";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "./EvidenceArchive";
-import { archiveWWCPPolicy, createWWCPPOIEvidenceVerifier, type IWWCPPOIEvidencePolicy } from "./WWCPPOIEvidence";
+import { createWWCPPOIEvidenceVerifier, type IWWCPPOIEvidencePolicy } from "./WWCPPOIEvidence";
 import type { IEmbeddedEvidencePolicy } from "./EmbeddedEvidence";
 import type { IMeterKeyTrustPolicy } from "./MeterKeyTrust";
-import { createVerificationReport, rerunVerification, snapshotDCCTrustPolicy, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
+import { createVerificationReport, rerunVerification, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
 import { serializeVerificationReport, type IVerificationReport } from "./VerificationReportSchema";
 import { createVerificationDecisionLog, type IVerificationDecisionLog } from "./VerificationDecisionLog";
 import {
@@ -66,7 +67,7 @@ export interface IEvidenceArtifact {
 export interface IEvidenceManifest {
     readonly "@context": typeof evidencePackageContext | typeof evidencePackageContextV2;
     readonly profile: "evidence";
-    readonly software: IVerificationReport["software"];
+    readonly software: Pick<IVerificationReport["software"], "name" | "version">;
     readonly createdAt: string | null;
     readonly policySha256: string;
     readonly artifacts: readonly IEvidenceArtifact[];
@@ -119,31 +120,8 @@ function required(entries: ReadonlyMap<string, Uint8Array>, path: string): Uint8
     return bytes;
 }
 
-function stripUndefined(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(stripUndefined);
-    if (value !== null && typeof value === "object") {
-        const out: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(value))
-            if (v !== undefined) out[k] = stripUndefined(v);
-        return out;
-    }
-    return value;
-}
-
 function archivePolicy(options: IVerificationReportOptions): Uint8Array {
-    const trust = options.meterKeyTrust;
-    const meterKeyTrust = trust && "verifiers" in trust ? {
-        ...trust, verifiers: trust.verifiers.map(v => ({
-            verifier: "wwcp-poi/v1", policy: archiveWWCPPolicy(v)
-        }))
-    } : trust ?? null;
-    const dccTrust = options.dccTrust === undefined ? undefined : snapshotDCCTrustPolicy(options.dccTrust);
-    return canonicalJSONBytes(stripUndefined({
-        validationRules: options.validationRules ?? defaultRules,
-        evPublicKeys: options.evPublicKeys ?? null,
-        meterKeyTrust,
-        ...(dccTrust === undefined ? {} : { dccTrust })
-    }));
+    return policyBytes(options, defaultRules);
 }
 
 /** Pin a policy from an independently trusted local configuration before reviewing an archive. */
@@ -206,7 +184,8 @@ function manifestFor(entries: ReadonlyMap<string, Uint8Array>, report: IVerifica
     if (hasApplication) add("applicationIdentity", applicationPath);
     return {
         "@context": hasApplication ? evidencePackageContextV2 : evidencePackageContext,
-        profile: "evidence", createdAt: report.createdAt, software: report.software,
+        profile: "evidence", createdAt: report.createdAt,
+        software: {name: report.software.name, version: report.software.version},
         policySha256: bytesToHex(sha256(required(entries, policyPath))), artifacts
     };
 }
@@ -294,6 +273,8 @@ export function decodeVerificationEvidencePackage(
     const policyJSON = text.decode(required(entries, policyPath));
     if (canonicalJSONStringify(parseJSONWithoutDuplicateKeys(policyJSON)) !== policyJSON)
         throw new Error("Non-canonical VEP policy");
+    if (report.policy.trust && report.policy.trust.configurationSha256 !== bytesToHex(sha256(required(entries, policyPath))))
+        throw new Error("VEP trust configuration differs from report");
     const softwareEvidence: SoftwareEvidence = {};
     for (const role of roles) {
         const content = entries.get(softwarePaths[role]);

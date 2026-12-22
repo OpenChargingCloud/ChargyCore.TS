@@ -24,9 +24,15 @@ import { cbor, encode, jsonToMcbor, type JsonValue } from "@vanaheimr/metrologic
 import {
     createVerificationReport, decodeVerificationReportMcbor, encodeVerificationReportToMcbor,
     parseVerificationReport, reproduceVerificationReport, serializeVerificationReport,
+    createVerificationDecisionLog, serializeVerificationDecisionLog, verifyVerificationDecisionLog,
     signVerificationReportCose, verificationReportSchema, verifyVerificationReportCose,
+    createVerificationEvidencePackage, reproduceEvidencePackage, evidencePolicySha256, createWWCPPOIEvidenceVerifier,
+    verifyReportComponents, verificationReportSchemaV7, verificationReportContextV7, verificationDecisionLogContextV3,
+    type IMeterKeyTrustPolicy, type IVerificationInventory, type IVerificationReportOptions,
     SessionVerificationResult, WarningLevel
 } from "@open-charging-cloud/chargy-core";
+import poiTrust from "./fixtures/VerificationReport/poi-trust.json";
+import historical from "./fixtures/VerificationReport/historical.key-policy.json";
 import packageInfo from "../package.json";
 import schema from "../schemas/verification-report-v1.schema.json";
 
@@ -45,6 +51,29 @@ function testKey(): CoseKey {
 }
 
 describe("Offline verification reports", () => {
+    test("preserves report and decision bytes across input views and isolates the report instant", async () => {
+        const filename = "chargeIT-Testdata-02.chargy";
+        const original = fixture("chargeIT/" + filename);
+        const padded = Buffer.concat([Buffer.of(1), original, Buffer.of(2)]);
+        const verification = {
+            validationRules: {chargingSession: {totalEnergy: {
+                rule: [">=", "648.4", "Wh"] as [">=", string, string], level: WarningLevel.low
+            }}}
+        };
+        const options = {...verification, createdAt: new Date(1793492181000)};
+        const files = [{name: filename, data: Uint8Array.from(original).buffer}];
+        const node = await createVerificationReport([{name: filename, data: padded.subarray(1, -1)}], options);
+        const portable = await createVerificationReport(files, options);
+        const undated = await createVerificationReport(files, verification);
+        const log = serializeVerificationDecisionLog(createVerificationDecisionLog(node));
+        expect(node.sessions[0]?.dimensions).toMatchObject({signature: "valid", totalEnergyPlausibility: "implausible"});
+        expect(serializeVerificationReport(portable)).toBe(serializeVerificationReport(node));
+        expect(encodeVerificationReportToMcbor(portable)).toEqual(encodeVerificationReportToMcbor(node));
+        expect(serializeVerificationDecisionLog(createVerificationDecisionLog(portable))).toBe(log);
+        expect(undated).toEqual({...node, createdAt: null});
+        expect(verifyVerificationDecisionLog(log, undated)).toBe(false);
+    });
+
     test("snapshots the exact input view, policy and verified readings before caller mutation", async () => {
         const original = input();
         const data = Buffer.concat([Buffer.of(1), original.data, Buffer.of(2)]).subarray(1, -1);
@@ -258,5 +287,115 @@ describe("Verification report v1 interoperability", () => {
 
         expect(undefReport.policy.evPublicKeysSha256).toBe(cleanReport.policy.evPublicKeysSha256);
         expect(undefReport.policySha256).toBe(cleanReport.policySha256);
+    });
+});
+
+declare const __CHARGY_COMPONENTS__: IVerificationInventory;
+
+describe("Audit profile v7", () => {
+    const options = { reportVersion: 7 } as const;
+
+    test("binds outer costs without promoting them to signed readings in v7", async () => {
+        const readings = fixture("ALFEN/signed-negative-scale.alfen").toString("utf8").trim().split(/\r?\n/);
+        const price = (total: number): ReturnType<typeof input> => ({
+            name: "session.chargy", data: Buffer.from(JSON.stringify({
+                placeInfo: {evseId: "DE*BDO*74778874*1", geoLocation: {lat: 48, lon: 10},
+                    address: {street: "Test", zipCode: "12345", town: "Test"}},
+                signedMeterValues: readings.map(payload => ({"@context": "ALFEN", payload})),
+                chargingTariffs: [{"@id": "T1"}], chargingPeriods: [{tariffId: "T1"}],
+                totalCosts: {currency: "EUR", total}, costEvidence: {verification: "valid"}
+            }))
+        });
+        const files = [price(1), price(900)];
+        const report = await createVerificationReport(files, options);
+        const [first, second] = report.sessions;
+        expect(first?.dimensions.signature).toBe("valid");
+        expect(second?.dimensions).toEqual(first?.dimensions);
+        expect(first?.costEvidence?.map(item => item.field)).toEqual(["chargingTariffs", "chargingPeriods", "totalCosts"]);
+        expect(first?.costEvidence?.[2]).toMatchObject({source: "alfen-container", meterSignature: "not-covered",
+            verification: "not-evaluated", sourceSha256: report.inputs[0]?.sha256});
+        expect(second?.costEvidence?.[2]?.valueSha256).not.toBe(first?.costEvidence?.[2]?.valueSha256);
+        expect(createVerificationDecisionLog(report).decisions.filter(d => d.ruleId === "Billing.Evidence")).toHaveLength(6);
+        const changed = serializeVerificationReport(report).replace('"meterSignature":"not-covered"', '"meterSignature":"not-evaluated"');
+        expect(() => parseVerificationReport(changed)).toThrow();
+        expect((await createVerificationReport(files)).sessions[0]).not.toHaveProperty("costEvidence");
+    });
+
+    test("matches verifier source hashes and rejects inconsistent v7 inventories", async () => {
+        const report = await createVerificationReport([input()], options);
+        const components = report.software.components;
+        const inventory = __CHARGY_COMPONENTS__;
+        expect(verifyReportComponents(report, inventory)).toBe(true);
+        expect(verifyReportComponents(report, {...inventory, sources: inventory.sources.slice(1)})).toBe(false);
+        expect(verifyReportComponents(await createVerificationReport([input()]), inventory)).toBe(false);
+        await expect(createVerificationReport([input()], {reportVersion: 8} as unknown as IVerificationReportOptions)).rejects.toThrow(/profile/);
+        expect(components?.packageLockSha256).toBe(sha256(readFileSync(new URL("../package-lock.json", import.meta.url))));
+        expect(components?.modules).toContainEqual({path: "src/OCMF.ts", sha256: sha256(readFileSync(new URL("../src/OCMF.ts", import.meta.url)))});
+        expect(components?.modules.map(m => m.path)).not.toContain("src/Alfen.ts");
+        const alfen = {name: "signed.alfen", data: fixture("ALFEN/signed-negative-scale.alfen")};
+        const combined = await createVerificationReport([alfen, input()], options);
+        const paths = combined.software.components?.bySession;
+        expect(paths?.[0]).toContain("src/Alfen.ts");
+        expect(paths?.[0]).not.toContain("src/OCMF.ts");
+        expect(paths?.[1]).toEqual(components?.bySession[0]);
+        const broken = {...combined, software: {...combined.software, components: {...combined.software.components, bySession: []}}};
+        expect(() => parseVerificationReport(JSON.stringify(broken))).toThrow(/component/i);
+        expect(components?.dependencies.some(d => d.purl.endsWith("metrological-cbor@0.14.0"))).toBe(true);
+        const changed = serializeVerificationReport(report).replace(components?.packageLockSha256 ?? "", "0".repeat(64));
+        expect(() => parseVerificationReport(changed)).toThrow(/component/i);
+        expect((await createVerificationReport([], options)).software.components?.modules).toEqual([]);
+    });
+
+    test("binds trust inputs and replays v7 with an independently approved VEP policy", async () => {
+        const verification = { ...options, meterKeyTrust: {association: "historical-attestation", evaluatedAt: 1793492181000,
+            verifiers: [createWWCPPOIEvidenceVerifier({...poiTrust, historical: {requirePublication: true}})]} } as const;
+        const files = [{name: "historical.chargy", data: fixture("POISession/historical-session.chargy")}];
+        const pin = evidencePolicySha256(verification);
+        const report = await createVerificationReport(files, verification);
+        expect(report.policy.trust?.configurationSha256).toBe(pin);
+        expect(report.policy.trust?.anchors).toContainEqual({kind: "wwcp-root", sha256: sha256(JSON.stringify(poiTrust.trustAnchor))});
+        expect(serializeVerificationReport(report)).not.toContain(poiTrust.trustAnchor);
+        const bytes = await createVerificationEvidencePackage(files, {verification});
+        const trust = {allowUnsigned: true};
+        const replay = await reproduceEvidencePackage(bytes, {trust, approvedPolicySha256: pin});
+        expect(replay.reproduced).toBe(true);
+        expect(replay.actualReport).toEqual(report);
+        await expect(reproduceEvidencePackage(bytes, {trust, approvedPolicySha256: "0".repeat(64)})).rejects.toThrow();
+        expect(await reproduceVerificationReport(report, files, {})).toBe(false);
+    });
+
+    test("identifies historical meter assignments and rejects opaque trust providers", async () => {
+        const meterKeyTrust = historical as IMeterKeyTrustPolicy;
+        const report = await createVerificationReport([input()], {...options, meterKeyTrust});
+        expect(report.policy.trust?.anchors[0]?.kind).toBe("meter-key");
+        const changed = {...meterKeyTrust, evaluatedAt: meterKeyTrust.evaluatedAt + 1};
+        expect(await reproduceVerificationReport(report, [input()], {meterKeyTrust: changed})).toBe(false);
+        const opaque: IVerificationReportOptions = {...options, meterKeyTrust: {
+            association: "current-snapshot", evaluatedAt: 1, verifiers: [{
+                supportedContexts: [], policySha256: "0".repeat(64), verify(): never { throw new Error("not called"); }
+            }]
+        }};
+        await expect(createVerificationReport([input()], opaque)).rejects.toThrow(/serializable/);
+    });
+
+    test("validates v7 and decision log v3 and round trips mCBOR and COSE", async () => {
+        const report = await createVerificationReport([input()], options);
+        expect(report["@context"]).toBe(verificationReportContextV7);
+        const ajv = new Ajv();
+        const schema7: unknown = JSON.parse(readFileSync(new URL("../schemas/verification-report-v7.schema.json", import.meta.url), "utf8"));
+        expect(verificationReportSchemaV7).toEqual(schema7);
+        const validate = ajv.compile(verificationReportSchemaV7);
+        expect(validate(report)).toBe(true);
+        expect(validate({...report, software: {name: report.software.name, version: report.software.version}})).toBe(false);
+        const log = createVerificationDecisionLog(report);
+        expect(log["@context"]).toBe(verificationDecisionLogContextV3);
+        expect(ajv.compile(JSON.parse(readFileSync(new URL("../schemas/verification-decision-log-v3.schema.json", import.meta.url), "utf8")) as object)(log)).toBe(true);
+        expect(verifyVerificationDecisionLog(serializeVerificationDecisionLog(log), report)).toBe(true);
+        expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report))).toEqual(report);
+        const key = testKey();
+        expect(verifyVerificationReportCose(signVerificationReportCose(report, key), key.publicKey()).verified).toBe(true);
+        expect(await reproduceVerificationReport(report, [input()])).toBe(true);
+        const legacy = await createVerificationReport([input()]);
+        expect(await reproduceVerificationReport(legacy, [input()], options)).toBe(true);
     });
 });

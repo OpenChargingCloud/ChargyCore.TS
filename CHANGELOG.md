@@ -11,13 +11,36 @@ versions and are always listed first below.
 
 ### Added
 
+- Opt in to Verification Report v7 and Decision Log v3 with `reportVersion: 7`.
+  Record session billing provenance, verifier source hashes, locked dependency
+  identities and versioned trust fingerprints. Bind the VEP policy and replay
+  the original profile. Existing report selection stays unchanged.
+- Classify each Node test by requirement or a reviewed technical exclusion.
+  Reject stale exceptions and compare verifier dependencies with CycloneDX.
+
+- Compare canonical reports, Metrological CBOR and decision logs across the
+  packed Node and Chromium entries. Verify ES384 signatures in both directions
+  and export portable vectors with original inputs, policies and SHA-256 digests.
+
 - Expose `getSessionCostEvidence` for session tariffs, periods and costs.
   Preserve chargeIT billing metadata on Alfen imports and identify it as
   outside the AP meter signature. No independent billing check is performed.
 - List unlinked Node test outcomes by suite in the audit evidence and link
   the BSM and energy normalization cases by decision rule.
 
+### Changed
+
+- Use `@vanaheimr/metrological-cbor` 0.14.0 directly. Keep the compatible
+  0.13.x resolution for COSE, DCC and WWCP-POI until their declared ranges change.
+
+- Split the Chargy importer into archive and media handling, format and key
+  detection, live links, source-local verification and CTR merging. The public
+  API, report schemas and decision-log identifiers remain unchanged.
+
 ### Fixed
+
+- Preserve ordinary GZIP and BZIP2 documents of 512 bytes or more. Check the
+  first TAR header checksum before interpreting a decompressed stream as TAR.
 
 - Include declared new schemas, tests and vectors in local audit previews.
   Reject incomplete snapshots and mismatched static package files before signing.

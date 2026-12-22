@@ -83,3 +83,23 @@ The following architecture describes the entities, actors, and data flows:
 The following diagram illustrates the data processing and verification pipeline within the transparency software:
 
 ![](SoftwareArchitecture.svg)
+
+### Import and verification boundaries
+
+`Chargy.DetectAndConvertContentFormat` owns the state of one import. All
+modules below belong to the existing `importer` layer. Their runtime imports
+are checked in [the boundary tests](../tests/build/software-boundaries.test.js).
+
+| Stage | Implementation | Review point |
+|---|---|---|
+| Expand input | [ImportMedia](../src/ImportMedia.ts), [ArchiveExtraction](../src/ArchiveExtraction.ts) | Expand PDF attachments, archives and QR images in that order. One archive budget tracks depth and extracted bytes across levels. Each expansion step limits entries. |
+| Select parsers | [FormatDetection](../src/FormatDetection.ts), [ImportKeys](../src/ImportKeys.ts), [ImportScopes](../src/ImportScopes.ts) | Collect detached keys before processing documents. Keep container membership by object identity. Format certainty only selects a parser. |
+| Check live links | [LiveLinkImport](../src/LiveLinkImport.ts) | Check document and log signatures before adding defaults. Only an explicit call to `TryToParseLiveLinkMeterValues` sends the readings through record verification. |
+| Verify each source | [RecordIndex](../src/RecordIndex.ts), [RecordVerification](../src/RecordVerification.ts) | Index the cloned record. Preserve original session references for proof lookup. Evaluate station, DCC, EV, energy and key evidence separately. |
+| Combine verified records | [CTRMerge](../src/CTRMerge.ts), [CTRSource](../src/CTRSource.ts) | Keep original and verified views separate. The combined index serves legacy lookups only. Preserve invalid siblings and report conflicting meter keys. |
+
+[Chargy](../src/chargy.ts) publishes the completed original, processed record
+and index together. Concurrent callers should use the returned record.
+The public synchronous `MergeChargeTransparencyRecords` combines existing
+records without running verification. Decision logs retain `chargy.ts` as
+the public entry point so archived logs can be reproduced byte for byte.

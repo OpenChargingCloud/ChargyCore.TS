@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { checkMatrix, checkResults, evaluateResults, impact, render } from "../../scripts/audit-matrix.mjs";
+import { classifySelection, checkMatrix, checkResults, evaluateResults, impact, render } from "../../scripts/audit-matrix.mjs";
 
 const source = () => JSON.parse(readFileSync(new URL("../../documentation/audit-matrix.json", import.meta.url), "utf8"));
 const profile = JSON.parse(readFileSync(new URL("../../documentation/invariants.json", import.meta.url), "utf8"));
@@ -112,4 +112,14 @@ test("impact lists shared controls, fixtures and unmapped changes without assumi
         const file = new URL("../../documentation/Traceability" + suffix + ".md", import.meta.url);
         expect(render(matrix, lang)).toBe(readFileSync(file, "utf8"));
     }
+});
+
+test("requires explicit, current reasons for every unlinked technical test", () => {
+    const selection = { suites: [{file: "tests/A.tests.ts", unmapped: [passed("helper")]}] };
+    const entry = {file: "tests/A.tests.ts", title: "helper", reason: "Display formatting only"};
+    expect(() => classifySelection(selection, [])).toThrow(/helper/);
+    expect(() => classifySelection(selection, [entry, entry])).toThrow(/duplicate/i);
+    expect(() => classifySelection({suites: []}, [entry])).toThrow(/stale/i);
+    expect(() => classifySelection(selection, [{...entry, reason: " "}])).toThrow(/reason/i);
+    expect(classifySelection(selection, [entry]).suites[0].unmapped[0].reason).toBe(entry.reason);
 });

@@ -1,6 +1,8 @@
+import { componentInventory } from "./scripts/component-inventory.mjs";
 import { resolve } from "node:path";
 
 type BuildOptions = {
+  define?: Record<string, string>;
   alias?: Record<string, string>;
 };
 
@@ -65,6 +67,7 @@ const config: TsupConfigExport = () => [{
   noExternal: browserNoExternal,
   external: browserExternal,
   esbuildOptions(buildOptions): void {
+    buildOptions.define = { ...buildOptions.define, __CHARGY_COMPONENTS__: JSON.stringify(componentInventory()) };
     buildOptions.alias = {
       ...buildOptions.alias,
       "#pdfjs-runtime":  resolve("src/pdfjs/browser.ts"),
@@ -85,6 +88,7 @@ const config: TsupConfigExport = () => [{
   noExternal,
   external: nodeExternal,
   esbuildOptions(buildOptions): void {
+    buildOptions.define = { ...buildOptions.define, __CHARGY_COMPONENTS__: JSON.stringify(componentInventory()) };
     buildOptions.alias = {
       ...buildOptions.alias,
       "#pdfjs-runtime":  resolve("src/pdfjs/node.ts"),

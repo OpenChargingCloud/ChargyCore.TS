@@ -113,6 +113,30 @@ export function evaluateResults(matrix, report) {
     return {evidence, selection: {total, linked: linked.size, suites: inventory}};
 }
 
+// A test is either linked to a requirement or individually reviewed as a
+// technical helper. Neither a changed title nor an obsolete waiver is silent.
+export function classifySelection(selection, exclusions) {
+    const key = (file, title) => JSON.stringify([file, title]);
+    const pending = new Map();
+    for (const {file, title, reason} of exclusions) {
+        const id = key(file, title);
+        if (typeof reason !== "string" || !reason.trim()) throw new Error("Missing exclusion reason " + id);
+        if (pending.has(id)) throw new Error("Duplicate exclusion " + id);
+        pending.set(id, reason);
+    }
+    const suites = selection.suites.map(suite => ({
+        ...suite, unmapped: suite.unmapped.map(test => {
+            const id = key(suite.file, test.title);
+            const reason = pending.get(id);
+            if (!reason || test.status !== "passed") throw new Error("Unclassified or skipped test " + id);
+            pending.delete(id);
+            return {...test, reason};
+        })
+    }));
+    if (pending.size) throw new Error("Stale test exclusion " + [...pending.keys()].join(", "));
+    return {...selection, excluded: exclusions.length, suites};
+}
+
 export function impact(matrix, changed) {
     const unmapped = new Set(changed);
     const affected = [];
@@ -148,8 +172,8 @@ export function render(matrix, lang, graph = checkBoundaries(JSON.parse(read("do
               "Mit `npm run audit:impact -- src/OCPI.ts` erhältst du direkte Zuordnungen und transitiv abhängige Laufzeitmodule. Ohne Argumente vergleicht der Befehl die Arbeitskopie mit HEAD. Nicht zugeordnete Änderungen erfordern eine manuelle Prüfung."), "",
         local("The inventory covers " + graph.modules.length + " source files and " + graph.tests.length + " Node test suites. See [module rules](software-boundaries.json) and [audit procedure](SoftwareAudit.md). A link to a suite covers only the named cases in the matrix.",
               "Das Inventar erfasst " + graph.modules.length + " Quelldateien und " + graph.tests.length + " Node-Testsuiten. Siehe [Modulregeln](software-boundaries.json) und [Prüfverfahren](SoftwareAudit.md). Die Zuordnung einer Suite gilt nur für die in der Matrix benannten Testfälle."), "",
-        local("In `artifacts/audit-evidence.json`, `selection.suites` counts each Node test once and lists unlinked titles and statuses under `unmapped`. The `evidence` array retains every confirmed requirement link.",
-              "In `artifacts/audit-evidence.json` zählt `selection.suites` jeden Node-Test einmal. Unter `unmapped` stehen nicht zugeordnete Titel mit Status. Das Array `evidence` enthält alle bestätigten Anforderungsverknüpfungen."), "",
+        local("In `artifacts/audit-evidence.json`, `selection.suites` counts each Node test once and lists the titles, statuses and reasons for [reviewed exceptions](test-exclusions.json) under `unmapped`. The `evidence` array retains every confirmed requirement link.",
+              "In `artifacts/audit-evidence.json` zählt `selection.suites` jeden Node-Test einmal. Unter `unmapped` stehen die [geprüften Ausnahmen](test-exclusions.json) mit Titel, Status und Begründung. Das Array `evidence` enthält alle bestätigten Anforderungsverknüpfungen."), "",
         "## " + local("Trust boundaries", "Vertrauensgrenzen"),
         ...table(["ID", local("Flow","Datenfluss"),local("Assumption","Annahme")],
             boundaries.map(b => [b.id, b.flow[lang], b.assumption[lang]])),
@@ -205,7 +229,8 @@ function main(args) {
     console.log("Validated", matrix.requirements.length, "requirements and", matrix.threats.length, "threats.");
     if (args[0] === "--results") {
         writeFileSync(resolve(root, "artifacts/module-graph.json"), JSON.stringify(graph, null, 2) + "\n");
-        const {evidence, selection} = evaluateResults(matrix, JSON.parse(read("artifacts/audit-tests.json")));
+        const {evidence, selection: inventory} = evaluateResults(matrix, JSON.parse(read("artifacts/audit-tests.json")));
+        const selection = classifySelection(inventory, JSON.parse(read("documentation/test-exclusions.json")));
         const revision = execFileSync("git", ["rev-parse", "HEAD"], {cwd: root, encoding: "utf8"}).trim();
         const modified = execFileSync("git", ["status", "--porcelain"], {cwd: root, encoding: "utf8"}).length > 0;
         writeFileSync(resolve(root, "artifacts/audit-evidence.json"), JSON.stringify({revision, modified, evidence, selection}, null, 2) + "\n");

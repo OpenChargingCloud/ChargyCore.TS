@@ -1,3 +1,4 @@
+import { componentInventory } from "./component-inventory.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -94,12 +95,14 @@ function hashDistAndPublishedFiles() {
         "schemas/evidence-endorsement-v1.schema.json",
         "schemas/verification-decision-log-v1.schema.json",
         "schemas/verification-decision-log-v2.schema.json",
+        "schemas/verification-decision-log-v3.schema.json",
         "schemas/verification-report-v1.schema.json",
         "schemas/verification-report-v2.schema.json",
         "schemas/verification-report-v3.schema.json",
         "schemas/verification-report-v4.schema.json",
         "schemas/verification-report-v5.schema.json",
         "schemas/verification-report-v6.schema.json",
+        "schemas/verification-report-v7.schema.json",
         "documentation/CTR_EV_JCS.md"
     ].map(name => path.join(rootDir, name));
 
@@ -297,6 +300,7 @@ writeFileSync(manifestPath, JSON.stringify({
     arch:         process.arch,
     nodeVersion:  process.version,
     reproducible: !checksumsOnly,
+    verificationComponents: componentInventory(),
     fileCount:    finalHashes.size,
     files:        manifestFiles,
     tarball:      finalTarball

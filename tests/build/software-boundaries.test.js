@@ -18,6 +18,21 @@ test("every source belongs to one audited layer and each Node suite has a requir
     expect(() => checkBoundaries(rules, matrix, sources, ["tests/Unmapped.tests.ts"])).toThrow(/Unmapped/);
 });
 
+test("the Chargy facade delegates parsing and never supplies a shared index to format adapters", () => {
+    const { modules } = checkBoundaries(rules, matrix, sources);
+    const facade = modules.find(m => m.file === "src/chargy.ts");
+    expect(facade.external).toEqual([]);
+    const adapters = [...rules.formats.files, ...rules.media.files, ...rules.network.files];
+    expect(facade.imports.filter(file => adapters.includes(file))).toEqual([]);
+    for (const module of modules.filter(m => m.layer === "importer" && m !== facade))
+        expect(module.imports, module.file).not.toContain(facade.file);
+    for (const file of ["src/FormatDetection.ts", "src/ArchiveExtraction.ts", "src/LiveLinkImport.ts"]) {
+        const { imports } = modules.find(m => m.file === file);
+        for (const dependency of ["src/RecordIndex.ts", "src/RecordVerification.ts", "src/CTRMerge.ts"])
+            expect(imports, file).not.toContain(dependency);
+    }
+});
+
 test("emitted imports enforce dependency direction, cycles and network separation", () => {
     const change = code => checkBoundaries(rules, matrix, new Map(sources).set("src/ASN1.ts", code));
     for (const code of [

@@ -61,7 +61,7 @@ describe("OCMF records read again as CTR JSON", () => {
         expect(readingStatuses(again).every(status => status === VerificationResult.ValidSignature)).toBe(true);
     });
 
-    test("does not take a stored document status for a signature check", async () => {
+    test("does not take a stored OCMF document status for a signature check", async () => {
         const exported = await exportedOCMF();
         for (const reading of exportedReadings(exported)) {
             const document = reading["ocmfDocument"] as JSONObject;
@@ -146,7 +146,7 @@ describe("EDL40 records read again as CTR JSON", () => {
         expect(readingStatuses(again).every(status => status === VerificationResult.ValidSignature)).toBe(true);
     });
 
-    test("refuses a displayed value that differs from the signed reading, whatever the document claims", async () => {
+    test("refuses a displayed EDL40 value that differs from the signed reading, whatever the document claims", async () => {
         const exported = await exportedEDL40();
         const readings = exportedReadings(exported);
         const last = readings[readings.length - 1];
@@ -158,7 +158,7 @@ describe("EDL40 records read again as CTR JSON", () => {
         expect(readingStatuses(again)).toContain(VerificationResult.InvalidMeasurement);
     });
 
-    test("does not take a stored document status for a signature check", async () => {
+    test("does not take a stored EDL40 document status for a signature check", async () => {
         const exported = await exportedEDL40();
         for (const reading of exportedReadings(exported)) {
             const document = reading["edl40Document"] as JSONObject;
@@ -196,7 +196,7 @@ describe("PCDF records read again as CTR JSON", () => {
         expect(sessionStatus(again)).toBe(SessionVerificationResult.ValidSignature);
     });
 
-    test("refuses a displayed value that differs from the signed reading, whatever the document claims", async () => {
+    test("refuses a displayed PCDF value that differs from the signed reading, whatever the document claims", async () => {
         const exported = await exportedPCDF();
         const reading = exportedReadings(exported)[0];
         if (reading === undefined) throw new Error("Expected a reading");
@@ -207,7 +207,7 @@ describe("PCDF records read again as CTR JSON", () => {
         expect(readingStatuses(again)).toContain(VerificationResult.InvalidMeasurement);
     });
 
-    test("does not take a stored document status for a signature check", async () => {
+    test("does not take a stored PCDF document status for a signature check", async () => {
         const exported = await exportedPCDF();
         const reading = exportedReadings(exported)[0];
         if (reading === undefined) throw new Error("Expected a reading");

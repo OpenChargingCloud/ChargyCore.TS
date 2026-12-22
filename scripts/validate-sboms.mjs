@@ -62,5 +62,14 @@ for (const [filename, schema] of [["sbom.cdx.json", "bom-1.6.schema.json"], ["sb
     const bom = JSON.parse(await readFile(new URL("../artifacts/" + filename, import.meta.url), "utf8"));
     if (!ajv.validate(schema, bom))
         throw new Error(filename + " — " + ajv.errorsText(ajv.errors, { separator: "\n" }));
+    if (filename === "sbom.cdx.json") {
+        const {componentInventory} = await import("./component-inventory.mjs");
+        for (const {purl, integrity} of componentInventory().dependencies) {
+            const expected = Buffer.from(integrity.slice(7), "base64").toString("hex");
+            const matches = bom.components.filter(component => component.purl === purl);
+            if (matches.length !== 1 || !matches[0].hashes?.some(h => h.alg === "SHA-512" && h.content === expected))
+                throw new Error("Verifier dependency missing or inconsistent in SBOM: " + purl);
+        }
+    }
     console.log(filename + " passed " + schema + " (SHA-256 verified)");
 }

@@ -161,11 +161,11 @@ function readErrorIndex(value: unknown): number | undefined {
 
 describe.each(supportedOCMFVersions)("OCMF version %s", version => {
 
-    test("parses deterministic randomized version data", async () => {
+    test(`${version} parses deterministic randomized version data`, async () => {
         await expectVersionDataToParse(version, true);
     });
 
-    test("parses the same version-specific data without FV", async () => {
+    test(`${version} parses the same version-specific data without FV`, async () => {
         await expectVersionDataToParse(version, false);
     });
 

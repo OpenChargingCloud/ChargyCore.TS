@@ -6,6 +6,7 @@ import schemaV3 from "@open-charging-cloud/chargy-core/verification-report-v3.sc
 import schemaV4 from "@open-charging-cloud/chargy-core/verification-report-v4.schema.json" with { type: "json" };
 import schemaV5 from "@open-charging-cloud/chargy-core/verification-report-v5.schema.json" with { type: "json" };
 import schemaV6 from "@open-charging-cloud/chargy-core/verification-report-v6.schema.json" with { type: "json" };
+import schemaV7 from "@open-charging-cloud/chargy-core/verification-report-v7.schema.json" with { type: "json" };
 import manifestSchema from "@open-charging-cloud/chargy-core/verification-evidence-package.schema.json" with { type: "json" };
 import manifestSchemaV2 from "@open-charging-cloud/chargy-core/verification-evidence-package-v2.schema.json" with { type: "json" };
 import applicationSchema from "@open-charging-cloud/chargy-core/application-identity.schema.json" with { type: "json" };
@@ -16,6 +17,7 @@ import quorumSchema from "@open-charging-cloud/chargy-core/long-term-verificatio
 import unsignedSchema from "@open-charging-cloud/chargy-core/long-term-verification-v4.schema.json" with { type: "json" };
 import decisionSchema from "@open-charging-cloud/chargy-core/verification-decision-log.schema.json" with { type: "json" };
 import decisionSchemaV2 from "@open-charging-cloud/chargy-core/verification-decision-log-v2.schema.json" with { type: "json" };
+import decisionSchemaV3 from "@open-charging-cloud/chargy-core/verification-decision-log-v3.schema.json" with { type: "json" };
 import { createVerificationReport, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          applicationArtifact, applicationIdentityContext, evidencePackageContextV2, evidenceEndorsementContext,
          createEvidenceEndorsement, verifyEvidenceEndorsements, verificationReportContextV6,
@@ -38,8 +40,8 @@ if (!("status" in result) || result.status !== SessionVerificationResult.NoCharg
 
 const data = new TextEncoder().encode(JSON.stringify(signedEVRecord));
 const report: IVerificationReport = await createVerificationReport([{ name: "ev.json", data }]);
-if (longTermSchema.type !== "object" || !schemaV4.anyOf.length || schemaV5.anyOf.length !== 6 || schemaV6.anyOf.length !== 6 ||
-    manifestSchema.type !== "object" || decisionSchema.type !== "object" || decisionSchemaV2.type !== "object" ||
+if (longTermSchema.type !== "object" || !schemaV4.anyOf.length || schemaV5.anyOf.length !== 6 || schemaV6.anyOf.length !== 6 || schemaV7.anyOf.length !== 6 ||
+    manifestSchema.type !== "object" || decisionSchema.type !== "object" || decisionSchemaV2.type !== "object" || decisionSchemaV3.type !== "object" ||
     schema.type !== "object" || schemaV2.type !== "object" || schemaV3.type !== "object" ||
     !verificationReportContextV6.endsWith("/v6") || typeof collectSessionDeclaredDCCs !== "function" ||
     decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report)).sessions[0]?.dimensions.ev !== "warning")

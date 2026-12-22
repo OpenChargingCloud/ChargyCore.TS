@@ -123,7 +123,7 @@ describe("CryptoUtils", () => {
         { algorithm: "ML-DSA-65" as const, publicKeyLength: 1952, signatureLength: 3309 }
     ])("ECDSA lifecycle copied to $algorithm", ({ algorithm, publicKeyLength, signatureLength }) => {
 
-        test("re-signs the canonical ECDSA payload", async () => {
+        test(`${algorithm} re-signs the canonical ECDSA payload`, async () => {
 
             const keyPair = generateSignatureKeyPair(algorithm);
             const message: SignedJSONMessage = {
@@ -153,7 +153,7 @@ describe("CryptoUtils", () => {
 
         });
 
-        test("keeps two re-signatures independent of the signatures array", async () => {
+        test(`${algorithm} keeps two re-signatures independent of the signatures array`, async () => {
 
             const keyPair1 = generateSignatureKeyPair(algorithm);
             const keyPair2 = generateSignatureKeyPair(algorithm);
@@ -169,7 +169,7 @@ describe("CryptoUtils", () => {
 
         });
 
-        test("rejects the same payload manipulation as the ECDSA test", async () => {
+        test(`${algorithm} rejects the same payload manipulation as the ECDSA test`, async () => {
 
             const keyPair = generateSignatureKeyPair(algorithm);
             const message: SignedJSONMessage = { a: 1, b: 2 };

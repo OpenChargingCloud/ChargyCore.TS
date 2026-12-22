@@ -21,14 +21,26 @@ The packed guides need the matching source checkout for links to code and tests.
 
 `selection.linked` counts a Node test once even if it supports several
 requirements. Inspect `selection.suites[].unmapped` for the remaining titles
-and their actual statuses. Passing an unlinked test provides no specific
-matrix claim. `CHARGY-BSM-001` through `003` separate unit codes, scales and
+and their actual statuses. Each technical exclusion needs an exact file,
+title and reason in [test-exclusions.json](test-exclusions.json). The evidence
+check rejects unclassified, duplicated, stale or skipped entries. An exclusion
+does not satisfy a requirement. `CHARGY-BSM-001` through `003` separate unit codes, scales and
 field structure. `CHARGY-ENERGY-002` and `003` cover unit conflicts and the
 six comparison operators at the limit.
 
 Before signing, the [audit preview](SoftwareAudit.md) checks declared
 sources, tests and vectors against the source inventory. Each static npm
 file must have the same SHA-256 digest in the snapshot and build manifest.
+
+### Comparing reports between runtimes
+
+`CHARGY-REPORT-002` checks input views and timestamp binding in Node.
+Run `npm run build` and `npm run test:browser` for the additional comparison
+between packed Node and Chromium entries. Check `evidence/audit-browser.json`
+for the nine cases and `evidence/report-parity.json` for the
+[portable vectors](VerificationReport.md#portable-test-vectors). Both
+runtimes verify the other runtime's ES384 signature against their local
+report. A filtered run produces no aggregate evidence.
 
 ### Tariff and cost provenance
 
@@ -132,7 +144,7 @@ flowchart TD
 ```
 
 **Scope of separation**
-- The GUI renders verification results. XML import in `src/chargy.ts` uses `DOMParser` and the browser [QR adapter](../src/qrcode/browser.ts) uses canvas. The [bundle test](../tests/build/bundle-conditions.test.js) checks `dist/node/index.js` for `innerHTML`, `document.createElement` and `requestFullscreen`.
+- The GUI renders verification results. XML import in `src/FormatDetection.ts` uses `DOMParser` and the browser [QR adapter](../src/qrcode/browser.ts) uses canvas. The [bundle test](../tests/build/bundle-conditions.test.js) checks `dist/node/index.js` for `innerHTML`, `document.createElement` and `requestFullscreen`.
 - [IMeasurementDetailModel](../src/MeasurementDetails.ts) uses TypeScript `readonly` properties. OCMF includes label resolvers. The [verification report](VerificationReport.md) stores a separate frozen snapshot for machine processing.
 - `ChargyCore.TS` never attaches DOM nodes to measurement or session objects (no `GUI` property on `IChargingSession`); presentation mapping is maintained externally via `SessionElementRegistry` (`WeakMap`) in `ChargyGUI.TS`.
 - `ChargyCore.TS` makes **no trust-anchor decisions** (no root CA store, no persistent PKI database); it verifies purely mathematically against the public key supplied in the record or explicitly handed in by the caller.
@@ -151,14 +163,32 @@ Review the following modules and any shared functions from B and C used by the v
 | **Signed Measurement Formats** | `src/OCMF.ts`, `src/Alfen.ts`, `src/BSMCrypt01.ts`, `src/chargeIT.ts`, `src/chargePoint.ts`, `src/EDL40.ts`, `src/EMHCrypt01.ts`, `src/GDFCrypt01.ts`, `src/Mennekes.ts`, `src/PCDF.ts` | Parsing signed payloads, reconstructing hash inputs, cryptographic signature verification, meter reading and status evaluation (including disjoint 64-bit serialization `SetUInt64D`/`SetInt64D` and strict duplicate JSON key rejection in OCMF) |
 | **Legal Metrology Envelopes & Plausibility** | `src/SAFE_XML.ts`, `src/PTBContainer.ts`, `src/MeterKeyVerification.ts`, `validationRules.json` | SAFE XML processing, PTB OCMF container, authoritative meter-key binding, plausibility rules (energy/time/power bounds; `1500 kWh` e-truck limit as non-metrological warning) |
 | **Metrological Data Models & Helpers** | `src/interfaces/IChargeTransparencyRecord.ts`, `src/interfaces/chargyInterfaces.ts`, `src/interfaces/chargyLib.ts` | Faithful data structures (`IChargeTransparencyRecord`, `IChargingSession`, `IMeasurement`, `IMeasurementValue`, verification results), UTC timestamp parsing, strict 64-bit encoders, RFC 8259 duplicate-key scanner, hash utilities |
-| **Dispatch and shared verification paths** | `src/chargy.ts`, `src/SessionVerification.ts`, `src/EnergyQuantities.ts`, `src/LiveLinkPublicKeys.ts` | Verifier selection, key conflicts, session verdict and plausibility, conversion to joules and `readPublicKey` for caller-authorized keys |
+| **Dispatch and shared verification paths** | `src/chargy.ts`, `src/RecordVerification.ts`, `src/RecordIndex.ts`, `src/SessionVerification.ts`, `src/EnergyQuantities.ts`, `src/LiveLinkPublicKeys.ts` | Verifier selection, key conflicts, session verdict and plausibility, conversion to joules and `readPublicKey` for caller-authorized keys |
+
+For [report v7](VerificationReport.md#audit-profile-v7), change only the
+outer price of the Alfen fixture. The field digest must change while both
+meter readings remain valid. Compare `software.components` to the authenticated
+build manifest and the package URLs to CycloneDX. Compute the trust pin from
+local inputs with `evidencePolicySha256`. Test a different evaluation time
+and an unapproved pin. Check the v3 decision pointers and VEP replay.
+The archived software and policy fields are claims until independently checked.
+
+For an [import review](SoftwareArchitecture.md#import-and-verification-boundaries),
+trace a receipt from `ImportScopes.ts` and `ImportKeys.ts` through
+`FormatDetection.ts` to `RecordVerification.ts`. For live links,
+`LiveLinkImport.ts` checks the document and log messages before optional
+meter verification. `CTRMerge.ts` combines results only after each record
+has been checked. Use `ImportIsolation.tests.ts` to check original bytes,
+key conflicts and archive depth. The sixth GZIP layer must fail and a new
+call with five layers must succeed. Decision logs retain `chargy.ts` as the
+stable public entry point.
 
 #### Layer B — Container & Convenience Layer
 These modules select documents and pass original data, keys and metadata to the verifiers. Check which fields the signature covers and which originate in the container.
 
 | Domain | Source Files | Responsibility & Security Boundaries |
 |---|---|---|
-| **Format Detection & Archive Extraction** | `src/chargy.ts`, `src/XMLContainer.ts`, `src/OCPI.ts` | Detection of JSON/XML/OCMF/PCDF/ZIP/TAR/GZIP/BZIP2/PDF/A-3; per-call isolated `RecordIndex` (use the returned record for concurrent calls); hard DoS limits: `MAX_ARCHIVE_NESTING_DEPTH = 5`, `MAX_ARCHIVE_ENTRIES = 1000`, `MAX_DECOMPRESSED_BYTES = 50 MiB` (including streaming BZIP2 abort & STORED ZIP length checks); `resolveURLs = false` secure default |
+| **Format Detection & Archive Extraction** | `src/FormatDetection.ts`, `src/ArchiveExtraction.ts`, `src/ImportMedia.ts`, `src/XMLContainer.ts`, `src/OCPI.ts` | Detection of JSON/XML/OCMF/PCDF/ZIP/TAR/GZIP/BZIP2/PDF/A-3; per-call isolated `RecordIndex` (use the returned record for concurrent calls); hard DoS limits: `MAX_ARCHIVE_NESTING_DEPTH = 5`, `MAX_ARCHIVE_ENTRIES = 1000`, `MAX_DECOMPRESSED_BYTES = 50 MiB` (including streaming BZIP2 abort & STORED ZIP length checks); `resolveURLs = false` secure default |
 | **PDF/A-3 Attachment Extraction** | `src/pdfjs/browser.ts`, `src/pdfjs/node.ts`, `src/pdfjs/runtime.ts` | Extraction of embedded `.chargy`, `.xml`, `.json`, and `.csv` attachments from PDF/A-3 invoices via `pdfjs-dist` (`#pdfjs-runtime`, clean browser vs. Node-legacy split, fail-closed handling of corrupted PDFs) |
 | **QR Code Extraction** | `src/qrCodeReader.ts`, `src/qrcode/browser.ts`, `src/qrcode/node.ts`, `src/qrcode/runtime.ts`, `src/qrcode/types.ts` | Decoding QR code images (PNG/JPEG/SVG) via `jsqr` (`#qrcode-runtime`, optional `@napi-rs/canvas` / `pngjs` / `jpeg-js` in Node) |
 | **Public Key Files, URLs & Localization** | `src/interfaces/IPublicKeyInfo.ts`, `src/interfaces/IURL.ts`, `i18n.json`, `src/index.ts`, `src/declarations.d.ts` | Standalone public-key file detection, URL validation (`is-url-superb`), multilingual message catalog |
@@ -239,9 +269,9 @@ References include [WELMEC Guide 7.2:2025](https://www.welmec.org/welmec/documen
 | EU CRA Requirement | Technical Implementation in `ChargyCore.TS` | Verification Evidence |
 |---|---|---|
 | **Annex I Part I (1) — Security-by-Design, No Known Exploitable Vulnerabilities** | Zero `elliptic` (CVE-burdened), zero `asn1.js`, zero `moment`; uses audited `@noble/*` libraries, dedicated strict zero-dependency ASN.1 DER parser (`src/ASN1.ts`), lockfile-pinned dependencies | `npm audit --omit=dev --audit-level=high` in CI (`supply-chain-audit`); [`package-lock.json`](../package-lock.json) |
-| **Annex I Part I (2)(a)/(b) — Secure-by-Default Configuration** | `resolveURLs = false` by default; no silent fallbacks for unknown curves or algorithms; strict fail-closed rejection | [`src/chargy.ts`](../src/chargy.ts), [`tests/SimpleURLs.tests.ts`](../tests/SimpleURLs.tests.ts), [`tests/OCMFModernSignatures.tests.ts`](../tests/OCMFModernSignatures.tests.ts) |
+| **Annex I Part I (2)(a)/(b) — Secure-by-Default Configuration** | `resolveURLs = false` by default; no silent fallbacks for unknown curves or algorithms; strict fail-closed rejection | [`src/FormatDetection.ts`](../src/FormatDetection.ts), [`tests/SimpleURLs.tests.ts`](../tests/SimpleURLs.tests.ts), [`tests/OCMFModernSignatures.tests.ts`](../tests/OCMFModernSignatures.tests.ts) |
 | **Annex I Part I (2)(e)/(f) — Integrity & Confidentiality** | Verification flows operate read-only on public keys; canonical JSON serialization (RFC 8785); strict EdDSA (`zip215: false`); duplicate JSON key rejection | [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts), [`tests/CanonicalJSON.test.ts`](../tests/CanonicalJSON.test.ts), [`tests/AdversarialSecurity.tests.ts`](../tests/AdversarialSecurity.tests.ts) |
-| **Annex I Part I (2)(g)/(i) — Availability & DoS Hardening** | Hard archive limits: depth `<= 5`, entries `<= 1000`, size `<= 50 MiB`; streaming abort for GZIP & BZIP2 | [`src/chargy.ts`](../src/chargy.ts), [`tests/SecurityHardening.tests.ts`](../tests/SecurityHardening.tests.ts), [`tests/AdversarialSecurity.tests.ts`](../tests/AdversarialSecurity.tests.ts) |
+| **Annex I Part I (2)(g)/(i) — Availability & DoS Hardening** | Hard archive limits: depth `<= 5`, entries `<= 1000`, size `<= 50 MiB`; streaming abort for GZIP & BZIP2 | [`src/ArchiveExtraction.ts`](../src/ArchiveExtraction.ts), [`tests/SecurityHardening.tests.ts`](../tests/SecurityHardening.tests.ts), [`tests/AdversarialSecurity.tests.ts`](../tests/AdversarialSecurity.tests.ts) |
 | **Annex I Part I (2)(j) — Attack Surface Minimization** | Separate rendering, bundle checks for selected DOM operations, strict TypeScript and ESLint | [`tests/build/bundle-conditions.test.js`](../tests/build/bundle-conditions.test.js), [`eslint.config.js`](../eslint.config.js) |
 | **Annex I Part II (1) — Machine-Readable SBOM** | Deterministic generation of **CycloneDX 1.6** (`sbom.cdx.json`) **and** **SPDX 2.3** (`sbom.spdx.json`) resolved from the root `package.json` dependency graph (including optional runtime packages such as `pngjs`), with spec-compliant hash identifiers (`SHA-512` in CycloneDX, `SHA512` in SPDX), PURLs, licenses, dependency graph, automated structural + `SOURCE_DATE_EPOCH` determinism checks, and offline validation against the SHA-256-pinned official schemas (`schemas/`) | [`scripts/generate-sbom.mjs`](../scripts/generate-sbom.mjs), [`scripts/validate-sboms.mjs`](../scripts/validate-sboms.mjs), [`tests/build/bundle-conditions.test.js`](../tests/build/bundle-conditions.test.js), CI job `supply-chain-audit` |
 | **Annex I Part II (2)/(5) & Art. 14 — Vulnerability Handling & Notification Readiness** | Confidential reporting via GitHub Private Vulnerability Reporting and PGP (`0xC6CBE6A4`); clear supported-version table (`>= 0.23.0` only). When integrated into commercial products, the versioning and advisory structure supports **24h early warning / 72h notification** to ENISA/CSIRT under Art. 14 CRA | [`SECURITY.md`](../SECURITY.md), [`CHANGELOG.md`](../CHANGELOG.md) |
@@ -304,7 +334,7 @@ Charge Point Operators (CPOs), municipal utilities, and energy suppliers fall un
 Run `npm run test:node -- tests/ImportIsolation.tests.ts tests/EnergyNormalization.tests.ts tests/PublicKeyEvidence.tests.ts tests/OCMFComposite.tests.ts`.
 
 1. Compare `signed-reading.json` alone, alongside an unrelated CTR and in
-   reverse order. [Chargy](../src/chargy.ts) builds a separate meter index
+   reverse order. [RecordIndex](../src/RecordIndex.ts) builds a separate meter index
    for each record. [CTRSource](../src/CTRSource.ts) associates receipts
    with their original document by object identity. Check the pipeline,
    issuer, external pins, signature and countersignature independently.
@@ -440,11 +470,11 @@ Run `npm run test:node -- tests/VerificationReport.tests.ts`. The [tests](../tes
 |---|---|---|---|
 | **Strict ASN.1 DER Decoding** | PTB-A 50.7, EU CRA Annex I | [`src/ASN1.ts`](../src/ASN1.ts) (`decodeDERSubjectPublicKeyInfo`, `decodeDERECDSASignature`) | [`tests/ASN1.tests.ts`](../tests/ASN1.tests.ts), [`tests/CoreBranchCoverage.tests.ts`](../tests/CoreBranchCoverage.tests.ts) (valid SPKI/ECDSA DER; rejection of trailing bytes, non-minimal lengths, indefinite length, negative/redundant zero integers, non-minimal OIDs) |
 | **Canonical JSON & Signature Primitives** | WELMEC 7.2, EU CRA Annex I | [`src/interfaces/CryptoUtils.ts`](../src/interfaces/CryptoUtils.ts), [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts) | [`tests/CanonicalJSON.test.ts`](../tests/CanonicalJSON.test.ts), [`tests/CryptoUtils.test.ts`](../tests/CryptoUtils.test.ts), [`tests/CoreBranchCoverage.tests.ts`](../tests/CoreBranchCoverage.tests.ts) (RFC 8785 sorting/numbers, ECDSA/EdDSA/ML-DSA sign+verify, rejection of malformed keys/signatures) |
-| **Archive Bomb Protection, Duplicate-JSON-Key Rejection & Adversarial Fuzzing** | EU CRA Annex I Part I (2)(g)/(i)/(j), EU NIS2 Art. 21 | [`src/chargy.ts`](../src/chargy.ts) (`MAX_ARCHIVE_NESTING_DEPTH`, `MAX_ARCHIVE_ENTRIES`, `MAX_DECOMPRESSED_BYTES`, `decodeBzip2WithinLimit`), [`src/interfaces/chargyLib.ts`](../src/interfaces/chargyLib.ts) (`parseJSONWithoutDuplicateKeys`), [`src/OCMF.ts`](../src/OCMF.ts) | [`tests/SecurityHardening.tests.ts`](../tests/SecurityHardening.tests.ts), [`tests/AdversarialSecurity.tests.ts`](../tests/AdversarialSecurity.tests.ts) (streaming GZIP & BZIP2 bombs > 50 MiB, lied STORED ZIP headers, ZIP > 1000 entries, nesting depth > 5, plain & Unicode-escaped duplicate JSON keys in signed OCMF, prototype pollution, corrupted ZIP/TAR/PDF/QR/XML files, 500+ seeded fuzz mutations across ASN.1/OCMF/Alfen/PCDF) |
+| **Archive Bomb Protection, Duplicate-JSON-Key Rejection & Adversarial Fuzzing** | EU CRA Annex I Part I (2)(g)/(i)/(j), EU NIS2 Art. 21 | [`src/ArchiveExtraction.ts`](../src/ArchiveExtraction.ts) (`MAX_ARCHIVE_NESTING_DEPTH`, `MAX_ARCHIVE_ENTRIES`, `MAX_DECOMPRESSED_BYTES`, `decodeBzip2WithinLimit`), [`src/interfaces/chargyLib.ts`](../src/interfaces/chargyLib.ts) (`parseJSONWithoutDuplicateKeys`), [`src/OCMF.ts`](../src/OCMF.ts) | [`tests/SecurityHardening.tests.ts`](../tests/SecurityHardening.tests.ts), [`tests/AdversarialSecurity.tests.ts`](../tests/AdversarialSecurity.tests.ts) (streaming GZIP & BZIP2 bombs > 50 MiB, lied STORED ZIP headers, ZIP > 1000 entries, nesting depth > 5, plain & Unicode-escaped duplicate JSON keys in signed OCMF, prototype pollution, corrupted ZIP/TAR/PDF/QR/XML files, 500+ seeded fuzz mutations across ASN.1/OCMF/Alfen/PCDF) |
 | **Presentation separation** | WELMEC 7.2 (Software Separation), EU CRA Annex I | [`src/ACrypt.ts`](../src/ACrypt.ts), [`src/MeasurementDetails.ts`](../src/MeasurementDetails.ts), [`src/chargy.ts`](../src/chargy.ts) | [`tests/build/bundle-conditions.test.js`](../tests/build/bundle-conditions.test.js) (no `innerHTML`/`document.createElement`/`requestFullscreen` in `dist/node/index.js`, LF-only & no host paths), [`tests/SecurityHardening.tests.ts`](../tests/SecurityHardening.tests.ts), [`tests/CoreBranchCoverage.tests.ts`](../tests/CoreBranchCoverage.tests.ts), [`tests/browser/browser-entry.test.js`](../tests/browser/browser-entry.test.js) |
 | **Timestamps & Timezone Accuracy** | PTB-A 50.7 (Time values) | [`src/interfaces/chargyLib.ts`](../src/interfaces/chargyLib.ts) (`parseUTC`, `parseTimestamp`, `formatDuration`) | [`tests/Timestamps.tests.ts`](../tests/Timestamps.tests.ts) (UTC, offsets, DST, malformed date strings) |
-| **Public Key Files, URLs & Data Structures** | WELMEC 7.2 | [`src/interfaces/IPublicKeyInfo.ts`](../src/interfaces/IPublicKeyInfo.ts), [`src/interfaces/IURL.ts`](../src/interfaces/IURL.ts), [`src/chargy.ts`](../src/chargy.ts) | [`tests/PublicKeyFiles.tests.ts`](../tests/PublicKeyFiles.tests.ts), [`tests/SimpleURLs.tests.ts`](../tests/SimpleURLs.tests.ts), [`tests/chargyInterfaces.tests.ts`](../tests/chargyInterfaces.tests.ts), [`tests/MetrologicalTypes.tests.ts`](../tests/MetrologicalTypes.tests.ts), [`tests/data-structures.test.ts`](../tests/data-structures.test.ts) |
-| **Per-Call Isolation, 64-Bit Bounds, Energy Plausibility (1500 kWh / BSM / Negative Deltas) & Merge Key Conflicts** | PTB-A 50.7, WELMEC 7.2 | [`src/chargy.ts`](../src/chargy.ts) (`RecordIndex`, `assessTotalEnergy`), [`src/EnergyQuantities.ts`](../src/EnergyQuantities.ts) (`stationEnergyDirection`), [`src/interfaces/chargyLib.ts`](../src/interfaces/chargyLib.ts) (`SetUInt64D`, `SetInt64D`), [`validationRules.json`](../validationRules.json) | [`tests/chargyInterfaces.tests.ts`](../tests/chargyInterfaces.tests.ts) (parallel imports, CTR merge), [`tests/ALFEN.tests.ts`](../tests/ALFEN.tests.ts) (`signed-negative-scale.alfen`), [`tests/EDL40.tests.ts`](../tests/EDL40.tests.ts), [`tests/CoreBranchCoverage.tests.ts`](../tests/CoreBranchCoverage.tests.ts) (`-1` vs. `2^64-1`, BSM & negative-delta plausibility, meter-key conflict) |
+| **Public Key Files, URLs & Data Structures** | WELMEC 7.2 | [`src/interfaces/IPublicKeyInfo.ts`](../src/interfaces/IPublicKeyInfo.ts), [`src/interfaces/IURL.ts`](../src/interfaces/IURL.ts), [`src/FormatDetection.ts`](../src/FormatDetection.ts) | [`tests/PublicKeyFiles.tests.ts`](../tests/PublicKeyFiles.tests.ts), [`tests/SimpleURLs.tests.ts`](../tests/SimpleURLs.tests.ts), [`tests/chargyInterfaces.tests.ts`](../tests/chargyInterfaces.tests.ts), [`tests/MetrologicalTypes.tests.ts`](../tests/MetrologicalTypes.tests.ts), [`tests/data-structures.test.ts`](../tests/data-structures.test.ts) |
+| **Per-Call Isolation, 64-Bit Bounds, Energy Plausibility (1500 kWh / BSM / Negative Deltas) & Merge Key Conflicts** | PTB-A 50.7, WELMEC 7.2 | [`src/RecordVerification.ts`](../src/RecordVerification.ts), [`src/CTRMerge.ts`](../src/CTRMerge.ts) (`RecordIndex`, `assessTotalEnergy`), [`src/EnergyQuantities.ts`](../src/EnergyQuantities.ts) (`stationEnergyDirection`), [`src/interfaces/chargyLib.ts`](../src/interfaces/chargyLib.ts) (`SetUInt64D`, `SetInt64D`), [`validationRules.json`](../validationRules.json) | [`tests/chargyInterfaces.tests.ts`](../tests/chargyInterfaces.tests.ts) (parallel imports, CTR merge), [`tests/ALFEN.tests.ts`](../tests/ALFEN.tests.ts) (`signed-negative-scale.alfen`), [`tests/EDL40.tests.ts`](../tests/EDL40.tests.ts), [`tests/CoreBranchCoverage.tests.ts`](../tests/CoreBranchCoverage.tests.ts) (`-1` vs. `2^64-1`, BSM & negative-delta plausibility, meter-key conflict) |
 | **Packed Consumer Verification (`NodeNext` & Chromium E2E)** | WELMEC 7.2, EU CRA Annex I | [`scripts/test-packed-consumer.mjs`](../scripts/test-packed-consumer.mjs), [`tests/browser/consumer.mts`](../tests/browser/consumer.mts), [`tests/browser/browser-entry.test.js`](../tests/browser/browser-entry.test.js) | Installs the real `npm pack` tarball without source aliases, compiles & executes a strict `NodeNext` consumer (`skipLibCheck: false`), and verifies Alfen/SAFE XML, OCMF+publicKey, QR PNG, PDF/A-3 (`pdfjs-dist`), and Ed25519/ML-DSA-65 in headless Chromium |
 | **Systematic Branch Coverage & CI Gates in Core & CTR-EV Modules** | PTB-A 50.7, EU CRA Annex I, EU NIS2 Art. 21(2)(f) | 13 core modules (`src/ASN1.ts`, `src/SignatureCrypto.ts`, `src/ACrypt.ts`, `src/interfaces/secp224k1.ts`, `src/interfaces/CryptoUtils.ts`, `src/DocumentSignatures.ts`, `src/OCMF.ts`, `src/MeterKeyVerification.ts`, `src/LiveLinkPublicKeys.ts`, `src/PTBContainer.ts`, `src/PCDF.ts`, `src/SAFE_XML.ts`, `src/LiveSessionContinuity.ts`) + 9 CTR-EV modules (`src/EVSignaturePolicy.ts`, `src/ScheduledReadingVerification.ts`, `src/EnergyQuantities.ts`, `src/EVConfirmationVerification.ts`, `src/EVMeasurementVerification.ts`, `src/EVReconciliation.ts`, `src/EVClockAlignment.ts`, `src/EVMetrologicalCBOR.ts`, `src/EVDualCTRMerge.ts`), [`vitest.config.ts`](../vitest.config.ts) | [`tests/CoreBranchCoverage.tests.ts`](../tests/CoreBranchCoverage.tests.ts), [`tests/OCMFAndMeterKeyBranchCoverage.tests.ts`](../tests/OCMFAndMeterKeyBranchCoverage.tests.ts), [`tests/EVExtensionsM1.tests.ts`](../tests/EVExtensionsM1.tests.ts), [`tests/EVExtensionsM2.tests.ts`](../tests/EVExtensionsM2.tests.ts), [`tests/EVMetrologicalCBOR.tests.ts`](../tests/EVMetrologicalCBOR.tests.ts), [`tests/EVGoldenFixturesAndCoverage.tests.ts`](../tests/EVGoldenFixturesAndCoverage.tests.ts) — **22 mandatory per-file branch gates** (core: 82–95 %; CTR-EV/mCBOR/COSE: 72–85 %), enforced in CI (`npm run test:coverage`) |
 

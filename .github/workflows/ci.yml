@@ -135,6 +135,21 @@ jobs:
           path: |
             artifacts/*.xml
             artifacts/counterexamples/*.json
+            artifacts/report-parity.json
+
+  report-parity:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: test-results-*
+          path: results
+      - name: Compare verified Node and Chromium vectors across CI platforms
+        run: |
+          reference=results/test-results-ubuntu-node-24.11.0/report-parity.json
+          cmp "$reference" results/test-results-ubuntu-node-26/report-parity.json
+          cmp "$reference" results/test-results-windows-node-24/report-parity.json
 
   supply-chain-audit:
     # Verifies deterministic two-pass builds, SHA-256/SHA-512 artifact

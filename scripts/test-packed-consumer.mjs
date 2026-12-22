@@ -1,12 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { DOMParser } from "@oozcitak/dom";
+import { exportVectors, reportVectors } from "./report-vectors.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const artifacts = path.join(root, "artifacts");
 mkdirSync(artifacts, { recursive: true });
 const consumer = mkdtempSync(path.join(artifacts, "packed-consumer-"));
+const parity = path.join(artifacts, "report-parity.json");
+rmSync(parity, {force: true});
 
 try {
     const { name } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
@@ -47,6 +51,8 @@ try {
 
     for (const file of [
         "tests/browser/browser-entry.test.js",
+        "tests/browser/report-parity.js",
+        "tests/browser/report-parity.test.js",
         "tests/browser/consumer.mts",
         "tests/fixtures/CTR-EV/signed-reading.json",
         "tests/fixtures/CTR-EV/full-session-ctr-ev.json",
@@ -85,13 +91,39 @@ try {
     });
     execFileSync(process.execPath, ["tests/browser/consumer.mjs"], { cwd: consumer, stdio: "inherit" });
 
+    // The consumer resolves the Node export from the extracted tarball. Chromium
+    // resolves the browser export of that same installation through Vite.
+    globalThis.DOMParser = DOMParser;
+    const { evaluateVector, verifyEnvelope } = await import(pathToFileURL(path.join(consumer, "tests/browser/report-parity.js")));
+    const cases = [];
+    for (const vector of reportVectors()) {
+        if (!/^[a-z0-9-]+$/.test(vector.id) || cases.some(item => item.vector.id === vector.id))
+            throw new Error("Invalid or duplicate report vector ID " + vector.id);
+        const expected = await evaluateVector(vector, "node");
+        cases.push({vector, expected});
+    }
+    if (!cases.length) throw new Error("Missing report parity vectors");
+    writeFileSync(path.join(consumer, "node-reports.json"), JSON.stringify(cases));
+    const directory = path.relative(root, consumer).split(path.sep).join("/");
+
     execFileSync(process.execPath, [
         path.join(root, "node_modules/vitest/vitest.mjs"), "run", "--config", "vitest.browser.config.ts",
         "--browser", ...process.argv.slice(2)
     ], {
         cwd: root, stdio: "inherit",
-        env: { ...process.env, CHARGY_CONSUMER_DIR: path.relative(root, consumer).split(path.sep).join("/") }
+        env: { ...process.env, CHARGY_CONSUMER_DIR: directory, VITE_CHARGY_PARITY_DIR: directory }
     });
+    const filtered = process.argv.slice(2).some(arg => /^(?:-t|--testNamePattern)(?:=|$)/.test(arg));
+    for (const {vector, expected} of cases) {
+        const pathToEnvelope = path.join(consumer, vector.id + ".cose.hex");
+        if (filtered && !existsSync(pathToEnvelope)) continue;
+        const coseHex = readFileSync(pathToEnvelope, "utf8");
+        verifyEnvelope(vector.id, coseHex, "chromium", expected.reportJson);
+    }
+    if (!filtered) {
+        writeFileSync(parity, JSON.stringify(exportVectors(cases), null, 2) + "\n");
+        console.log("Verified", cases.length, "Node/Chromium report vectors and both COSE directions.");
+    }
 } finally {
     rmSync(consumer, { recursive: true, force: true });
 }

@@ -22,14 +22,19 @@ import { canonicalJSONStringify } from "./interfaces/CryptoUtils";
 import { SessionVerificationResult } from "./interfaces/chargyInterfaces";
 import { assessImportLimit } from "./EnergyQuantities";
 import {
-    parseVerificationReport, serializeVerificationReport, verificationReportContextV6,
+    parseVerificationReport, serializeVerificationReport, verificationReportContextV6, verificationReportContextV7,
     type IVerificationReport
 } from "./VerificationReportSchema";
 
 export const verificationDecisionLogContext = "https://open.charging.cloud/contexts/evqi/verificationDecisionLog/v1";
 export const verificationDecisionLogContextV2 = "https://open.charging.cloud/contexts/evqi/verificationDecisionLog/v2";
 
+export const verificationDecisionLogContextV3 = "https://open.charging.cloud/contexts/evqi/verificationDecisionLog/v3";
+
 const implementations = {
+    "Billing.Evidence": "CTRSource.ts",
+    "Software.Components": "VerificationProvenance.ts",
+    "Trust.Configuration": "VerificationProvenance.ts",
     "Record.Import": "chargy.ts",
     "Record.RejectedInputs": "chargy.ts",
     "Session.Format": "SessionVerification.ts",
@@ -77,7 +82,7 @@ export interface IVerificationDecision {
 }
 
 export interface IVerificationDecisionLog {
-    readonly "@context": typeof verificationDecisionLogContext | typeof verificationDecisionLogContextV2;
+    readonly "@context": typeof verificationDecisionLogContext | typeof verificationDecisionLogContextV2 | typeof verificationDecisionLogContextV3;
     readonly reportSha256: string;
     readonly policySha256: string;
     readonly decisions: readonly IVerificationDecision[];
@@ -103,9 +108,18 @@ export function createVerificationDecisionLog(input: IVerificationReport): IVeri
     add("Record.Import", report.importStatus, ["/importStatus", "/inputs", "/recordWarningCount", "/recordErrorCount"]);
     add("Record.RejectedInputs", String(report.invalidDataSetCount), ["/invalidDataSetCount", "/inputs"],
         report.invalidDataSetCount === 0 ? "NO_REJECTIONS_REPORTED" : "REJECTED_INPUTS");
-    const isV6 = report["@context"] === verificationReportContextV6;
+    const audit = report["@context"] === verificationReportContextV7;
+    const isV6 = audit || report["@context"] === verificationReportContextV6;
+    if (audit) {
+        add("Software.Components", "reported", ["/software/components"], "BUILD_INPUTS_RECORDED");
+        add("Trust.Configuration", "reported", ["/policy/trust", "/policySha256"], "LOCAL_POLICY_RECORDED");
+    }
     report.sessions.forEach((session, i) => {
         const s = "/sessions/" + String(i);
+        session.costEvidence?.forEach((item, index) => {
+            add("Billing.Evidence", item.verification, [s + "/costEvidence/" + String(index), "/inputs"],
+                item.meterSignature === "not-covered" ? "OUTSIDE_METER_SIGNATURE" : "BILLING_NOT_EVALUATED");
+        });
         const d = s + "/dimensions";
         const dim = session.dimensions;
         if (isV6 && session.dccVerification !== undefined) {
@@ -204,7 +218,7 @@ export function createVerificationDecisionLog(input: IVerificationReport): IVeri
                     ? "PLAUSIBILITY_OVERRIDE" : "STATUS_DIFFERS");
     });
     return Object.freeze({
-        "@context": isV6 ? verificationDecisionLogContextV2 : verificationDecisionLogContext,
+        "@context": audit ? verificationDecisionLogContextV3 : isV6 ? verificationDecisionLogContextV2 : verificationDecisionLogContext,
         reportSha256: bytesToHex(sha256(new TextEncoder().encode(json))),
         policySha256: report.policySha256, decisions: Object.freeze(decisions)
     });

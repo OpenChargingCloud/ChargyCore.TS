@@ -91,6 +91,8 @@ export { wwcpStationProofContext, wwcpHistoricalProofContext, createWWCPPOIEvide
 export type { IEmbeddedEvidencePolicy, IProofCheck, MeterKeyPolicy } from "./EmbeddedEvidence";
 export type { IMeterKeyTrustPolicy, IMeterKeyEvidence, IMeterKeySource, IMeterKeyDocumentCheck, MeterKeyTrustStatus } from "./MeterKeyTrust";
 export * from "./VerificationReportSchema";
+export { verifyReportComponents, type IVerificationInventory, type IVerificationComponents,
+    type IVerificationTrustProfile, type ICostEvidence } from "./VerificationProvenance";
 export { verificationReportContentType, encodeVerificationReportToMcbor, decodeVerificationReportMcbor,
          signVerificationReportCose, verifyVerificationReportCose, type VerificationReportCoseResult } from "./VerificationReportCose";
 export {

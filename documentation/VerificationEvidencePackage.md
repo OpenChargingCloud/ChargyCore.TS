@@ -218,6 +218,15 @@ returns canonical JSON. `verifyVerificationDecisionLog(json, report)` compares
 that exact string to the regenerated log. It assumes a valid report and does
 not authenticate it. In a signed VEP the manifest covers the log directly.
 
+Reports v7 emit [decision log v3](../schemas/verification-decision-log-v3.schema.json).
+It adds `Billing.Evidence`, `Software.Components` and `Trust.Configuration`.
+Set `verification.reportVersion` to `7` at package creation. The manifest
+keeps only the software name and version. Component hashes remain inside the
+report, whose bytes are bound by the manifest. The decoder compares the v7
+configuration digest with the exact archived policy bytes. For replay,
+supply a local policy or an independently approved digest. Never take the
+approval pin from the package itself.
+
 Reports v1 through v5 emit `VerificationDecisionLog` v1
 ([schema](../schemas/verification-decision-log-v1.schema.json)). Reports v6 emit
 `VerificationDecisionLog` v2
