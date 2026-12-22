@@ -42,7 +42,7 @@ im Build-Manifest haben.
 `CHARGY-REPORT-002` prüft die Reproduzierbarkeit bei unterschiedlichen
 Puffersichten und die Zeitbindung des Entscheidungsprotokolls in Node.
 Der zusätzliche Lauf mit `npm run build` und `npm run test:browser` prüft
-die Node- und Browser-Einstiegspunkte desselben npm-Archivs. Neun Fälle
+die Node- und Browser-Einstiegspunkte desselben npm-Archivs. Elf Fälle
 decken unter anderem die exakte 648,4-Wh-Grenze, eine ungültige EDL-Signatur,
 historische Schlüssel, hybride POI-Nachweise und DCCs mit und ohne
 Laborvertrauen ab. Beide Laufzeiten prüfen die ES384-Signatur der jeweils
@@ -54,6 +54,31 @@ in `evidence/report-parity.json` enthalten Originalbytes, Prüfkonfiguration,
 Sollwerte, kanonisches JSON, mCBOR, Entscheidungsprotokoll und SHA-256-Werte.
 Bei Abweichungen werden der erste JSON Pointer oder die Byteposition sowie
 Soll- und Istwert ausgegeben. Ein gefilterter Lauf erzeugt keinen Gesamtnachweis.
+
+### Unabhängige Prüfung mit ChargyCore.NET
+
+Nach dem Browsertest führt `npm run test:differential` den Vergleich mit
+den [festgelegten .NET-Quellständen](VerificationReport.md#independent-differential-tests)
+aus. In `artifacts/report-differential.json` die SHA-256-Werte von Testkorpus,
+Assembly, Berichten und Entscheidungsprotokollen sowie die Werte an den
+angegebenen JSON Pointern prüfen. Ein erfolgreicher Lesetest bestätigt,
+dass .NET die TS-Berichte einlesen und die Protokolle rekonstruieren konnte.
+Erst `matched` bestätigt übereinstimmende Befunde aus den Originaldateien
+und der jeweiligen Prüfkonfiguration.
+
+Die manuell gestartete CI verwendet `npm run test:differential -- --baseline`.
+Auch ein erfolgreicher Regressionslauf kann `conformant: false` ergeben.
+Beim festgelegten .NET-Stand stimmen vier Fälle überein, drei weichen ab,
+vier werden noch nicht unterstützt. Vor jeder Änderung der Vergleichsbasis
+die Entscheidung zur ungültigen EDL-Signatur und beide POI-Nachweise prüfen.
+Das Ergebnis zusammen mit den passenden Vektoren gesondert archivieren.
+Es ist nicht Bestandteil des signierten Audit-ZIPs.
+
+Für den aktualisierten .NET-Stand `npm run test:differential -- --findings`
+verwenden. Die Werte `wireChecks`, `findingsMatch` und `conformant` getrennt
+auswerten. Das v7-Komponentenverzeichnis erlaubt ausschließlich TypeScript-
+Module und npm-Pakete. .NET prüft deshalb die originale v7-Kodierung und
+berechnet alle Felder außerhalb von `software` unabhängig neu.
 
 ### Herkunft von Tarif- und Kostenangaben
 

@@ -1,0 +1,15 @@
+{
+  "cases": [
+    {"id": "legacy-limit", "version": 1, "status": "matched"},
+    {"id": "edl-valid", "version": 1, "status": "matched"},
+    {"id": "edl-invalid", "version": 1, "status": "different", "changesSha256": "bea9c9a3ceeda8dee62a1a132beb5bac9d647c0e047f034368687020a524a5da"},
+    {"id": "historical-binding", "version": 2, "status": "matched"},
+    {"id": "poi-proof", "version": 3, "status": "different", "changesSha256": "1ec5b6403cfb1419efb01a9a7539088f337b43c536d4cc7f89b13f69c96542b4"},
+    {"id": "composite-poi", "version": 3, "status": "different", "changesSha256": "d0da699002c7ebe61ab32e1d0bb0f53261460e1fd87fc2e4d3ce5826fa82b38f"},
+    {"id": "ev-balance", "version": 4, "status": "matched"},
+    {"id": "dcc-no-anchor", "version": 6, "status": "unsupported"},
+    {"id": "dcc-overbilling", "version": 6, "status": "unsupported"},
+    {"id": "v7-dcc", "version": 7, "status": "unsupported"},
+    {"id": "v7-billing", "version": 7, "status": "unsupported"}
+  ]
+}

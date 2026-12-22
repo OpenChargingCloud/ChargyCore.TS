@@ -11,6 +11,14 @@ versions and are always listed first below.
 
 ### Added
 
+- Add a findings comparison for the updated .NET peer. Distinguish v7
+  findings and wire verification from native report production.
+
+- Compare fresh ChargyCore.NET reports with the eleven portable TypeScript
+  vectors. Check both producers' canonical JSON, mCBOR and decision logs,
+  replay a signed VEP and record unsupported profiles and finding differences
+  separately. Manual CI checks the reviewed regression baseline.
+
 - Opt in to Verification Report v7 and Decision Log v3 with `reportVersion: 7`.
   Record session billing provenance, verifier source hashes, locked dependency
   identities and versioned trust fingerprints. Bind the VEP policy and replay
@@ -30,8 +38,9 @@ versions and are always listed first below.
 
 ### Changed
 
-- Use `@vanaheimr/metrological-cbor` 0.14.0 directly. Keep the compatible
-  0.13.x resolution for COSE, DCC and WWCP-POI until their declared ranges change.
+- Update `@vanaheimr/cose` to 0.18.0 and share `@vanaheimr/metrological-cbor`
+  0.14.0 with ChargyCore. WWCP-POI 0.8.0 still uses COSE 0.17.0. Both
+  WWCP-POI and DCC retain their declared Metrological CBOR 0.13.x ranges.
 
 - Split the Chargy importer into archive and media handling, format and key
   detection, live links, source-local verification and CTR merging. The public

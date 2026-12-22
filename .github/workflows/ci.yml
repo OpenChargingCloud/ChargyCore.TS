@@ -151,6 +151,50 @@ jobs:
           cmp "$reference" results/test-results-ubuntu-node-26/report-parity.json
           cmp "$reference" results/test-results-windows-node-24/report-parity.json
 
+  differential:
+    # Independent verifier with its own SDK and source graph. The regression
+    # baseline records known gaps. Only the strict CLI can claim conformance.
+    if: github.event_name == 'workflow_dispatch'
+    needs: report-parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: test-results-ubuntu-node-24.11.0
+          path: artifacts
+      - name: Fetch pinned peer sources
+        run: |
+          checkout_peer() {
+            local directory="artifacts/dotnet-src/${1##*/}"
+            git init -q "$directory"
+            git -C "$directory" fetch --no-tags --depth=1 "https://github.com/$1.git" "$2"
+            git -C "$directory" checkout --detach "$2"
+          }
+          checkout_peer OpenChargingCloud/ChargyCore.NET 60651d8b06968a275ba885311f30164939fd9e53
+          checkout_peer Vanaheimr/Styx 4d5a165f4a3a693c8a05ea8b642d618b56fb8585
+          checkout_peer Vanaheimr/COSE.NET 685bfcac71569661c3ca8365cb99db83a2aea674
+          checkout_peer Vanaheimr/Hermod d6205122f34682c19d941494a8612e22dcd7c9ce
+          checkout_peer Vanaheimr/MetrologicalCBOR.NET b04572d8aa475f2652374073fe26f56a6c785351
+      - name: Check report differences against the reviewed baseline
+        run: npm run test:differential -- --baseline
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: report-differential
+          path: artifacts/report-differential.json
+          if-no-files-found: error
+
   supply-chain-audit:
     # Verifies deterministic two-pass builds, SHA-256/SHA-512 artifact
     # checksums, and CycloneDX 1.6 + SPDX 2.3 SBOM generation for PTB

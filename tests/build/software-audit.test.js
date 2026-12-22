@@ -13,7 +13,11 @@ test("preview includes declared schemas, suites and vectors byte for byte, exclu
     const suite = "tests/Future.tests.ts";
     const vector = "tests/fixtures/Future/new.json";
     const tracked = ["package.json", "documentation/audit-matrix.json"];
-    const extras = [schema, suite, vector, "tests/fixtures/Future/unrelated.json", "secret.pem", "sign-local.mjs"];
+    const peer = ["tests/differential/Program.cs", "tests/differential/ReportPeer.csproj",
+        "tests/differential/baseline.json", "scripts/differential.mjs", "scripts/test-differential.mjs",
+        "tests/build/differential.test.js"];
+    const extras = [schema, suite, vector, ...peer, "tests/differential/other.cs", "tests/fixtures/Future/unrelated.json",
+        "secret.pem", "sign-local.mjs"];
     const pkg = {files: ["dist", schema], exports: {"./future.schema.json": "./" + schema}};
     const row = {implementation: [], tests: [{file: suite}], fixtures: [vector]};
     const bytes = Buffer.from([0, 1, 255]);
@@ -21,8 +25,9 @@ test("preview includes declared schemas, suites and vectors byte for byte, exclu
         : path === tracked[1] ? Buffer.from(JSON.stringify({requirements: [row]})) : bytes;
     const snapshot = (paths, mode = "preview") => snapshotSources(mode, tracked, paths, read);
     const sources = snapshot(extras);
-    expect(sources.size).toBe(5);
+    expect(sources.size).toBe(5 + peer.length);
     const zip = unzipSync(packAudit(identity, sources));
+    for (const file of peer) expect(Buffer.from(zip["source/" + file])).toEqual(bytes);
     for (const required of [schema, suite, vector]) {
         expect(Buffer.from(zip["source/" + required])).toEqual(bytes);
         expect(() => snapshot(extras.filter(path => path !== required))).toThrow(required);

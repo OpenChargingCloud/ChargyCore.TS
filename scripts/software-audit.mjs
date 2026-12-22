@@ -132,10 +132,12 @@ export function snapshotSources(mode, tracked, extras, readSource) {
     const helpers = /^(?:tests\/(?:propertyHarness|meterTrustFixture)\.ts|tests\/build\/software-(?:audit|boundaries)\.test\.js|scripts\/(?:(?:sign-|verify-)?software-audit|software-boundaries)\.mjs|\.github\/workflows\/software-audit\.yml)$/;
     const classification = /^(?:documentation\/test-exclusions\.json|scripts\/component-inventory\.(?:mjs|d\.mts))$/;
     const parity = /^(?:tests\/browser\/report-parity(?:\.test)?\.js|tests\/build\/report-parity\.test\.js|scripts\/report-vectors\.mjs)$/;
+    const differential = /^(?:tests\/differential\/(?:Program\.cs|ReportPeer\.csproj|baseline\.json)|tests\/build\/differential\.test\.js|scripts\/(?:test-)?differential\.mjs)$/;
     for (const path of available) {
         if (helpers.test(path)) include(path, helpers);
         if (classification.test(path)) include(path, classification);
         if (parity.test(path)) include(path, parity);
+        if (differential.test(path)) include(path, differential);
     }
     return files;
 }

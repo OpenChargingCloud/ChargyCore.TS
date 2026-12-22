@@ -145,6 +145,68 @@ vector in ChargyConformanceTests or ChargyCore.NET:
    changes the report digest and the decision log. These generated TypeScript
    references alone cannot establish independent conformance.
 
+### Independent differential tests
+
+Run `npm run build` and the unfiltered `npm run test:browser` first. Use
+Node 24.11+ and the .NET 11 SDK. Place clean sibling checkouts of
+`ChargyCore.NET`, `Styx`, `COSE.NET`, `Hermod` and `MetrologicalCBOR.NET`
+under `artifacts/dotnet-src/` or set `CHARGY_NET_ROOT` to their parent.
+The [manual CI job](../.github/workflows/ci.yml) lists the exact revisions
+and fetch commands. The build shares one MetrologicalCBOR project between
+Styx and COSE. Provision the SDK and NuGet dependencies before offline use.
+No .NET library ships in the npm package.
+
+`npm run test:differential` rechecks the corpus against the fixtures and a
+fresh Node run. The test adapter receives ordered input bytes, names,
+options, identifiers and requested versions. It generates fresh reports
+without reference findings. A separate .NET invocation reads the TS wire
+encodings for the supported profiles and verifies their decision logs.
+TS independently parses the .NET JSON, recodes it to mCBOR and reconstructs
+the log. Each log must bind its own producer's exact bytes. Only after these
+checks does the comparison omit the top-level software identity and the
+log's report digest. Policy hashes, evidence and decision operands remain
+in scope. Differences include both values and distinguish missing from null.
+
+The signed VEP v2 control uses the legacy energy limit, a fixture application
+identity and separate public test keys for manifest and report. The policy
+digest is computed from local options. The .NET replay must agree on policy
+and findings, retain its own producer identity, and reject each wrong key
+and a wrong policy pin. Authenticated application metadata alone cannot
+establish trust in the application.
+
+| Cases at ChargyCore.NET `60651d8` | Fresh comparison |
+|---|---|
+| Legacy 648.4 Wh limit, valid EDL, historical binding, EV balance | Matched |
+| Invalid EDL | Both reject the signature. TS reports total energy as `not-evaluated`, .NET as `plausible`. Check `Energy.TotalPlausibility` and `VERIFIER_NOT_VALID`. |
+| POI proof and composite POI | Both verify the key. .NET additionally pins the tree and checkpoint. Policy hashes, tree encoding, statement digests and validity fields differ. |
+| Two DCC v6 and two v7 cases | Unsupported by this .NET report API. No fallback to a lower version. |
+
+The strict command exits nonzero for any gap. The manual CI job checks
+`--baseline` against [the reviewed cases](../tests/differential/baseline.json).
+It compares IDs, versions, statuses and SHA-256 over UTF-8
+`JSON.stringify(case.changes)` for differing cases. Truncation, errors,
+new differences and resolved differences require review. The separate
+`artifacts/report-differential.json` always records the strict verdict.
+For ChargyConformanceTests retain this result and the exact
+`report-parity.json` identified by `corpusSha256`. These tests leave the
+published wire schemas unchanged.
+
+With the P2.5b .NET checkout under `CHARGY_NET_ROOT`, also place DCC.NET
+beside ChargyCore.NET and run `npm run test:differential -- --findings`.
+The updated peer reads all eleven JSON and mCBOR reports and regenerates
+their decision logs. For v6 it also produces its own report. The frozen v7
+inventory requires TypeScript paths and npm package identifiers. For v7
+the peer independently computes every field except `software` and returns
+these fields without a producer claim. The comparator rejects a software
+inventory in this response. The separate wire check still covers the
+original TS inventory and report digest.
+
+The resulting differential evidence v2 distinguishes `findings-matched`
+from `matched`. The findings command requires all wire checks and every
+non-software field to match. The strict command continues to require
+native report generation for every version. The baseline above applies to
+the pinned older peer. Neither mode changes a published report schema.
+
 ## Producer
 
 ```ts

@@ -37,10 +37,32 @@ file must have the same SHA-256 digest in the snapshot and build manifest.
 `CHARGY-REPORT-002` checks input views and timestamp binding in Node.
 Run `npm run build` and `npm run test:browser` for the additional comparison
 between packed Node and Chromium entries. Check `evidence/audit-browser.json`
-for the nine cases and `evidence/report-parity.json` for the
+for the eleven cases and `evidence/report-parity.json` for the
 [portable vectors](VerificationReport.md#portable-test-vectors). Both
 runtimes verify the other runtime's ES384 signature against their local
 report. A filtered run produces no aggregate evidence.
+
+### Independent verification with ChargyCore.NET
+
+After the packed comparison, run `npm run test:differential` with the
+[pinned .NET sources](VerificationReport.md#independent-differential-tests).
+Inspect `artifacts/report-differential.json`. Check the corpus and assembly
+SHA-256 digests, each producer's report and log hashes, and the values at
+the reported JSON Pointers. A successful wire check means .NET could read
+the TS report and reconstruct the log. Only `matched` means both verifiers
+also reached the same findings from the original files and policies.
+
+Manual CI runs `npm run test:differential -- --baseline`. A green regression
+run can still have `conformant: false`. On the pinned port, four cases match,
+three differ and four lack support. Review the invalid EDL decision and the
+two POI evidence records before changing any baseline. Archive this separate
+result with the matching vectors. It is not part of the signed audit ZIP.
+
+For the updated .NET checkout use `npm run test:differential -- --findings`.
+Review `wireChecks`, `findingsMatch` and `conformant` separately. Report v7
+allows only TypeScript modules and npm packages in its component inventory.
+The .NET comparison therefore checks the original v7 wire representation
+and independently recomputes all non-software fields.
 
 ### Tariff and cost provenance
 
