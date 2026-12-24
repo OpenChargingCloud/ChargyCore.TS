@@ -9,6 +9,16 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Added
+
+- **ChargyCore.NET can state its build in reports v7.** A report named
+  `ChargyCore.NET` lists its C# sources by repository and path and its packages
+  as `pkg:nuget/…`. Reports of chargy-core follow the same rules as before. Each
+  implementation is held to its own inventory: a v7 report named
+  `ChargyCore.NET` with `src/….ts` and `pkg:npm/…`, which the schema of 0.27.0
+  admitted although no build could produce it, is now refused. 0.27.0 rejects
+  v7 reports of ChargyCore.NET.
+
 ### Changed
 
 - CI no longer fails when GitHub has no macOS runner free. The macOS build runs

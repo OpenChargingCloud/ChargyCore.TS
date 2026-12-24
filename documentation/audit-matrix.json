@@ -3361,7 +3361,8 @@
         {
           "file": "tests/VerificationReport.tests.ts",
           "cases": [
-            "matches verifier source hashes and rejects inconsistent v7 inventories"
+            "matches verifier source hashes and rejects inconsistent v7 inventories",
+            "accepts C# sources and NuGet packages only from ChargyCore.NET in v7"
           ]
         }
       ]
