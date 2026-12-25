@@ -33,6 +33,7 @@ import {
 } from "@open-charging-cloud/chargy-core";
 import poiTrust from "./fixtures/VerificationReport/poi-trust.json";
 import historical from "./fixtures/VerificationReport/historical.key-policy.json";
+import { canonicalJSONBytes } from "../src/interfaces/CryptoUtils";
 import packageInfo from "../package.json";
 import packageLock from "../package-lock.json";
 import schema from "../schemas/verification-report-v1.schema.json";
@@ -352,6 +353,57 @@ describe("Audit profile v7", () => {
         const changed = serializeVerificationReport(report).replace(components?.packageLockSha256 ?? "", "0".repeat(64));
         expect(() => parseVerificationReport(changed)).toThrow(/component/i);
         expect((await createVerificationReport([], options)).software.components?.modules).toEqual([]);
+    });
+
+    test("accepts C# sources and NuGet packages only from ChargyCore.NET in v7", async () => {
+        const report = await createVerificationReport([input()], options);
+        const own = report.software.components;
+        if (!own) throw new Error("Missing components");
+        const contents = (text: string): string => sha256(text);
+        const sources = [
+            { path: "COSE.NET/COSE/COSESign1.cs", sha256: contents("a") },
+            { path: "ChargyCore.NET/ChargyCore/Audit/VerificationReport.cs", sha256: contents("b") },
+            { path: "ChargyCore.NET/ChargyCore/Formats/OCMF/OCMF.Types.cs", sha256: contents("c") }
+        ];
+        const dependencies = [
+            { purl: "pkg:nuget/BouncyCastle.Cryptography@2.7.0", integrity: "sha512-" + "A".repeat(86) + "==" },
+            { purl: "pkg:nuget/Newtonsoft.Json@13.0.4", integrity: "sha512-" + "B".repeat(86) + "==" }
+        ];
+        const build = { sourceTreeSha256: sha256(JSON.stringify(sources)), packageLockSha256: contents("packages.lock.json"), dependencies };
+        const write = (name: string, paths: readonly string[], packages: readonly { purl: string; integrity: string }[]): string => {
+            const inventory = {
+                ...build, dependencies: packages, bySession: [paths],
+                modules: paths.map(path => ({ path, sha256: sources.find(s => s.path === path)?.sha256 ?? contents(path) }))
+            };
+            const components = { ...inventory, sha256: sha256(canonicalJSONBytes(inventory)) };
+            return JSON.stringify({ ...report, software: { name, version: "0.1.0", components } });
+        };
+        const net = "ChargyCore.NET", core = "@open-charging-cloud/chargy-core";
+        const paths = sources.map(s => s.path);
+        const validate = new Ajv().compile(verificationReportSchemaV7);
+
+        const accepted = parseVerificationReport(write(net, paths, dependencies));
+        expect(validate(accepted)).toBe(true);
+        expect(verifyReportComponents(accepted, { ...build, sources })).toBe(true);
+        expect(verifyReportComponents(accepted, __CHARGY_COMPONENTS__)).toBe(false);
+        expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(accepted))).toEqual(accepted);
+        expect(verifyVerificationDecisionLog(serializeVerificationDecisionLog(createVerificationDecisionLog(accepted)), accepted)).toBe(true);
+        expect(await reproduceVerificationReport(accepted, [input()], {})).toBe(false);
+
+        // Digests are consistent in every case, so only the profile of the named implementation decides.
+        const ownPaths = own.bySession[0] ?? [];
+        expect(() => parseVerificationReport(write(core, ownPaths, own.dependencies))).not.toThrow();
+        for (const refused of [
+            write(core, paths, dependencies), write(core, paths, own.dependencies), write(core, ownPaths, dependencies),
+            write(net, ownPaths, own.dependencies), write(net, ownPaths, dependencies), write(net, paths, own.dependencies),
+            ...["Report.cs", "/a/Report.cs", "../a/Report.cs", "a/../Report.cs", "a//Report.cs", "a\\Report.cs", "C:/a/Report.cs",
+                "a/.cs", "a/Report.csproj", "a/Report.cs\n"].map(path => write(net, [path], dependencies)),
+            ...["pkg:nuget/Newtonsoft.Json", "pkg:nuget/a/b@1.0.0", "pkg:nuget/Newtonsoft.Json@1.0.0?x=y"].map(purl =>
+                write(net, paths, [{ purl, integrity: "sha512-" + "A".repeat(86) + "==" }]))
+        ]) {
+            expect(() => parseVerificationReport(refused)).toThrow("Invalid Chargy verification report");
+            expect(validate(JSON.parse(refused))).toBe(false);
+        }
     });
 
     test("binds trust inputs and replays v7 with an independently approved VEP policy", async () => {

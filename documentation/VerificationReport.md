@@ -73,6 +73,23 @@ list joins its cryptography, codec, DCC, POI and decimal package URLs to
 CycloneDX via SHA-512 integrity values. This describes build resolutions.
 A host can resolve external packages differently. Check its installed inventory.
 
+`software.name` decides which inventory a report may state. The structure and the
+digests are the same for both, the names are not:
+
+| | `@open-charging-cloud/chargy-core` | `ChargyCore.NET` |
+|---|---|---|
+| `modules[].path`, `bySession` | `src/….ts` in this repository | `<repository>/….cs`, e.g. `ChargyCore.NET/ChargyCore/Audit/VerificationReport.cs` |
+| `dependencies[].purl` | `pkg:npm/…` | `pkg:nuget/…`, e.g. `pkg:nuget/Newtonsoft.Json@13.0.4` |
+| `dependencies[].integrity` | `integrity` of the npm lockfile | `contentHash` of the NuGet lockfile with the prefix `sha512-` |
+| `packageLockSha256` | `package-lock.json` | `packages.lock.json` |
+
+ChargyCore.NET is compiled together with the sources of its sibling repositories
+such as `Styx` and `COSE.NET`. Their files are modules, not packages, which is why
+every path starts with the name of its repository. Paths use `/` and are sorted by
+code unit. A report cannot state the files or packages of the other implementation.
+Decoders of 0.27.0 know v7 only with the inventory of chargy-core and reject a v7
+report of ChargyCore.NET.
+
 `software.components.sha256` covers the canonical component object excluding
 the digest itself. Compare to the separately trusted build inventory and
 verify the final bundle and tarball against the build manifest. Use

@@ -438,15 +438,27 @@ const costEvidence: Field = { oneOf: ["alfen-container", "session"].map(source =
     meterSignature: choice(source === "alfen-container" ? "not-covered" : "not-evaluated"),
     verification: choice("not-evaluated"), sourceSha256: hash, valueSha256: hash
 })) };
-const modulePath: Field = {type: "string", pattern: "^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]ts$"};
-const components = object<IVerificationComponents>({
-    sha256: hash, sourceTreeSha256: hash, packageLockSha256: hash,
-    modules: list(object({ path: modulePath, sha256: hash })), bySession: list(list(modulePath)),
-    dependencies: list(object({
-        purl: {type: "string", pattern: "^pkg:npm/[A-Za-z0-9%._/-]+@[A-Za-z0-9.+-]+$"},
-        integrity: {type: "string", pattern: "^sha512-[A-Za-z0-9+/]{86}==$"}
-    }))
-});
+function components(path: string, purl: string): Field {
+    const modulePath: Field = {type: "string", pattern: path};
+    return object<IVerificationComponents>({
+        sha256: hash, sourceTreeSha256: hash, packageLockSha256: hash,
+        modules: list(object({ path: modulePath, sha256: hash })), bySession: list(list(modulePath)),
+        dependencies: list(object({
+            purl: {type: "string", pattern: purl},
+            integrity: {type: "string", pattern: "^sha512-[A-Za-z0-9+/]{86}==$"}
+        }))
+    });
+}
+// Each implementation states its own sources and packages and cannot claim those of the other.
+// ChargyCore.NET is compiled from several repositories, so its paths begin with the repository.
+const auditedSoftware: Field = { oneOf: ([
+    ["@open-charging-cloud/chargy-core", components(
+        "^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]ts$", "^pkg:npm/[A-Za-z0-9%._/-]+@[A-Za-z0-9.+-]+$")],
+    ["ChargyCore.NET", components(
+        "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)+[A-Za-z0-9_][A-Za-z0-9_.-]*[.]cs$", "^pkg:nuget/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$")]
+] satisfies [VerificationImplementation, Field][]).map(([name, inventory]) => object<IVerificationReport["software"]>({
+    name: choice(name), version: text, components: inventory
+})) };
 const trustProfile = object<IVerificationTrustProfile>({
     profile: choice("evqi-trust/v1"), configurationSha256: hash,
     association: nullable(choice("current-snapshot", "historical-attestation")), evaluatedAt: nullable(count),
@@ -462,8 +474,8 @@ function reportSchema(context: IVerificationReport["@context"], dimensions: Fiel
     const dccField = audit || context === verificationReportContextV6 ? dccVerificationFieldV6 : dccVerificationField;
     return object<IVerificationReport>({
         "@context": choice(context),
-        software: object<Omit<IVerificationReport["software"], "components">>({
-            name: choice(...verificationImplementations), version: text, ...(audit ? { components } : {})
+        software: audit ? auditedSoftware : object<Omit<IVerificationReport["software"], "components">>({
+            name: choice(...verificationImplementations), version: text
         }),
         createdAt: nullable({ type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$" }),
         inputs: list(object<IVerificationReportInput>({ name: text, mediaType: nullable(text), bytes: count, sha256: hash })),
