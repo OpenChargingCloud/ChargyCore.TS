@@ -59,10 +59,11 @@ two POI evidence records before changing any baseline. Archive this separate
 result with the matching vectors. It is not part of the signed audit ZIP.
 
 For the updated .NET checkout use `npm run test:differential -- --findings`.
-Review `wireChecks`, `findingsMatch` and `conformant` separately. Report v7
-allows only TypeScript modules and npm packages in its component inventory.
-The .NET comparison therefore checks the original v7 wire representation
-and independently recomputes all non-software fields.
+Review `wireChecks`, `findingsMatch` and `conformant` separately.
+ChargyCore.NET creates v7 reports with an inventory of its own C# sources
+and NuGet packages. The test adapter does not request them yet. For v7 the
+comparison checks the original wire representation and independently
+recomputes all non-software fields, so `conformant` stays `false`.
 
 ### Tariff and cost provenance
 

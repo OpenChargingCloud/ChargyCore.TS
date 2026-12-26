@@ -34,6 +34,9 @@ versions and are always listed first below.
   `binding: "undeclared"` does not say that no digest was declared. The declared
   digest is in `declaredMeters[].dccHash`. The values themselves are unchanged,
   since reports v6 and v7 are released with them; a test now pins them.
+- State that ChargyCore.NET creates v7 reports itself. The differential test
+  still compares only their findings, because its adapter does not request the
+  reports yet.
 
 
 ## [0.27.0] - 2026-12-22

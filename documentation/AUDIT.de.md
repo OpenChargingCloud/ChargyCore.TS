@@ -76,9 +76,11 @@ Es ist nicht Bestandteil des signierten Audit-ZIPs.
 
 Für den aktualisierten .NET-Stand `npm run test:differential -- --findings`
 verwenden. Die Werte `wireChecks`, `findingsMatch` und `conformant` getrennt
-auswerten. Das v7-Komponentenverzeichnis erlaubt ausschließlich TypeScript-
-Module und npm-Pakete. .NET prüft deshalb die originale v7-Kodierung und
-berechnet alle Felder außerhalb von `software` unabhängig neu.
+auswerten. ChargyCore.NET erzeugt v7-Berichte mit einem eigenen Verzeichnis
+seiner C#-Quelldateien und NuGet-Pakete. Der Testadapter fordert sie noch
+nicht an. Bei v7 prüft der Vergleich die originale Kodierung und berechnet
+alle Felder außerhalb von `software` unabhängig neu. `conformant` bleibt
+deshalb `false`.
 
 ### Herkunft von Tarif- und Kostenangaben
 
