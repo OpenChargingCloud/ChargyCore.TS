@@ -87,6 +87,8 @@ ChargyCore.NET is compiled together with the sources of its sibling repositories
 such as `Styx` and `COSE.NET`. Their files are modules, not packages, which is why
 every path starts with the name of its repository. Paths use `/` and are sorted by
 code unit. A report cannot state the files or packages of the other implementation.
+ChargyCore.NET creates v7 reports with this inventory since `b2b6b1b`, likewise
+only [on request](https://github.com/OpenChargingCloud/ChargyCore.NET#audit-reports-v7).
 Decoders of 0.27.0 know v7 only with the inventory of chargy-core and reject a v7
 report of ChargyCore.NET.
 
@@ -208,21 +210,23 @@ For ChargyConformanceTests retain this result and the exact
 `report-parity.json` identified by `corpusSha256`. These tests leave the
 published wire schemas unchanged.
 
-With the P2.5b .NET checkout under `CHARGY_NET_ROOT`, also place DCC.NET
+With current .NET checkouts under `CHARGY_NET_ROOT`, also place DCC.NET
 beside ChargyCore.NET and run `npm run test:differential -- --findings`.
 The updated peer reads all eleven JSON and mCBOR reports and regenerates
-their decision logs. For v6 it also produces its own report. The frozen v7
-inventory requires TypeScript paths and npm package identifiers. For v7
-the peer independently computes every field except `software` and returns
-these fields without a producer claim. The comparator rejects a software
-inventory in this response. The separate wire check still covers the
-original TS inventory and report digest.
+their decision logs. For v6 it also produces its own report. ChargyCore.NET
+can do so for v7 as well, with [its own inventory](#build-and-dependency-comparison),
+but the test adapter does not ask for it yet. For v7 the adapter returns
+every field except `software`, computed independently and without a producer
+claim. The comparator rejects a software inventory in this response. The
+separate wire check still covers the original TS inventory and report digest.
 
 The resulting differential evidence v2 distinguishes `findings-matched`
 from `matched`. The findings command requires all wire checks and every
 non-software field to match. The strict command continues to require
-native report generation for every version. The baseline above applies to
-the pinned older peer. Neither mode changes a published report schema.
+a report of the peer for every version. It therefore still exits nonzero
+for the two v7 cases, which is a limit of the adapter and not of
+ChargyCore.NET. The baseline above applies to the pinned older peer.
+Neither mode changes a published report schema.
 
 ## Producer
 
