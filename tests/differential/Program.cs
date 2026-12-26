@@ -47,20 +47,12 @@ foreach (var vector in request["vectors"]!)
         var files = vector["inputs"]!.Select(f =>
             new Input((string)f["name"]!, Convert.FromHexString((string)f["hex"]!))).ToArray();
         var options = vector["options"]!;
-#if CALIBRATION_REPORT
-        if (version == 7)
-        {
-            var findings = await VerificationReport.EvaluateV7Findings(files, (JObject)options);
-            results.Add(new { id, findings });
-            continue;
-        }
-#endif
         var at = (string?)options["createdAt"];
         var rules = options["validationRules"] as JObject;
         var balance = rules?["chargingSession"]?["energyBalance"]?.ToObject<BalancePolicy>();
         var report =
 #if CALIBRATION_REPORT
-            version == 6 ? await VerificationReport.CreateCalibrated(files, (JObject)options) :
+            version is 6 or 7 ? await VerificationReport.CreateCalibrated(files, (JObject)options) :
 #endif
             await VerificationReport.Create(files,
             rules is null ? ValidationRules.Default : ValidationRules.Parse(rules),

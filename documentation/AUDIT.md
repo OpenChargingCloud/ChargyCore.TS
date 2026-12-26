@@ -58,12 +58,11 @@ three differ and four lack support. Review the invalid EDL decision and the
 two POI evidence records before changing any baseline. Archive this separate
 result with the matching vectors. It is not part of the signed audit ZIP.
 
-For the updated .NET checkout use `npm run test:differential -- --findings`.
-Review `wireChecks`, `findingsMatch` and `conformant` separately.
-ChargyCore.NET creates v7 reports with an inventory of its own C# sources
-and NuGet packages. The test adapter does not request them yet. For v7 the
-comparison checks the original wire representation and independently
-recomputes all non-software fields, so `conformant` stays `false`.
+With a current .NET checkout `npm run test:differential` compares native
+reports of ChargyCore.NET in all eleven cases, v7 included. Its v7 reports
+carry an inventory of its own C# sources and NuGet packages. Review
+`wireChecks` and `conformant` separately. `conformant: true` requires every
+case to be `matched`.
 
 ### Tariff and cost provenance
 

@@ -13,12 +13,12 @@ const corpus = exportVectors([{vector, expected}]);
 const [entry] = corpus.vectors;
 
 // Synthetic comparator controls, never used as independent evidence.
-function peer(change = () => {}) {
-    const report = JSON.parse(expected.reportJson);
+function peer(change = () => {}, target = entry) {
+    const report = JSON.parse(target.expected.reportJson);
     report.software = {name: "ChargyCore.NET", version: "0.1.0"};
     change(report);
     return {
-        id: entry.id,
+        id: target.id,
         reportJson: serializeVerificationReport(report),
         decisionLogJson: serializeVerificationDecisionLog(createVerificationDecisionLog(report)),
         mcborHex: Buffer.from(encodeVerificationReportToMcbor(report)).toString("hex")
@@ -61,19 +61,38 @@ test("the regression baseline binds both sides of each difference and rejects a 
     expect(() => checkBaseline([item], baseline)).toThrow();
 });
 
-test("v7 compares independently computed fields without attributing TS components to a native producer", async () => {
+test("v7 compares a native report with its own inventory and refuses the TS components under the .NET name", async () => {
     const vector = reportVectors().find(v => v.id === "v7-billing");
     const expected = await evaluateVector(vector, "node");
     const [entry] = exportVectors([{vector, expected}]).vectors;
-    const fields = JSON.parse(entry.expected.reportJson);
-    const result = () => compareCase(entry, {id: vector.id, findings: fields}, true);
-    expect(result).toThrow();
-    delete fields.software;
-    expect(result().status).toBe("findings-matched");
-    expect(() => compareCase(entry, {id: vector.id, findings: fields})).toThrow();
-    fields.sessions[0].costEvidence[0].valueSha256 = "0".repeat(64);
-    expect(result().status).toBe("different");
-    expect(result().reportDifferences).toEqual(["/sessions/0/costEvidence/0/valueSha256"]);
+    const path = "ChargyCore.NET/ChargyCore/Audit/VerificationReport.cs";
+    // Keys in canonical order, so that JSON.stringify yields the bytes behind the digest.
+    const inventory = {
+        bySession: JSON.parse(expected.reportJson).sessions.map(() => [path]),
+        dependencies: [{integrity: "sha512-" + "A".repeat(86) + "==", purl: "pkg:nuget/Newtonsoft.Json@13.0.4"}],
+        modules: [{path, sha256: digest("source")}],
+        packageLockSha256: digest("packages.lock.json"),
+        sourceTreeSha256: digest("sources")
+    };
+    const components = {...inventory, sha256: digest(JSON.stringify(inventory))};
+    const native = (change = () => {}) => peer(report => { report.software.components = components; change(report); }, entry);
+
+    const result = compareCase(entry, native());
+    expect(result.status).toBe("matched");
+    expect(result.software).toEqual({name: "ChargyCore.NET", version: "0.1.0", components});
+    expect(result.referenceSoftware.name).toBe("@open-charging-cloud/chargy-core");
+
+    const changed = compareCase(entry, native(report => { report.sessions[0].costEvidence[0].valueSha256 = "0".repeat(64); }));
+    expect(changed.status).toBe("different");
+    expect(changed.reportDifferences).toEqual(["/sessions/0/costEvidence/0/valueSha256"]);
+
+    const renamed = JSON.parse(expected.reportJson);
+    renamed.software.name = "ChargyCore.NET";
+    expect(() => compareCase(entry, {...native(), reportJson: JSON.stringify(renamed)})).toThrow("Invalid Chargy verification report");
+    // Findings without a producer are no report.
+    const {software, ...findings} = JSON.parse(expected.reportJson);
+    expect(software.components).toBeDefined();
+    expect(() => compareCase(entry, {id: entry.id, findings})).toThrow();
 });
 
 test("differential corpus rejects stale policies, modified hashes and incomplete, duplicate or unexpected results", () => {

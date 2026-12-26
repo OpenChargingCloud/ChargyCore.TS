@@ -74,13 +74,11 @@ die Entscheidung zur ungültigen EDL-Signatur und beide POI-Nachweise prüfen.
 Das Ergebnis zusammen mit den passenden Vektoren gesondert archivieren.
 Es ist nicht Bestandteil des signierten Audit-ZIPs.
 
-Für den aktualisierten .NET-Stand `npm run test:differential -- --findings`
-verwenden. Die Werte `wireChecks`, `findingsMatch` und `conformant` getrennt
-auswerten. ChargyCore.NET erzeugt v7-Berichte mit einem eigenen Verzeichnis
-seiner C#-Quelldateien und NuGet-Pakete. Der Testadapter fordert sie noch
-nicht an. Bei v7 prüft der Vergleich die originale Kodierung und berechnet
-alle Felder außerhalb von `software` unabhängig neu. `conformant` bleibt
-deshalb `false`.
+Mit einem aktuellen .NET-Stand vergleicht `npm run test:differential` in
+allen elf Fällen eigene Berichte von ChargyCore.NET, auch bei v7. Dessen
+v7-Berichte enthalten ein eigenes Verzeichnis der C#-Quelldateien und
+NuGet-Pakete. Die Werte `wireChecks` und `conformant` getrennt auswerten.
+`conformant: true` setzt voraus, dass jeder Fall `matched` ergibt.
 
 ### Herkunft von Tarif- und Kostenangaben
 
