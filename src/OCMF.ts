@@ -2297,8 +2297,20 @@ export class OCMF {
                 switch (OCMFJSONDocument.signature.SA)
                 {
 
+                    // Outdated, but in use by stations in the field. The session
+                    // verification adds a warning.
                     case "ECDSA-secp192k1-SHA256":
+                        curve                   = createCompatibleCurve('secp192k1');
+                        expectedCurveOID        = "1.3.132.0.31";
+                        expectedCoordinateBytes = 24;
+                        break;
+
                     case "ECDSA-secp192r1-SHA256":
+                        curve                   = createCompatibleCurve('secp192r1');
+                        expectedCurveOID        = "1.2.840.10045.3.1.1";
+                        expectedCoordinateBytes = 24;
+                        break;
+
                     case "ECDSA-brainpool256r1-SHA256":
                     case "ECDSA-brainpool384r1-SHA256":
                     case "ECDSA-brainpool384r1-SHA384":
@@ -2559,6 +2571,10 @@ export class OCMF {
                 }
 
                 //#endregion
+
+                // Not every curve checks this while it reads the key.
+                if (publicKey?.validate().result === false)
+                    throw new Error("Public key is not a valid point on the selected curve.");
 
             }
             catch (exception)

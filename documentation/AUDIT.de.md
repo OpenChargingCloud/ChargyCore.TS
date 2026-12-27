@@ -575,7 +575,8 @@ Mit `npm run test:node -- tests/VerificationReport.tests.ts` reproduzieren die [
 
 | Verfahren / Kurve | Standard / OID | Schlüssellänge (Public) | Signaturlänge | Hash | Implementierung | Einstufung & Verwendungszweck |
 |---|---|---|---|---|---|---|
-| **ECDSA `secp192r1` (P-192)** | SEC 2 / FIPS 186-4 (`1.2.840.10045.3.1.1`) | 192 Bit (25 B komp. / 49 B unkomp.) | 48 B (raw) / DER | SHA-256 | `@noble/curves` (`weierstrass` + `ecdsa` in [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts)) | **Eichrecht-Bestand (Legacy)** — Alfen, EDL40, EMHCrypt01, Mennekes, GDFCrypt01, PCDF; **in OCMF gesperrt** |
+| **ECDSA `secp192r1` (P-192)** | SEC 2 / FIPS 186-4 (`1.2.840.10045.3.1.1`) | 192 Bit (25 B komp. / 49 B unkomp.) | 48 B (raw) / DER | SHA-256 | `@noble/curves` (`weierstrass` + `ecdsa` in [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts)) | **Eichrecht-Bestand (Legacy)** — Alfen, EDL40, EMHCrypt01, Mennekes, GDFCrypt01, PCDF, OCMF; Prüfung mit Warnung |
+| **ECDSA `secp192k1`** | SEC 2 (`1.3.132.0.31`) | 192 Bit (25 B komp. / 49 B unkomp.) | 48 B (raw) / DER | SHA-256 | `@noble/curves` (`weierstrass` + `ecdsa` in [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts)) | **Eichrecht-Bestand (Legacy)** — OCMF, Prüfung mit Warnung |
 | **ECDSA `secp224k1`** | SEC 2 (`1.3.132.0.32`) | 224 Bit (29 B komp. / 57 B unkomp.) | 56 B (raw) / DER | SHA-256 >> 31 (225 Bit) | [`src/interfaces/secp224k1.ts`](../src/interfaces/secp224k1.ts) (BigInt-Weierstrass) | **Eichrecht-Bestand (Legacy)** — ChargePoint, ausgewählte Alfen-Datensätze |
 | **ECDSA `secp256r1` (P-256)** | FIPS 186-4 (`1.2.840.10045.3.1.7`) | 256 Bit (33 B komp. / 65 B unkomp.) | 64 B (raw) / DER | SHA-256 | `@noble/curves/nist.js` (`p256`) | **Standard (Eichrecht & LiveLink)** — OCMF-Default, BSMCrypt01, ChargePoint, Dokument-Signaturen |
 | **ECDSA `secp256k1`** | SEC 2 (`1.3.132.0.10`) | 256 Bit (33 B komp. / 65 B unkomp.) | 64 B (raw) / DER | SHA-256 | `@noble/curves/secp256k1.js` | **Standard** — OCMF, chargeIT, Dokument-Signaturen, COSE |
@@ -598,9 +599,9 @@ Mit `npm run test:node -- tests/VerificationReport.tests.ts` reproduzieren die [
 
 ### 6.3 Bewusste Einschränkungen, Legacy-Risiken & Fail-Closed-Entscheidungen
 
-1. **Legacy-Schlüssellängen unter 128 Bit Sicherheitsniveau (`secp192r1`, `secp224k1`):**
-   - `secp192r1` (~96 Bit Sicherheitsniveau) und `secp224k1` (~112 Bit) entsprechen nicht mehr heutigen BSI-TR-02102-1-Empfehlungen für Neugeräte, sind aber für die **gesetzlich vorgeschriebene Verifikation von Bestands-Ladeeinrichtungen** mit gültiger PTB-Baumusterprüfbescheinigung zwingend erforderlich.
-   - In **OCMF** werden `ECDSA-secp192k1-SHA256` und `ECDSA-secp192r1-SHA256` bewusst **abgelehnt** (`VerificationResult.UnknownSignatureFormat`, siehe [`src/OCMF.ts`](../src/OCMF.ts#L2136-L2141)).
+1. **Legacy-Schlüssellängen unter 128 Bit Sicherheitsniveau (`secp192r1`, `secp192k1`, `secp224k1`):**
+   - `secp192r1` und `secp192k1` (~96 Bit Sicherheitsniveau) und `secp224k1` (~112 Bit) entsprechen nicht mehr heutigen BSI-TR-02102-1-Empfehlungen für Neugeräte, sind aber für die **gesetzlich vorgeschriebene Verifikation von Bestands-Ladeeinrichtungen** mit gültiger PTB-Baumusterprüfbescheinigung zwingend erforderlich.
+   - Gültige Signaturen auf diesen Kurven behalten in jedem Format das Ergebnis `ValidSignature`, auch in OCMF. Die Sitzung erhält zusätzlich die Warnung `Verification_OutdatedCryptography` in `verificationResult.warnings`, mit den Verfahren in `details` (siehe [`src/SessionVerification.ts`](../src/SessionVerification.ts)). Die Warnung ist nicht Teil des Prüfberichts. Ob ein Verfahren zu einem bestimmten Zeitpunkt zulässig war, entscheidet die Richtlinie der [Langzeitprüfung](LongTermVerification.md).
 2. **Explizite Ablehnung von Brainpool-Kurven in OCMF:**
    - `ECDSA-brainpool256r1-SHA256`, `ECDSA-brainpool384r1-SHA256` und `ECDSA-brainpool384r1-SHA384` werden aktuell explizit mit `UnknownSignatureFormat` abgewiesen (Fail-Closed statt ungeprüfter Drittimplementierung).
 3. **OCMF-Spezifikations-Anomalie `ECDSA-secp384r1-SHA256`:**

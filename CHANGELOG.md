@@ -32,6 +32,13 @@ versions and are always listed first below.
   transactions in it are refused. Files with one session keep their session id
   and values. Reports made earlier from files with several sessions can no
   longer be reproduced with this version.
+- **OCMF signatures on `secp192k1` and `secp192r1` are verified.** They were
+  reported as `UnknownSignatureFormat`, although stations in the field use them.
+- A session with valid signatures on a 192 or 224 bit curve gets the warning
+  `Verification_OutdatedCryptography` in `verificationResult.warnings`, with the
+  algorithms in `details`. This applies to all formats. The verification result
+  and the reports do not change. `IWarning` has the optional fields `code` and
+  `details` for this, as `IError` has.
 - **A gap in the OCMF counter `PG` makes a session `incomplete`.** Its
   signatures stay valid. Documents that share a counter are no gap, since some
   vendors use it as the number of the transaction.

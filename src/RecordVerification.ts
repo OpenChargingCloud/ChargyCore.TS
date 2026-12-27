@@ -32,7 +32,7 @@ import type * as publicKeyInfo from "./interfaces/IPublicKeyInfo";
 import * as chargyLib from "./interfaces/chargyLib";
 import type * as documentSignatures from "./DocumentSignatures";
 import { verifySessionEVData } from "./EVMeasurementVerification";
-import { chargePointSessionContext, ocmfSessionContext, sessionVerificationDimensions } from "./SessionVerification";
+import { chargePointSessionContext, ocmfSessionContext, outdatedSignatureAlgorithms, sessionVerificationDimensions } from "./SessionVerification";
 import { evaluateMeterKeyTrust, summarizeMeterKeyTrust } from "./MeterKeyTrust";
 import { evidenceFailure, resolveEmbeddedProofs, type MeterKeyPolicy, type ProofIndex } from "./EmbeddedEvidence";
 import { verifySessionDCCs, type IDCCTrustPolicy } from "./DCCVerification";
@@ -110,6 +110,14 @@ export class RecordVerifier {
                         station.errors.push(chargyInterfaces.CreateError(
                             this.chargy.GetMultilanguageText("Conflicting detached public keys"),
                             chargyInterfaces.ErrorLevel.high, "AMBIGUOUS_EXTERNAL_KEY"));
+                    }
+                    const outdated = outdatedSignatureAlgorithms(chargingSession);
+                    if (outdated.length > 0) {
+                        // On the session, not the record: the result of the check is the same.
+                        station.warnings ??= [];
+                        station.warnings.push(chargyInterfaces.CreateWarning(
+                            this.chargy.GetMultilanguageText("Verification_OutdatedCryptography"),
+                            chargyInterfaces.WarningLevel.medium, "Verification_OutdatedCryptography", outdated.join(", ")));
                     }
                     const energyIssues = new Set<EnergyIssue>();
                     const energy = station.status === chargyInterfaces.SessionVerificationResult.ValidSignature

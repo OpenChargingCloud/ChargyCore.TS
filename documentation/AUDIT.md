@@ -506,7 +506,8 @@ Run `npm run test:node -- tests/VerificationReport.tests.ts`. The [tests](../tes
 
 | Algorithm / Curve | Standard / OID | Public Key Size | Signature Size | Hash | Implementation | Classification & Intended Use |
 |---|---|---|---|---|---|---|
-| **ECDSA `secp192r1` (P-192)** | SEC 2 / FIPS 186-4 (`1.2.840.10045.3.1.1`) | 192 bit (25 B comp. / 49 B uncomp.) | 48 B (raw) / DER | SHA-256 | `@noble/curves` (`weierstrass` + `ecdsa` in [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts)) | **Legacy Calibration Law** — Alfen, EDL40, EMHCrypt01, Mennekes, GDFCrypt01, PCDF; **rejected in OCMF** |
+| **ECDSA `secp192r1` (P-192)** | SEC 2 / FIPS 186-4 (`1.2.840.10045.3.1.1`) | 192 bit (25 B comp. / 49 B uncomp.) | 48 B (raw) / DER | SHA-256 | `@noble/curves` (`weierstrass` + `ecdsa` in [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts)) | **Legacy Calibration Law** — Alfen, EDL40, EMHCrypt01, Mennekes, GDFCrypt01, PCDF, OCMF; verification with a warning |
+| **ECDSA `secp192k1`** | SEC 2 (`1.3.132.0.31`) | 192 bit (25 B comp. / 49 B uncomp.) | 48 B (raw) / DER | SHA-256 | `@noble/curves` (`weierstrass` + `ecdsa` in [`src/SignatureCrypto.ts`](../src/SignatureCrypto.ts)) | **Legacy Calibration Law** — OCMF, verification with a warning |
 | **ECDSA `secp224k1`** | SEC 2 (`1.3.132.0.32`) | 224 bit (29 B comp. / 57 B uncomp.) | 56 B (raw) / DER | SHA-256 >> 31 (225 bit) | [`src/interfaces/secp224k1.ts`](../src/interfaces/secp224k1.ts) (BigInt Weierstrass) | **Legacy Calibration Law** — ChargePoint, select Alfen records |
 | **ECDSA `secp256r1` (P-256)** | FIPS 186-4 (`1.2.840.10045.3.1.7`) | 256 bit (33 B comp. / 65 B uncomp.) | 64 B (raw) / DER | SHA-256 | `@noble/curves/nist.js` (`p256`) | **Standard (Legal Metrology & LiveLink)** — OCMF default, BSMCrypt01, ChargePoint, document signatures |
 | **ECDSA `secp256k1`** | SEC 2 (`1.3.132.0.10`) | 256 bit (33 B comp. / 65 B uncomp.) | 64 B (raw) / DER | SHA-256 | `@noble/curves/secp256k1.js` | **Standard** — OCMF, chargeIT, document signatures, COSE |
@@ -529,9 +530,9 @@ Run `npm run test:node -- tests/VerificationReport.tests.ts`. The [tests](../tes
 
 ### 6.3 Deliberate Constraints, Legacy Risks & Fail-Closed Decisions
 
-1. **Legacy key strengths below 128-bit security (`secp192r1`, `secp224k1`):**
-   - `secp192r1` (~96-bit security) and `secp224k1` (~112-bit) no longer meet modern BSI TR-02102-1 recommendations for new devices, but remain legally required to verify **installed field chargers** holding valid PTB type-examination certificates.
-   - Inside **OCMF**, `ECDSA-secp192k1-SHA256` and `ECDSA-secp192r1-SHA256` are deliberately **rejected** (`VerificationResult.UnknownSignatureFormat`, see [`src/OCMF.ts`](../src/OCMF.ts#L2136-L2141)).
+1. **Legacy key strengths below 128-bit security (`secp192r1`, `secp192k1`, `secp224k1`):**
+   - `secp192r1` and `secp192k1` (~96-bit security) and `secp224k1` (~112-bit) no longer meet modern BSI TR-02102-1 recommendations for new devices, but remain legally required to verify **installed field chargers** holding valid PTB type-examination certificates.
+   - Valid signatures on these curves keep their result `ValidSignature` in every format, OCMF included. The session additionally gets the warning `Verification_OutdatedCryptography` in `verificationResult.warnings`, with the algorithms in `details` (see [`src/SessionVerification.ts`](../src/SessionVerification.ts)). The warning is not part of a verification report. Whether an algorithm was acceptable at a given time is decided by the policy of the [long-term verification](LongTermVerification.md).
 2. **Explicit rejection of Brainpool curves in OCMF:**
    - `ECDSA-brainpool256r1-SHA256`, `ECDSA-brainpool384r1-SHA256`, and `ECDSA-brainpool384r1-SHA384` are rejected fail-closed with `UnknownSignatureFormat` rather than falling back to unaudited third-party implementations.
 3. **OCMF specification quirk `ECDSA-secp384r1-SHA256`:**

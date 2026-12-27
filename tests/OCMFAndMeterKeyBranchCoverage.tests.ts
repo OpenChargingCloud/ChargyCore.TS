@@ -631,8 +631,6 @@ describe('OCMF branch coverage: algorithms, encodings, SPKI checks, validation, 
 
         // Unsupported SA values (rejected curves + unknown algorithm)
         for (const unsupportedSA of [
-            'ECDSA-secp192k1-SHA256',
-            'ECDSA-secp192r1-SHA256',
             'ECDSA-brainpool256r1-SHA256',
             'ECDSA-brainpool384r1-SHA256',
             'ECDSA-brainpool384r1-SHA384',

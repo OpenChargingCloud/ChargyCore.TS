@@ -32,6 +32,17 @@ const p192Point = weierstrass({
 
 const p192: ECDSA = ecdsa(p192Point, sha256);
 
+// Koblitz curve secp192k1 (SEC 2 v2.0 Section 2.5.1), named by OCMF.
+const p192k1: ECDSA = ecdsa(weierstrass({
+    p:  BigInt("0xfffffffffffffffffffffffffffffffffffffffeffffee37"),
+    n:  BigInt("0xfffffffffffffffffffffffe26f2fc170f69466a74defd8d"),
+    h:  BigInt(1),
+    a:  BigInt(0),
+    b:  BigInt(3),
+    Gx: BigInt("0xdb4ff10ec057e9ae26b07d0280b7f4341da5d1b1eae06c7d"),
+    Gy: BigInt("0x9b2f2f6d9c5628a7844163d015be86344082aa88d95e2f9d")
+}), sha256);
+
 export type NobleECDSAAlgorithm =
     "ECDSA-secp256k1" |
     "ECDSA-P256"      |
@@ -334,6 +345,7 @@ class NobleCompatibleCurve implements CompatibleCurve {
 }
 
 const legacyP192Suite: SignatureSuite = new NobleECDSASuite("ECDSA-P256", p192);
+const legacyP192k1Suite: SignatureSuite = new NobleECDSASuite("ECDSA-P256", p192k1);
 
 const suites: Readonly<Record<NobleSignatureAlgorithm, SignatureSuite>> = {
     "ECDSA-secp256k1": new NobleECDSASuite("ECDSA-secp256k1", secp256k1),
@@ -354,12 +366,14 @@ export function getSignatureSuite(algorithm: NobleSignatureAlgorithm): Signature
     return suites[algorithm];
 }
 
-export function createCompatibleCurve(curve: "p192" | "secp192r1" | "secp256k1" | "p256" | "secp256r1" | "p384" | "p521"): CompatibleCurve {
+export function createCompatibleCurve(curve: "p192" | "secp192r1" | "secp192k1" | "secp256k1" | "p256" | "secp256r1" | "p384" | "p521"): CompatibleCurve {
     switch (curve)
     {
         case "p192":
         case "secp192r1":
             return new NobleCompatibleCurve(legacyP192Suite, 24, false);
+        case "secp192k1":
+            return new NobleCompatibleCurve(legacyP192k1Suite, 24);
         case "secp256k1":
             return new NobleCompatibleCurve(getSignatureSuite("ECDSA-secp256k1"), 32);
         case "p256":

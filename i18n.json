@@ -111,6 +111,11 @@
         "en": "The unit code or scale of the reading differs from the displayed values of its measurement!"
     },
 
+    "Verification_OutdatedCryptography": {
+        "de": "Dieser Ladevorgang ist mit einem veralteten kryptografischen Verfahren signiert, das nicht mehr dem heute empfohlenen Sicherheitsniveau entspricht!",
+        "en": "This charging session is signed with an outdated cryptographic algorithm that no longer meets the security level recommended today!"
+    },
+
     "Verification_OCMFRecordsUnreadable": {
         "de": "Nicht alle OCMF-Datensätze konnten gelesen werden, die Ladevorgänge sind daher möglicherweise unvollständig dargestellt!",
         "en": "Not all OCMF records could be read, the charging sessions shown may therefore be incomplete!"
