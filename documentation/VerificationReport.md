@@ -211,21 +211,18 @@ For ChargyConformanceTests retain this result and the exact
 published wire schemas unchanged.
 
 With current .NET checkouts under `CHARGY_NET_ROOT`, also place DCC.NET
-beside ChargyCore.NET and run `npm run test:differential -- --findings`.
-The updated peer reads all eleven JSON and mCBOR reports and regenerates
-their decision logs. For v6 it also produces its own report. ChargyCore.NET
-can do so for v7 as well, with [its own inventory](#build-and-dependency-comparison),
-but the test adapter does not ask for it yet. For v7 the adapter returns
-every field except `software`, computed independently and without a producer
-claim. The comparator rejects a software inventory in this response. The
-separate wire check still covers the original TS inventory and report digest.
+beside ChargyCore.NET and run `npm run test:differential`. ChargyCore.NET
+must be able to create v7 reports, otherwise the command refuses it. The
+current peer reads all eleven JSON and mCBOR reports, regenerates their
+decision logs and produces its own report for every version. A v7 report
+carries [its own inventory](#build-and-dependency-comparison), and the
+comparator rejects one with the TypeScript inventory under the .NET name.
+The wire check covers the original TS inventory and report digest.
 
-The resulting differential evidence v2 distinguishes `findings-matched`
-from `matched`. The findings command requires all wire checks and every
-non-software field to match. The strict command continues to require
-a report of the peer for every version. It therefore still exits nonzero
-for the two v7 cases, which is a limit of the adapter and not of
-ChargyCore.NET. The baseline above applies to the pinned older peer.
+All eleven cases match at ChargyCore.NET `9a82a4e`, so the strict command
+succeeds. The resulting differential evidence has the format v3. The former
+v2 and its `--findings` command compared only the findings of v7, without a
+report of the peer. The baseline above applies to the pinned older peer.
 Neither mode changes a published report schema.
 
 ## Producer

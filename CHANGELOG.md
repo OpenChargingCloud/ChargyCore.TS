@@ -25,6 +25,9 @@ versions and are always listed first below.
   as a workflow run of its own; without a runner it is skipped with a warning,
   and the reproducibility report covers Linux and Windows only. A macOS build
   that runs and fails still fails CI.
+- The differential test compares native v7 reports of a current ChargyCore.NET,
+  not only their findings. `--findings` is gone, the strict command covers all
+  versions. Its evidence has the format `report-differential/v3`.
 
 ### Documentation
 
@@ -34,9 +37,7 @@ versions and are always listed first below.
   `binding: "undeclared"` does not say that no digest was declared. The declared
   digest is in `declaredMeters[].dccHash`. The values themselves are unchanged,
   since reports v6 and v7 are released with them; a test now pins them.
-- State that ChargyCore.NET creates v7 reports itself. The differential test
-  still compares only their findings, because its adapter does not request the
-  reports yet.
+- State that ChargyCore.NET creates v7 reports itself.
 
 
 ## [0.27.0] - 2026-12-22

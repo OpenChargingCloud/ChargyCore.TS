@@ -9,8 +9,7 @@ import { evaluateVector, compareOutputs } from "../tests/browser/report-parity.j
 import { checkBaseline, compareCase, digest, pairResults, validateCorpus } from "./differential.mjs";
 
 const regression = process.argv[2] === "--baseline";
-const findings = process.argv[2] === "--findings";
-assert(process.argv.length === (regression || findings ? 3 : 2), "Use --baseline, --findings or no arguments");
+assert(process.argv.length === (regression ? 3 : 2), "Use --baseline or no arguments");
 const output = "artifacts/report-differential.json";
 rmSync(output, {force: true});
 const source = readFileSync("artifacts/report-parity.json");
@@ -43,7 +42,8 @@ const replay = {
 
 const root = resolve(process.env.CHARGY_NET_ROOT ?? "artifacts/dotnet-src");
 const portable = existsSync(resolve(root, "ChargyCore.NET/ChargyCore/Audit/CalibrationReport.cs"));
-if (findings) assert(portable, "The findings check requires the updated .NET adapter");
+assert(!portable || existsSync(resolve(root, "ChargyCore.NET/ChargyCore/Audit/VerificationInventory.cs")),
+    "This ChargyCore.NET cannot create v7 reports yet, update it");
 const build = resolve(portable ? "artifacts/peer-calibration" : "artifacts/peer");
 execFileSync("dotnet", ["build", "tests/differential/ReportPeer.csproj", "-c", "Release", "--artifacts-path", build,
     "--disable-build-servers", "-m:1", "-p:ChargyCoreNETDir=" + resolve(root, "ChargyCore.NET"),
@@ -59,15 +59,14 @@ const response = invoke({vectors, replay});
 const reports = corpus.vectors.filter(v => portable || v.reportVersion <= 4).map(v => v.expected);
 assert.equal(invoke({reports}, "--read"), reports.length);
 const cases = pairResults(corpus.vectors, response.results).map(([entry, actual]) => {
-    try { return compareCase(entry, actual, portable); }
+    try { return compareCase(entry, actual); }
     catch (error) { return {id: entry.id, status: "error", reason: error.message}; }
 });
 assert.equal(response.replay.original, replay.reportSha256);
 assert.equal(response.replay.actual, cases.find(v => v.id === legacy.id).sha256?.report);
 assert(response.replay.PolicyMatches && response.replay.FindingsMatch && !response.replay.ReportMatches);
 const evidence = {
-    format: "ChargyCore.TS/report-differential/" + (portable ? "v2" : "v1"), corpusSha256: digest(source),
-    ...(portable ? {findingsMatch: cases.every(c => c.status === "matched" || c.status === "findings-matched")} : {}),
+    format: "ChargyCore.TS/report-differential/" + (portable ? "v3" : "v1"), corpusSha256: digest(source),
     assemblySha256: digest(readFileSync(resolve(peer, "cloud.charging.open.chargy.dll"))),
     wireChecks: reports.length, cases, replay: {...response.replay, id: legacy.id, policySha256: replay.policy},
     conformant: cases.every(c => c.status === "matched")
@@ -78,4 +77,4 @@ console.log("Signed VEP replay and negative trust controls passed.", output);
 if (regression) {
     checkBaseline(cases, JSON.parse(readFileSync("tests/differential/baseline.json")));
     console.log("Regression baseline unchanged. Full conformance:", evidence.conformant);
-} else if (!(findings ? evidence.findingsMatch : evidence.conformant)) process.exitCode = 1;
+} else if (!evidence.conformant) process.exitCode = 1;

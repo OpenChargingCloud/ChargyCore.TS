@@ -71,22 +71,9 @@ export function pairResults(entries, outputs) {
     });
 }
 
-export function compareCase(entry, output, portable = false) {
+export function compareCase(entry, output) {
     const {id, reportVersion} = entry;
     assert.equal(output.id, id);
-    if (portable && reportVersion === 7) {
-        assert.deepEqual(Object.keys(output).sort((a, b) => a.localeCompare(b)), ["findings", "id"]);
-        const fields = output.findings;
-        assert(fields && typeof fields === "object" && !Array.isArray(fields) && !Object.hasOwn(fields, "software"));
-        const reference = inspect(entry.expected, "@open-charging-cloud/chargy-core");
-        const {software, ...expected} = reference.report;
-        const {differences, truncated} = verificationReportDifferences(expected, fields);
-        return {
-            id, reportVersion, status: differences.length ? "different" : "findings-matched",
-            referenceSoftware: software, referenceSha256: reference.sha256, reportDifferences: differences,
-            changes: {report: delta(expected, fields, differences)}, truncated
-        };
-    }
     if (output.unsupported !== undefined) {
         assert([6, 7].includes(reportVersion) && output.unsupported === reportVersion);
         assert.deepEqual(output, {id, unsupported: reportVersion});
