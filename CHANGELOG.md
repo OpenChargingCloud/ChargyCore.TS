@@ -21,6 +21,24 @@ versions and are always listed first below.
 
 ### Changed
 
+- **OCMF files with several charging sessions show all of them.** Documents of
+  the same user at the same meter were merged into one session, which added up
+  their energy and the consumption in between. Of several users or meters only
+  the first was shown, without a notice. Each transaction is now a session of
+  its own, found by its begin and end readings in the order of the signed
+  counter `PG`. When some OCMF records of a file cannot be read, the result
+  states the error `OCMF_RECORDS_UNREADABLE` instead of leaving them out
+  without a notice. An OCPI envelope describes one session, so several
+  transactions in it are refused. Files with one session keep their session id
+  and values. Reports made earlier from files with several sessions can no
+  longer be reproduced with this version.
+- **A gap in the OCMF counter `PG` makes a session `incomplete`.** Its
+  signatures stay valid. Documents that share a counter are no gap, since some
+  vendors use it as the number of the transaction.
+- A single OCMF reading of a further register no longer fails the session with
+  `AtLeastTwoMeasurementsRequired` when its signed document also states the
+  begin and the end of the transaction, and has no other reading of that
+  register. KEBA stations write such records.
 - CI no longer fails when GitHub has no macOS runner free. The macOS build runs
   as a workflow run of its own; without a runner it is skipped with a warning,
   and the reproducibility report covers Linux and Windows only. A macOS build

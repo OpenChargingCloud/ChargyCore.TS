@@ -111,6 +111,11 @@
         "en": "The unit code or scale of the reading differs from the displayed values of its measurement!"
     },
 
+    "Verification_OCMFRecordsUnreadable": {
+        "de": "Nicht alle OCMF-Datensätze konnten gelesen werden, die Ladevorgänge sind daher möglicherweise unvollständig dargestellt!",
+        "en": "Not all OCMF records could be read, the charging sessions shown may therefore be incomplete!"
+    },
+
     "DocumentSignature_Missing": {
         "de": "Dieses Dokument ist nicht signiert und konnte daher als Ganzes nicht kryptografisch geprüft werden!",
         "en": "This document is not signed and could therefore not be verified cryptographically as a whole!"

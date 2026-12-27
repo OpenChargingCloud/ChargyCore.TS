@@ -51,21 +51,68 @@ function timestampOrder(values: readonly IMeasurementValue[]): ISessionVerificat
     return comparable ? "increasing" : "not-evaluated";
 }
 
-// OCMF TX has four specific termination reasons in addition to E.
-const stopCodes = new Set(["E", "L", "R", "A", "P"]);
+/** OCMF TX has four specific termination reasons in addition to E. */
+export const ocmfStopCodes: ReadonlySet<string> = new Set(["E", "L", "R", "A", "P"]);
 function ocmfBoundaries(values: readonly IMeasurementValue[]): ISessionVerificationDimensions["completeness"] {
     if (values.length < 2) return "incomplete";
     const readings = values as readonly IOCMFMeasurementValue[];
     if (readings.every(value => value.transaction === undefined)) return "not-evaluated";
-    if (readings[0]?.transaction !== "B" || !stopCodes.has(readings.at(-1)?.transaction ?? ""))
+    if (readings[0]?.transaction !== "B" || !ocmfStopCodes.has(readings.at(-1)?.transaction ?? ""))
         return "incomplete";
     let unknown = false;
     for (let i = 1; i < readings.length - 1; i++) {
         const tx = readings[i]?.transaction;
         if (tx === undefined) unknown = true;
-        else if (tx === "B" || stopCodes.has(tx)) return "incomplete";
+        else if (tx === "B" || ocmfStopCodes.has(tx)) return "incomplete";
     }
     return unknown ? "not-evaluated" : "complete";
+}
+
+/**
+ * Series with a single reading out of a signed document that states the begin
+ * and the end of the transaction for another register. KEBA adds the value of
+ * a further register to each record that way. The document itself must state one
+ * reading of this register only: a second one was removed from the record shown.
+ * The payload is reliable once the reading was verified against its document.
+ */
+export function ocmfSupplementarySeries<T extends { readonly obis?: string | undefined; readonly values: readonly IMeasurementValue[] }>(
+    measurements: readonly T[]): ReadonlySet<T> {
+    const statedOnce = (value: Partial<IOCMFMeasurementValue> | undefined, obis: string | undefined): boolean => {
+        const readings: unknown = value?.ocmfDocument?.payload.RD;
+        if (!Array.isArray(readings)) return false;
+        // An omitted register is the one of the reading before.
+        let register: unknown;
+        return (readings as readonly { readonly RI?: unknown }[]).
+            filter(({ RI }) => (register = RI ?? register) === obis).length === 1;
+    };
+    const whole = new Set<string>();
+    for (const { values } of measurements) {
+        const begins = new Set<string>();
+        for (const value of values as readonly Partial<IOCMFMeasurementValue>[]) {
+            const raw = value.ocmfDocument?.raw;
+            if (raw === undefined) continue;
+            if (value.transaction === "B") begins.add(raw);
+            else if (ocmfStopCodes.has(value.transaction ?? "") && begins.has(raw)) whole.add(raw);
+        }
+    }
+    return new Set(measurements.filter(({ obis, values }) => {
+        const value = values[0] as Partial<IOCMFMeasurementValue> | undefined;
+        return values.length === 1 && whole.has(value?.ocmfDocument?.raw ?? "") && statedOnce(value, obis);
+    }));
+}
+
+// OCMF counts every signed document of a transaction without a gap (PG). The
+// counter belongs to the document, so all series of the session count together.
+// Some vendors give every document of a transaction the same counter.
+function ocmfPaginationGap(measurements: readonly { readonly values: readonly IMeasurementValue[] }[]): boolean {
+    const counters = new Set<number>();
+    for (const { values } of measurements)
+        for (const { transactionType, pagination } of values as readonly Partial<IOCMFMeasurementValue>[])
+            // Fiscal readings have a counter of their own.
+            if (String(transactionType) !== "fiscal" && Number.isSafeInteger(pagination))
+                counters.add(Number(pagination));
+    const sorted = [...counters].sort((a, b) => a - b);
+    return sorted.some((counter, index) => index > 0 && counter - (sorted[index - 1] ?? counter) !== 1);
 }
 
 function publicKeyStatus(status: Session, statuses: ReadonlySet<Reading>, conflict: boolean,
@@ -134,13 +181,16 @@ export function sessionVerificationDimensions(
     let order: ISessionVerificationDimensions["timestampOrder"] =
         measurements.length === 0 ? "not-evaluated" : "increasing";
 
+    const supplementary = ocmf ? ocmfSupplementarySeries(measurements) : undefined;
+
     for (const measurement of measurements) {
+        const single = supplementary?.has(measurement) === true;
         if (conflictingMeterIds.has(measurement.energyMeterId)) conflict = true;
-        if (ocmf && completeness !== "incomplete") {
+        if (ocmf && !single && completeness !== "incomplete") {
             const series = ocmfBoundaries(measurement.values);
             if (series !== "complete") completeness = series;
         }
-        const sequence = timestampOrder(measurement.values);
+        const sequence = single ? "increasing" : timestampOrder(measurement.values);
         if (sequence === "non-increasing" || order === "increasing") order = sequence;
 
         for (const value of measurement.values) {
@@ -149,6 +199,8 @@ export function sessionVerificationDimensions(
             readings[readingOutcome(status)]++;
         }
     }
+
+    if (ocmf && ocmfPaginationGap(measurements)) completeness = "incomplete";
 
     const hasOnlyUnevaluatedDcc = ev?.dccVerification?.status === "not-evaluated" &&
         ev.clockComparisonResults.length === 0 &&
