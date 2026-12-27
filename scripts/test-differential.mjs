@@ -41,10 +41,9 @@ const replay = {
 };
 
 const root = resolve(process.env.CHARGY_NET_ROOT ?? "artifacts/dotnet-src");
-const portable = existsSync(resolve(root, "ChargyCore.NET/ChargyCore/Audit/CalibrationReport.cs"));
-assert(!portable || existsSync(resolve(root, "ChargyCore.NET/ChargyCore/Audit/VerificationInventory.cs")),
+assert(existsSync(resolve(root, "ChargyCore.NET/ChargyCore/Audit/VerificationInventory.cs")),
     "This ChargyCore.NET cannot create v7 reports yet, update it");
-const build = resolve(portable ? "artifacts/peer-calibration" : "artifacts/peer");
+const build = resolve("artifacts/peer");
 execFileSync("dotnet", ["build", "tests/differential/ReportPeer.csproj", "-c", "Release", "--artifacts-path", build,
     "--disable-build-servers", "-m:1", "-p:ChargyCoreNETDir=" + resolve(root, "ChargyCore.NET"),
     "-p:MetrologicalCBORProject=" + resolve(root, "MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj")
@@ -56,7 +55,7 @@ function invoke(input, ...args) {
     }));
 }
 const response = invoke({vectors, replay});
-const reports = corpus.vectors.filter(v => portable || v.reportVersion <= 4).map(v => v.expected);
+const reports = corpus.vectors.map(v => v.expected);
 assert.equal(invoke({reports}, "--read"), reports.length);
 const cases = pairResults(corpus.vectors, response.results).map(([entry, actual]) => {
     try { return compareCase(entry, actual); }
@@ -66,7 +65,7 @@ assert.equal(response.replay.original, replay.reportSha256);
 assert.equal(response.replay.actual, cases.find(v => v.id === legacy.id).sha256?.report);
 assert(response.replay.PolicyMatches && response.replay.FindingsMatch && !response.replay.ReportMatches);
 const evidence = {
-    format: "ChargyCore.TS/report-differential/" + (portable ? "v3" : "v1"), corpusSha256: digest(source),
+    format: "ChargyCore.TS/report-differential/v3", corpusSha256: digest(source),
     assemblySha256: digest(readFileSync(resolve(peer, "cloud.charging.open.chargy.dll"))),
     wireChecks: reports.length, cases, replay: {...response.replay, id: legacy.id, policySha256: replay.policy},
     conformant: cases.every(c => c.status === "matched")

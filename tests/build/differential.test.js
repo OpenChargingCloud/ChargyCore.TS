@@ -55,7 +55,7 @@ test("the regression baseline binds both sides of each difference and rejects a 
         id: item.id, version: 1, status: "different", changesSha256: digest(JSON.stringify(item.changes))
     }]};
     checkBaseline([item], baseline);
-    for (const other of [compareCase(entry, peer()), {...item, truncated: true}, {...item, status: "error"}])
+    for (const other of [compareCase(entry, peer()), {...item, truncated: true}, {...item, status: "error"}, {...item, status: "unsupported"}])
         expect(() => checkBaseline([other], baseline)).toThrow();
     item.changes.report[0].dotnet.value = "not-evaluated";
     expect(() => checkBaseline([item], baseline)).toThrow();
@@ -106,6 +106,6 @@ test("differential corpus rejects stale policies, modified hashes and incomplete
     const other = peer();
     for (const outputs of [[], [other, other], [{...other, id: "extra"}]])
         expect(() => pairResults([entry], outputs)).toThrow();
-    expect(() => compareCase(entry, {id: entry.id, unsupported: 1})).toThrow();
-    expect(compareCase({...entry, reportVersion: 7}, {id: entry.id, unsupported: 7}).status).toBe("unsupported");
+    // A peer cannot opt out of a version.
+    expect(() => compareCase({...entry, reportVersion: 7}, {id: entry.id, unsupported: 7})).toThrow();
 });

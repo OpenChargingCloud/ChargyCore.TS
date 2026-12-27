@@ -12,7 +12,7 @@ export const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 export function checkBaseline(cases, baseline) {
     const observed = cases.map(item => {
         assert(!item.truncated, "Incomplete difference list for " + item.id);
-        assert(["matched", "different", "unsupported"].includes(item.status), "Peer failure for " + item.id);
+        assert(["matched", "different"].includes(item.status), "Peer failure for " + item.id);
         return {
             id: item.id, version: item.reportVersion, status: item.status,
             ...(item.status === "different" ? {changesSha256: digest(JSON.stringify(item.changes))} : {})
@@ -74,11 +74,6 @@ export function pairResults(entries, outputs) {
 export function compareCase(entry, output) {
     const {id, reportVersion} = entry;
     assert.equal(output.id, id);
-    if (output.unsupported !== undefined) {
-        assert([6, 7].includes(reportVersion) && output.unsupported === reportVersion);
-        assert.deepEqual(output, {id, unsupported: reportVersion});
-        return {id, reportVersion, status: "unsupported"};
-    }
     assert(!Object.hasOwn(output, "error"), output.error);
     const reference = inspect(entry.expected, "@open-charging-cloud/chargy-core");
     const actual = inspect(output, "ChargyCore.NET");

@@ -67,17 +67,15 @@ Erst `matched` bestätigt übereinstimmende Befunde aus den Originaldateien
 und der jeweiligen Prüfkonfiguration.
 
 Die manuell gestartete CI verwendet `npm run test:differential -- --baseline`.
-Auch ein erfolgreicher Regressionslauf kann `conformant: false` ergeben.
-Beim festgelegten .NET-Stand stimmen vier Fälle überein, drei weichen ab,
-vier werden noch nicht unterstützt. Vor jeder Änderung der Vergleichsbasis
-die Entscheidung zur ungültigen EDL-Signatur und beide POI-Nachweise prüfen.
+Auch ein erfolgreicher Regressionslauf ergibt `conformant: false`, wenn die
+Vergleichsbasis eine bekannte Abweichung enthält. Bei den festgelegten
+Quellständen enthält sie keine: Alle elf Fälle stimmen überein, auch bei v7.
+Vor jeder Änderung der Vergleichsbasis jede neue Abweichung prüfen.
 Das Ergebnis zusammen mit den passenden Vektoren gesondert archivieren.
 Es ist nicht Bestandteil des signierten Audit-ZIPs.
 
-Mit einem aktuellen .NET-Stand vergleicht `npm run test:differential` in
-allen elf Fällen eigene Berichte von ChargyCore.NET, auch bei v7. Dessen
-v7-Berichte enthalten ein eigenes Verzeichnis der C#-Quelldateien und
-NuGet-Pakete. Die Werte `wireChecks` und `conformant` getrennt auswerten.
+Die v7-Berichte von ChargyCore.NET enthalten ein eigenes Verzeichnis der
+C#-Quelldateien und NuGet-Pakete. Die Werte `wireChecks` und `conformant` getrennt auswerten.
 `conformant: true` setzt voraus, dass jeder Fall `matched` ergibt.
 
 ### Herkunft von Tarif- und Kostenangaben

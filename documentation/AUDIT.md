@@ -53,16 +53,14 @@ the TS report and reconstruct the log. Only `matched` means both verifiers
 also reached the same findings from the original files and policies.
 
 Manual CI runs `npm run test:differential -- --baseline`. A green regression
-run can still have `conformant: false`. On the pinned port, four cases match,
-three differ and four lack support. Review the invalid EDL decision and the
-two POI evidence records before changing any baseline. Archive this separate
+run has `conformant: false` when the baseline lists a known difference.
+At the pinned revisions it lists none: all eleven cases match, v7 included.
+Review each new difference before changing the baseline. Archive this separate
 result with the matching vectors. It is not part of the signed audit ZIP.
 
-With a current .NET checkout `npm run test:differential` compares native
-reports of ChargyCore.NET in all eleven cases, v7 included. Its v7 reports
-carry an inventory of its own C# sources and NuGet packages. Review
-`wireChecks` and `conformant` separately. `conformant: true` requires every
-case to be `matched`.
+The v7 reports of ChargyCore.NET carry an inventory of its own C# sources and
+NuGet packages. Review `wireChecks` and `conformant` separately.
+`conformant: true` requires every case to be `matched`.
 
 ### Tariff and cost provenance
 

@@ -159,7 +159,8 @@ jobs:
 
   differential:
     # Independent verifier with its own SDK and source graph. The regression
-    # baseline records known gaps. Only the strict CLI can claim conformance.
+    # baseline records known gaps, currently none. Only the strict CLI can claim
+    # conformance.
     if: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos }}
     needs: report-parity
     runs-on: ubuntu-latest
@@ -187,11 +188,12 @@ jobs:
             git -C "$directory" fetch --no-tags --depth=1 "https://github.com/$1.git" "$2"
             git -C "$directory" checkout --detach "$2"
           }
-          checkout_peer OpenChargingCloud/ChargyCore.NET 60651d8b06968a275ba885311f30164939fd9e53
-          checkout_peer Vanaheimr/Styx 4d5a165f4a3a693c8a05ea8b642d618b56fb8585
-          checkout_peer Vanaheimr/COSE.NET 685bfcac71569661c3ca8365cb99db83a2aea674
-          checkout_peer Vanaheimr/Hermod d6205122f34682c19d941494a8612e22dcd7c9ce
+          checkout_peer OpenChargingCloud/ChargyCore.NET 9a82a4ef1ae535fb89ff0e0fc7dbc592418f3a80
+          checkout_peer Vanaheimr/Styx 2b0a4a09e0f0d13352ab4886612149fac79da7c1
+          checkout_peer Vanaheimr/COSE.NET a2f36c9ff9d98497f79a3954106136d707322bd7
+          checkout_peer Vanaheimr/Hermod a009c447717866fa13feff40db43c80f79c5f5c7
           checkout_peer Vanaheimr/MetrologicalCBOR.NET b04572d8aa475f2652374073fe26f56a6c785351
+          checkout_peer Vanaheimr/DCC.NET ea7deabdffa69a75c88fbfc2bc6a5cbc402762fa
       - name: Check report differences against the reviewed baseline
         run: npm run test:differential -- --baseline
       - uses: actions/upload-artifact@v7
