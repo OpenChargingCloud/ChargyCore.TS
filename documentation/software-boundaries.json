@@ -83,6 +83,7 @@
       "src/GDFCrypt01.ts",
       "src/Mennekes.ts",
       "src/OCMF.ts",
+      "src/OCMFTransactions.ts",
       "src/OCPI.ts",
       "src/PCDF.ts",
       "src/PTBContainer.ts",

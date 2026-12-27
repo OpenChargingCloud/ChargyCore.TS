@@ -2121,9 +2121,31 @@
       ],
       "implementation": [
         "src/OCMF.ts",
+        "src/OCMFTransactions.ts",
         "src/SignatureCrypto.ts"
       ],
       "tests": [
+        {
+          "file": "tests/OCMFTransactions.tests.ts",
+          "cases": [
+            "keeps two sessions of the same user at the same meter apart",
+            "shows the sessions of every user and assigns no contract to all of them",
+            "pairs separate start and end documents by their counters, whatever their order in the file",
+            "separates sessions of a clock that was never set",
+            "keeps a start reading that is signed again together with the end in one session",
+            "keeps a complete record after its separate parts in one session",
+            "does not add readings after an end to the session before",
+            "separates two begins even when a vendor repeats the counter",
+            "keeps fiscal readings out of several sessions",
+            "gives a session the same id within a file and on its own",
+            "verifies each session on its own",
+            "reports sessions that cannot be read instead of dropping them",
+            "reports OCMF data that is no complete document beside a readable session",
+            "names an invalid counter instead of guessing an order",
+            "an OCPI envelope describes one session and refuses two",
+            "verifies every session again after an export as CTR JSON"
+          ]
+        },
         {
           "file": "tests/OCMF.tests.ts",
           "cases": [
@@ -3293,6 +3315,19 @@
         "src/RecordVerification.ts"
       ],
       "tests": [
+        {
+          "file": "tests/OCMFTransactions.tests.ts",
+          "cases": [
+            "a missing document makes a session incomplete, its signatures stay valid",
+            "counts the documents of the session, not of a single register",
+            "counts a document without a transaction reference, but no fiscal one",
+            "documents of one session may share a counter",
+            "a KEBA record on its own is valid and complete",
+            "needs the begin and the end in the same signed document",
+            "does not excuse a reading removed from an exported record",
+            "a changed further reading is not accepted"
+          ]
+        },
         {
           "file": "tests/SessionVerification.tests.ts",
           "cases": [

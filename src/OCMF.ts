@@ -50,6 +50,8 @@ import {
     type IOCMFBonnTariff
 } from './OCMF_BET_TariffTextExtension'
 
+import { ocmfSupplementarySeries }          from './SessionVerification'
+import { splitOCMFTransactions }           from './OCMFTransactions'
 import { compositePrehash, compositeVerifier, isOCMFComposite, ocmfCompositeAlgorithms, rawOCMFKey } from "./OCMFKeyProfiles";
 
 const singleAlgorithms = [
@@ -229,13 +231,16 @@ export class OCMFv1_x extends ACrypt {
         let sessionResult: chargyInterfaces.SessionVerificationResult | undefined = undefined;
 
         {
+
+            const supplementary = ocmfSupplementarySeries(chargingSession.measurements ?? []);
+
             for (const measurement of chargingSession.measurements ?? [])
             {
 
                 chargyLib.setInternalReference(measurement, "chargingSession", chargingSession);
 
                 // Must include at least two measurements (start & stop)
-                if (measurement.values.length > 1)
+                if (measurement.values.length > 1 || supplementary.has(measurement))
                 {
 
                     //#region Verify measurements...
@@ -320,6 +325,12 @@ export class OCMFv1_x extends ACrypt {
                             break;
 
                     }
+
+                    // The document read again decides, not the copy a CTR JSON file states.
+                    if (measurementStatus === chargyInterfaces.SessionVerificationResult.ValidSignature &&
+                        measurement.values.length === 1 &&
+                        !ocmfSupplementarySeries(chargingSession.measurements ?? []).has(measurement))
+                        measurementStatus = chargyInterfaces.SessionVerificationResult.AtLeastTwoMeasurementsRequired;
 
                     sessionResult = ACrypt.CombineSessionStatus(sessionResult, measurementStatus);
 
@@ -2017,83 +2028,99 @@ export class OCMF {
 
     //#endregion
 
-    //#region (private) mergeOCMFSessions(CTRs)
+    //#region (private) combineOCMFRecords(Records)
 
-    // private mergeOCMFSessions(CTRs: Array<IOCMFChargeTransparencyRecord>): IOCMFChargeTransparencyRecord
-    // {
+    /**
+     * One record for all charging sessions of a file. A statement about the whole
+     * record is kept only when it holds for each session: the contract and the
+     * OCMF fields of one session must not appear to describe another one.
+     */
+    private combineOCMFRecords(Records: readonly IOCMFChargeTransparencyRecord[]): IOCMFChargeTransparencyRecord
+    {
 
-    //     const mergedCTR:IOCMFChargeTransparencyRecord = {
-    //         "@id":       "",
-    //         "@context":  "",
-    //         certainty:    1
-    //     };
+        // All records come from the same parser, so equal content has the same key order.
+        const distinct = <T>(values: readonly T[]): T[] =>
+            [...new Map(values.map(value => [JSON.stringify({ value }), value])).values()];
+        const collect  = <T>(select: (record: IOCMFChargeTransparencyRecord) => readonly T[] | undefined): T[] | undefined => {
+            const values = distinct(Records.flatMap(record => select(record) ?? []));
+            return values.length > 0 ? values : undefined;
+        };
 
-    //     for (const ctr of CTRs)
-    //     {
+        const first     = chargyLib.getFirstArrayElement(Records, "Missing first OCMF record");
+        const sessions  = Records.flatMap(record => record.chargingSessions ?? []);
+        const contracts = distinct(Records.flatMap(record => (record["contract"] as chargyInterfaces.IContract | undefined) ?? []));
+        const begins    = sessions.flatMap(session => session.begin ?? []).
+                                   sort((left, right) => Date.parse(left) - Date.parse(right));
+        const ends      = sessions.flatMap(session => session.end ?? []).
+                                   sort((left, right) => Date.parse(left) - Date.parse(right));
 
-    //         if (mergedCTR["@id"] === "")
-    //             mergedCTR["@id"] = ctr["@id"];
+        const extensions = Object.fromEntries(
+                               Object.entries(first.ocmf ?? {}).
+                                      filter(([ key, value ]) => distinct([ value, ...Records.map(
+                                          record => (record.ocmf as Record<string, unknown> | undefined)?.[key])
+                                      ]).length === 1)
+                           ) as IOCMFCTRExtensions;
 
-    //         if (mergedCTR["@context"] === "")
-    //             mergedCTR["@context"] = ctr["@context"];
+        const combined: IOCMFChargeTransparencyRecord = {
+            ...first,
+            "@id":               "OCMF-" + chargyLib.bytesToHex(
+                                               sha256Sync(
+                                                   new TextEncoder().encode(
+                                                       sessions.map(session => session["@id"]).join("\n")
+                                                   )
+                                               )
+                                           ),
+            begin:               begins[0],
+            end:                 ends.at(-1),
+            chargingTariffs:     collect(({ chargingTariffs })  => chargingTariffs),
+            chargingStations:    collect(({ chargingStations }) => chargingStations),
+            warnings:            collect(({ warnings })         => warnings),
+            ocmf:                extensions,
+            chargingSessions:    sessions,
+            status:              Records.every(({ status }) => status === chargyInterfaces.SessionVerificationResult.ValidSignature)
+                                     ? chargyInterfaces.SessionVerificationResult.ValidSignature
+                                     : chargyInterfaces.SessionVerificationResult.InvalidSignature
+        };
 
-    //         if (!mergedCTR.begin || (mergedCTR.begin && ctr.begin && mergedCTR.begin > ctr.begin))
-    //             mergedCTR.begin = ctr.begin;
+        if (contracts.length > 1)
+        {
+            delete combined["contract"];
+            combined.contracts = contracts;
+        }
 
-    //         if (!mergedCTR.end || (mergedCTR.end && ctr.end && mergedCTR.end < ctr.end))
-    //             mergedCTR.end = ctr.end;
+        return combined;
 
-    //         if (!mergedCTR.description)
-    //             mergedCTR.description = ctr.description;
+    }
 
-    //         //ToDo: Is this a really good idea? Or should we fail, whenever this information is different?
-    //         if (!mergedCTR.contract)
-    //             mergedCTR.contract = ctr.contract;
+    /** Whether an entry holds something that was not read as an OCMF document. */
+    private hasUnreadOCMFData(OCMFDocuments:  readonly string[],
+                              Documents:      readonly IOCMFJSONDocument[]): boolean
+    {
 
+        const read = new Set(Documents.flatMap(document => document.raw ?? []));
 
-    //         if (!mergedCTR.chargingStationOperators)
-    //             mergedCTR.chargingStationOperators = ctr.chargingStationOperators;
-    //         else if (ctr.chargingStationOperators)
-    //             for (const chargingStationOperator of ctr.chargingStationOperators)
-    //                 mergedCTR.chargingStationOperators.push(chargingStationOperator);
+        return OCMFDocuments.some(entry => {
 
-    //         if (!mergedCTR.chargingPools)
-    //             mergedCTR.chargingPools = ctr.chargingPools;
-    //         else if (ctr.chargingPools)
-    //             for (const chargingPool of ctr.chargingPools)
-    //                 mergedCTR.chargingPools.push(chargingPool);
+            const text = entry.trim();
 
-    //         if (!mergedCTR.chargingStations)
-    //             mergedCTR.chargingStations = ctr.chargingStations;
-    //         else if (ctr.chargingStations)
-    //             for (const chargingStation of ctr.chargingStations)
-    //                 mergedCTR.chargingStations.push(chargingStation);
+            if (text === "" || read.has(text))
+                return false;
 
-    //         // publicKeys
+            let rest = text;
+            for (const raw of read)
+            {
+                // One document can be spread over several entries.
+                if (raw.includes(text))
+                    return false;
+                rest = rest.replaceAll(raw, "");
+            }
 
-    //         if (!mergedCTR.chargingSessions)
-    //             mergedCTR.chargingSessions = ctr.chargingSessions;
-    //         else if (ctr.chargingSessions)
-    //             for (const chargingSession of ctr.chargingSessions)
-    //                 mergedCTR.chargingSessions.push(chargingSession);
+            // Text around readable documents is no document of its own.
+            return rest === text || /OCMF\s*\|/.test(rest);
 
-    //         if (!mergedCTR.eMobilityProviders)
-    //             mergedCTR.eMobilityProviders = ctr.eMobilityProviders;
-    //         else if (ctr.eMobilityProviders)
-    //             for (const eMobilityProvider of ctr.eMobilityProviders)
-    //                 mergedCTR.eMobilityProviders.push(eMobilityProvider);
+        });
 
-    //         if (!mergedCTR.mediationServices)
-    //             mergedCTR.mediationServices = ctr.mediationServices;
-    //         else if (ctr.mediationServices)
-    //             for (const mediationService of ctr.mediationServices)
-    //                 mergedCTR.mediationServices.push(mediationService);
-
-    //     }
-
-    //     return mergedCTR;
-
-    // }
+    }
 
     //#endregion
 
@@ -3060,9 +3087,20 @@ export class OCMF {
 
             //#endregion
 
+            // A file can hold several charging sessions, also of the same user
+            // at the same meter. Each becomes a session of its own.
+            const order        = new Map(ocmfJSONDocuments.map((document, index) => [document, index]));
+            const transactions = [...ocmfJSONDocumentGroups.values()].
+                                     flatMap(group => splitOCMFTransactions(group)).
+                                     flatMap(documents => documents[0] !== undefined
+                                                              ? [{ documents, first: order.get(documents[0]) ?? 0 }]
+                                                              : []).
+                                     sort((a, b) => a.first - b.first).
+                                     map(({ documents }) => documents);
+
             // In an OCPI envelope every entry must contribute one complete
-            // document to the same group. Never silently return a prefix.
-            if (exactEnvelope && (ocmfJSONDocumentGroups.size !== 1 ||
+            // document to the same session. Never silently return a prefix.
+            if (exactEnvelope && (transactions.length !== 1 ||
                 ocmfJSONDocuments.length !== OCMFDocuments.length ||
                 ocmfJSONDocuments.some((document, i) => document.raw !== OCMFDocuments[i]?.trim())))
                 return {
@@ -3071,8 +3109,7 @@ export class OCMF {
                     certainty: 0
                 };
 
-            //ToDo: Order groups by timestamp!
-            for (const ocmfJSONDocumentGroup of ocmfJSONDocumentGroups.values())
+            for (const ocmfJSONDocumentGroup of transactions)
             {
 
                 if (PublicKey != null)
@@ -3117,7 +3154,30 @@ export class OCMF {
 
             }
 
-            if (ocmfCTRs.length > 0 && ocmfCTRs[0])
+            const records = ocmfCTRs.filter(result => IsAChargeTransparencyRecord(result));
+
+            if (records[0] !== undefined)
+            {
+
+                const record = records.length > 1
+                                   ? this.combineOCMFRecords(records)
+                                   : records[0];
+
+                if (records.length < ocmfCTRs.length ||
+                    this.hasUnreadOCMFData(OCMFDocuments, ocmfJSONDocuments))
+                    (record.errors ??= []).push(
+                        chargyInterfaces.CreateError(
+                            this.chargy.GetMultilanguageText("Verification_OCMFRecordsUnreadable"),
+                            chargyInterfaces.ErrorLevel.high,
+                            "OCMF_RECORDS_UNREADABLE"
+                        )
+                    );
+
+                return record;
+
+            }
+
+            if (ocmfCTRs[0])
                 return ocmfCTRs[0];
 
         }

@@ -295,6 +295,22 @@ and as `verificationReportSchema`. The reader additionally rejects duplicate
 JSON members, invalid Unicode, inconsistent reading counts, invalid dates and
 mismatched policy digests. Malformed input can throw during parsing or replay.
 
+## OCMF sessions and completeness
+
+One OCMF file can hold several charging sessions. Documents with the same
+gateway, meter, user and charge point are ordered by their signed counter `PG`
+and divided at the begin (`TX` = `B`) and end readings. Each transaction is
+verified and reported as a session. A signed document is never divided, so one
+that states several transactions stays one `incomplete` session. When
+other OCMF records of the file cannot be read, `recordErrorCount` is raised.
+
+`completeness` is `complete` when a series starts with a begin reading and ends
+with an end reading, and the counters of the session have no gap. A gap means
+that a signed document is missing from the file, or that the station signed
+another one in between. It does not affect the signature result. Missing
+documents before the first or after the last one leave no gap. Neither does a
+vendor that repeats one counter for the whole transaction.
+
 ## Source isolation and energy diagnostics
 
 The verifier evaluates each source CTR independently before assembling the
