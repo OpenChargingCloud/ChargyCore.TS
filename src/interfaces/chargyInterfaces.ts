@@ -698,15 +698,27 @@ export enum ErrorLevel {
 export interface IWarning {
     level:       WarningLevel;
     message:     chargyLib.I18NString;
+    code?:       string;   // Stable, language-neutral identifier (the i18n key) the GUI can branch on.
+    details?:    string;   // Optional raw technical detail (e.g. a signature algorithm); not localized.
 }
 
-export function CreateWarning(message: chargyLib.I18NString,
-                              level:   WarningLevel = WarningLevel.low): IWarning {
+export function CreateWarning(message:  chargyLib.I18NString,
+                              level:    WarningLevel = WarningLevel.low,
+                              code?:    string,
+                              details?: string): IWarning {
 
-    return {
+    const warning: IWarning = {
         level:   level,
         message: message
     };
+
+    if (code !== undefined)
+        warning.code = code;
+
+    if (details !== undefined)
+        warning.details = details;
+
+    return warning;
 
 }
 

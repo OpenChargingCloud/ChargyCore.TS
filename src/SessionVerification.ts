@@ -20,6 +20,7 @@ import type { ISessionVerificationDimensions, TotalEnergyPlausibility } from "./
 import type { IChargingSession, IMeasurementValue } from "./interfaces/IChargeTransparencyRecord";
 import type { IEVSessionVerificationResult } from "./interfaces/IChargeTransparencyRecordEV";
 import type { IOCMFMeasurementValue } from "./OCMF";
+import { signatureMaterial } from "./ReplayFacts";
 
 export const ocmfSessionContext: string = "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json";
 export const chargePointSessionContext: string = "https://open.charging.cloud/contexts/SessionSignatureFormats/ChargePointCrypt01+json";
@@ -113,6 +114,27 @@ function ocmfPaginationGap(measurements: readonly { readonly values: readonly IM
                 counters.add(Number(pagination));
     const sorted = [...counters].sort((a, b) => a - b);
     return sorted.some((counter, index) => index > 0 && counter - (sorted[index - 1] ?? counter) !== 1);
+}
+
+/**
+ * Algorithms of valid signatures of this session whose curve has less than the
+ * security level recommended today: the 192 and 224 bit curves of older meters.
+ */
+export function outdatedSignatureAlgorithms(session: IChargingSession): readonly string[] {
+    const algorithms = new Set<string>();
+    const add = (algorithm: unknown): void => {
+        if (typeof algorithm === "string" && /^ECDSA-secp(?:192|224)/u.test(algorithm)) algorithms.add(algorithm);
+    };
+    // ChargePoint signs the session, the other formats sign readings.
+    add(signatureMaterial.get(session)?.algorithm);
+    for (const { values } of session.measurements ?? [])
+        for (const value of values) {
+            if (value.result?.status !== Reading.ValidSignature) continue;
+            // The document of a valid OCMF reading is the one read again.
+            const { ocmfDocument } = value as { readonly ocmfDocument?: { readonly signature?: { readonly SA?: unknown } } };
+            add(signatureMaterial.get(value.result)?.algorithm ?? ocmfDocument?.signature?.SA);
+        }
+    return [...algorithms].sort();
 }
 
 function publicKeyStatus(status: Session, statuses: ReadonlySet<Reading>, conflict: boolean,

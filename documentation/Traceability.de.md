@@ -8,7 +8,7 @@ Mit `npm run audit:verify` werden die [Matrix](audit-matrix.json), das [Schema](
 
 Mit `npm run audit:impact -- src/OCPI.ts` erhältst du direkte Zuordnungen und transitiv abhängige Laufzeitmodule. Ohne Argumente vergleicht der Befehl die Arbeitskopie mit HEAD. Nicht zugeordnete Änderungen erfordern eine manuelle Prüfung.
 
-Das Inventar erfasst 96 Quelldateien und 68 Node-Testsuiten. Siehe [Modulregeln](software-boundaries.json) und [Prüfverfahren](SoftwareAudit.md). Die Zuordnung einer Suite gilt nur für die in der Matrix benannten Testfälle.
+Das Inventar erfasst 96 Quelldateien und 69 Node-Testsuiten. Siehe [Modulregeln](software-boundaries.json) und [Prüfverfahren](SoftwareAudit.md). Die Zuordnung einer Suite gilt nur für die in der Matrix benannten Testfälle.
 
 In `artifacts/audit-evidence.json` zählt `selection.suites` jeden Node-Test einmal. Unter `unmapped` stehen die [geprüften Ausnahmen](test-exclusions.json) mit Titel, Status und Begründung. Das Array `evidence` enthält alle bestätigten Anforderungsverknüpfungen.
 
@@ -58,7 +58,7 @@ In `artifacts/audit-evidence.json` zählt `selection.suites` jeden Node-Test ein
 | CHARGY-DER-001 | Signatur | Schlüsselkennungen prüfen und nicht minimale oder angehängte DER-Daten ablehnen. | T-03, T-04 | [ASN1.ts](../src/ASN1.ts) | [ASN1.tests.ts](../tests/ASN1.tests.ts), [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts), [AdversarialSecurity.tests.ts](../tests/AdversarialSecurity.tests.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
 | CHARGY-JCS-001 | Signatur | JSON-Schlüssel deterministisch sortieren und Werte außerhalb des kanonischen Profils ablehnen. | T-02, T-09 | [CryptoUtils.ts](../src/interfaces/CryptoUtils.ts), [DocumentSignatures.ts](../src/DocumentSignatures.ts) | [CanonicalJSON.test.ts](../tests/CanonicalJSON.test.ts), [CryptoUtils.test.ts](../tests/CryptoUtils.test.ts) |
 | CHARGY-SUITES-001 | Signatur | Konfigurierte EC-, EdDSA- und ML-DSA-Verfahren prüfen und die Kontexttrennung für Ed25519ctx erzwingen. | T-03 | [SignatureCrypto.ts](../src/SignatureCrypto.ts), [CryptoUtils.ts](../src/interfaces/CryptoUtils.ts) | [CryptoUtils.test.ts](../tests/CryptoUtils.test.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
-| CHARGY-LEGACY-001 | Signatur | Für secp224k1 nur Verifikation anbieten und ungültige Punkte oder Signaturkomponenten ablehnen. | T-03, T-04 | [secp224k1.ts](../src/interfaces/secp224k1.ts), [ACrypt.ts](../src/ACrypt.ts) | [secp224k1.tests.ts](../tests/secp224k1.tests.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
+| CHARGY-LEGACY-001 | Signatur | Bestandskurven mit 192 und 224 Bit mit Warnung prüfen, secp224k1 nur zur Verifikation anbieten und ungültige Punkte oder Signaturkomponenten ablehnen. | T-03, T-04 | [secp224k1.ts](../src/interfaces/secp224k1.ts), [ACrypt.ts](../src/ACrypt.ts), [SignatureCrypto.ts](../src/SignatureCrypto.ts), [SessionVerification.ts](../src/SessionVerification.ts), [OCMF.ts](../src/OCMF.ts) | [OutdatedCryptography.tests.ts](../tests/OutdatedCryptography.tests.ts), [secp224k1.tests.ts](../tests/secp224k1.tests.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
 | CHARGY-DOCUMENT-001 | Signatur | Dokument- und Logsignaturen einzeln prüfen und fehlende Schlüssel sowie ausgeschlossene Felder berücksichtigen. | T-02, T-04, T-08 | [DocumentSignatures.ts](../src/DocumentSignatures.ts), [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts) | [DocumentSignatures.tests.ts](../tests/DocumentSignatures.tests.ts), [SecurityHardening.tests.ts](../tests/SecurityHardening.tests.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
 | CHARGY-KEYIO-001 | Vertrauen | Schlüsselidentitäten bei COSE, PEM und SPKI erhalten und nicht dekodierbare Schlüssel melden. | T-03, T-04 | [LiveLinkPublicKeys.ts](../src/LiveLinkPublicKeys.ts), [IPublicKeyInfo.ts](../src/interfaces/IPublicKeyInfo.ts), [chargy.ts](../src/chargy.ts), [ImportKeys.ts](../src/ImportKeys.ts), [FormatDetection.ts](../src/FormatDetection.ts) | [LiveLinkPublicKeys.tests.ts](../tests/LiveLinkPublicKeys.tests.ts), [PublicKeyFiles.tests.ts](../tests/PublicKeyFiles.tests.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
 | CHARGY-SHAPE-001 | Hülle | Dateidaten, CTR-Container und öffentliche Schlüssel an der öffentlichen API prüfen. | T-01, T-09 | [chargyInterfaces.ts](../src/interfaces/chargyInterfaces.ts), [IChargeTransparencyRecord.ts](../src/interfaces/IChargeTransparencyRecord.ts), [IPublicKeyInfo.ts](../src/interfaces/IPublicKeyInfo.ts), [index.ts](../src/index.ts) | [chargyInterfaces.tests.ts](../tests/chargyInterfaces.tests.ts), [data-structures.test.ts](../tests/data-structures.test.ts), [CoreBranchCoverage.tests.ts](../tests/CoreBranchCoverage.tests.ts) |
@@ -191,7 +191,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [MeterKeyTrust.ts](../src/MeterKeyTrust.ts) | trust | CHARGY-INV-002, CHARGY-INV-005, CHARGY-INV-008, CHARGY-KEY-001 |
 | [MeterKeyVerification.ts](../src/MeterKeyVerification.ts) | trust | CHARGY-MODERN-001, CHARGY-KEY-001 |
 | [Network.ts](../src/Network.ts) | network | CHARGY-NETWORK-001 |
-| [OCMF.ts](../src/OCMF.ts) | formats | CHARGY-DETAILS-001, CHARGY-OCMFID-001, CHARGY-MODERN-001, CHARGY-PRICE-001, CHARGY-OCPI-001, CHARGY-OCMF-001, CHARGY-HYBRID-001, CHARGY-PTB-001, CHARGY-RECHECK-001 |
+| [OCMF.ts](../src/OCMF.ts) | formats | CHARGY-LEGACY-001, CHARGY-DETAILS-001, CHARGY-OCMFID-001, CHARGY-MODERN-001, CHARGY-PRICE-001, CHARGY-OCPI-001, CHARGY-OCMF-001, CHARGY-HYBRID-001, CHARGY-PTB-001, CHARGY-RECHECK-001 |
 | [OCMFKeyProfiles.ts](../src/OCMFKeyProfiles.ts) | signatures | CHARGY-MODERN-001, CHARGY-HYBRID-001 |
 | [OCMFTransactions.ts](../src/OCMFTransactions.ts) | formats | CHARGY-OCMF-001 |
 | [OCMF_BET_TariffTextExtension.ts](../src/OCMF_BET_TariffTextExtension.ts) | metrology | CHARGY-PRICE-001 |
@@ -210,8 +210,8 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [SAFE_XML.ts](../src/SAFE_XML.ts) | formats | CHARGY-OCMFID-001, CHARGY-SAFE-001 |
 | [ScheduledReadingVerification.ts](../src/ScheduledReadingVerification.ts) | vehicle | CHARGY-SCHEDULE-001 |
 | [SessionPriceContext.ts](../src/SessionPriceContext.ts) | trust | CHARGY-PRICE-001 |
-| [SessionVerification.ts](../src/SessionVerification.ts) | model | CHARGY-CP-001, CHARGY-STATUS-001 |
-| [SignatureCrypto.ts](../src/SignatureCrypto.ts) | primitives | CHARGY-SUITES-001, CHARGY-OCMF-001, CHARGY-HYBRID-001 |
+| [SessionVerification.ts](../src/SessionVerification.ts) | model | CHARGY-LEGACY-001, CHARGY-CP-001, CHARGY-STATUS-001 |
+| [SignatureCrypto.ts](../src/SignatureCrypto.ts) | primitives | CHARGY-SUITES-001, CHARGY-LEGACY-001, CHARGY-OCMF-001, CHARGY-HYBRID-001 |
 | [SignatureHistory.ts](../src/SignatureHistory.ts) | preservation | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
 | [TimeQuorum.ts](../src/TimeQuorum.ts) | preservation | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
 | [TimeRounds.ts](../src/TimeRounds.ts) | preservation | CHARGY-LIMITS-001, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-ENDORSE-001 |
@@ -296,6 +296,7 @@ Standard-Seed `20261212`. Siehe [Anleitung zur Wiederholung](SoftwareAudit.md#pr
 | [OCMFVersions.tests.ts](../tests/OCMFVersions.tests.ts) | CHARGY-OCMFID-001, CHARGY-OCMF-001 |
 | [OCMF_BET_TariffTextExtension.tests.ts](../tests/OCMF_BET_TariffTextExtension.tests.ts) | CHARGY-PRICE-001 |
 | [OCPI.tests.ts](../tests/OCPI.tests.ts) | CHARGY-OCPI-001 |
+| [OutdatedCryptography.tests.ts](../tests/OutdatedCryptography.tests.ts) | CHARGY-LEGACY-001 |
 | [PCDF.tests.ts](../tests/PCDF.tests.ts) | CHARGY-PCDF-001 |
 | [PTBContainer.tests.ts](../tests/PTBContainer.tests.ts) | CHARGY-PTB-001 |
 | [PublicKeyEvidence.tests.ts](../tests/PublicKeyEvidence.tests.ts) | CHARGY-POI-001 |

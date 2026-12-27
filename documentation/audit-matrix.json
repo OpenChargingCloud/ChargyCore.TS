@@ -726,8 +726,8 @@
   "id": "CHARGY-LEGACY-001",
   "category": "signature",
   "requirement": {
-    "en": "Limit legacy secp224k1 to verification and reject invalid points and signature components.",
-    "de": "Für secp224k1 nur Verifikation anbieten und ungültige Punkte oder Signaturkomponenten ablehnen."
+    "en": "Verify legacy 192 and 224 bit curves with a warning, offer secp224k1 for verification only, and reject invalid points and signature components.",
+    "de": "Bestandskurven mit 192 und 224 Bit mit Warnung prüfen, secp224k1 nur zur Verifikation anbieten und ungültige Punkte oder Signaturkomponenten ablehnen."
   },
   "threats": [
     "T-03",
@@ -735,9 +735,34 @@
   ],
   "implementation": [
     "src/interfaces/secp224k1.ts",
-    "src/ACrypt.ts"
+    "src/ACrypt.ts",
+    "src/SignatureCrypto.ts",
+    "src/SessionVerification.ts",
+    "src/OCMF.ts"
   ],
   "tests": [
+    {
+      "file": "tests/OutdatedCryptography.tests.ts",
+      "cases": [
+        "verifies secp192k1 and adds a warning",
+        "verifies prime192v1 and adds a warning",
+        "refuses changed data and foreign keys on secp192k1",
+        "refuses changed data and foreign keys on prime192v1",
+        "checks the coordinates of a key that is given without its curve",
+        "verifies the SAFE test data signed on secp192k1",
+        "Alfen sessions stay valid and get the warning",
+        "EMH sessions stay valid and get the warning",
+        "EDL40 sessions stay valid and get the warning",
+        "EDL XML sessions stay valid and get the warning",
+        "Mennekes sessions stay valid and get the warning",
+        "ChargePoint sessions stay valid and get the warning",
+        "ISA_EDL40/isa-edl-40p-ok.xml with a 256 bit curve gets none",
+        "PCDF/pcdf-valid-session-01.pcdf with a 256 bit curve gets none",
+        "POISession/completed-session-with-evse-proof.chargy with a 256 bit curve gets none",
+        "SAFE/SAFE-Testdata-02_withXMLNamespace.xml with a 256 bit curve gets none",
+        "a file cannot state or remove the warning"
+      ]
+    },
     {
       "file": "tests/secp224k1.tests.ts",
       "cases": [
