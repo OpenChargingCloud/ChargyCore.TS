@@ -188,10 +188,11 @@ jobs:
             git -C "$directory" fetch --no-tags --depth=1 "https://github.com/$1.git" "$2"
             git -C "$directory" checkout --detach "$2"
           }
-          checkout_peer OpenChargingCloud/ChargyCore.NET fe2d50d82cda48a6b630e5c07ebfc409a8c8b0dc
-          checkout_peer Vanaheimr/Styx 2b0a4a09e0f0d13352ab4886612149fac79da7c1
-          checkout_peer Vanaheimr/COSE.NET a2f36c9ff9d98497f79a3954106136d707322bd7
-          checkout_peer Vanaheimr/Hermod a009c447717866fa13feff40db43c80f79c5f5c7
+          checkout_peer OpenChargingCloud/ChargyCore.NET 824e6a85a6013499bb3529f166e3de69d9b9fa05
+          checkout_peer Vanaheimr/Styx 912fe0bbd95883f02be3c4b3ebd0dd78b890a6d3
+          checkout_peer Vanaheimr/COSE.NET 002602fcc504aed4922a90a8cc7beee7a20ab10c
+          checkout_peer Vanaheimr/Hermod ac52095d241566a642a1f2a2025a4fad02e66512
+          checkout_peer Vanaheimr/TOTP.NET 64ccfb9bb44a663071c898e31b3d5e1814cdfec6
           checkout_peer Vanaheimr/MetrologicalCBOR.NET b04572d8aa475f2652374073fe26f56a6c785351
           checkout_peer Vanaheimr/DCC.NET ea7deabdffa69a75c88fbfc2bc6a5cbc402762fa
       - name: Check report differences against the reviewed baseline
