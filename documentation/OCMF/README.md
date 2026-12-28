@@ -266,7 +266,9 @@ The verifier rejects a missing, invalid or substituted component.
 
 Direct OCMF verification and explicitly authorized meter-key bindings
 support all five profiles. Standalone P-521 uses `SA=ECDSA-secp521r1-SHA512`
-and the meter-key algorithm `ECDSA-secp521r1`.
+and the meter-key algorithm `ECDSA-secp521r1`. Keys of older meters use
+`ECDSA-secp192k1` and `ECDSA-secp192r1`, always with SHA-256. Their sessions
+get the warning `Verification_OutdatedCryptography`.
 
 Since WWCP/POI 0.8.0, [current and historical inclusion proofs](../VerificationReport.md#hybrid-meter-key-evidence)
 can authorize the complete composite key for a meter. The identifier is

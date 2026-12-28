@@ -165,4 +165,45 @@ describe("EDL40/ISA Chargy integration", () => {
 
     });
 
+    const warningsOf = (result: unknown): unknown[] => {
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected an ISA CTR");
+        expect(result.chargingSessions).toHaveLength(1);
+        const session = result.chargingSessions?.[0]?.verificationResult;
+        expect(session?.status).toBe(SessionVerificationResult.ValidSignature);
+        expect(session?.dimensions?.completeness).toBe("not-evaluated");
+        return (session?.warnings ?? []).map(({ level, code, details }) => ({ level, code, details }));
+    };
+    const notCompleted = (details: string): unknown[] =>
+        [{ level: WarningLevel.medium, code: "Verification_TransactionNotCompleted", details }];
+
+    test.each([["begin-fail", "START"], ["update-fail", "UPDATE"]])("warns about an ISA transaction without its end: %s", async (name, details) => {
+        const result = await verifyXML("isa.xml", readFixture(`ISA_EDL40/isa-edl-40p-${name}.xml`));
+        expect(warningsOf(result)).toEqual(notCompleted(details));
+
+        // The signed list name decides, not what an exported record states.
+        const exported = JSON.stringify(result);
+        expect(exported).toContain(`"listNameContext":"${details}"`);
+        const forged = exported.replaceAll(`"listNameContext":"${details}"`, '"listNameContext":"STOP"');
+        const again = await createTestChargy(Chargy).DetectAndConvertContentFormat([{ name: "isa.json", data: new TextEncoder().encode(forged) }]);
+        expect(warningsOf(again)).toEqual(notCompleted(details));
+        expect(JSON.stringify(again)).toContain(`"listNameContext":"${details}"`);
+    });
+
+    test("does not warn about an ISA transaction with its end", async () => {
+        const [begin, end] = ["begin-fail", "ok"].map(name => readFixture(`ISA_EDL40/isa-edl-40p-${name}.xml`));
+        if (begin === undefined || end === undefined) throw new Error("Missing fixtures");
+        expect(warningsOf(await verifyXML("isa.xml", end))).toEqual([]);
+        const value = /<value [\s\S]*<\/value>/u.exec(begin)?.[0] ?? "";
+        const both = await verifyXML("isa.xml", end.replace("<value ", () => value + "<value "));
+        expect(warningsOf(both)).toEqual([]);
+        expect(IsAChargeTransparencyRecord(both) && both.chargingSessions?.[0]?.measurements?.[0]?.values).toHaveLength(4);
+    });
+
+    test("does not call an ISA transaction with an invalid signature unfinished", async () => {
+        const result = await verifyXML("isa.xml", readFixture("ISA_EDL40/isa-edl-40p-data-fail.xml"));
+        const session = IsAChargeTransparencyRecord(result) ? result.chargingSessions?.[0]?.verificationResult : undefined;
+        expect(session?.status).toBe(SessionVerificationResult.InvalidSignature);
+        expect(session?.warnings).toBeUndefined();
+    });
+
 });

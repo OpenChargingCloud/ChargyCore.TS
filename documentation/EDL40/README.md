@@ -235,6 +235,15 @@ The ISA list name determines the transaction context:
 | `81 80 81 62 01 FF` | `UPDATE` |
 | `81 80 81 62 02 FF` | `STOP` |
 
+The list name is part of the signed payload. A session whose documents are all
+validly signed, but only from the start or the course of the transaction, keeps
+the result `ValidSignature` and gets the warning
+`Verification_TransactionNotCompleted` in `verificationResult.warnings`, with
+`START` or `UPDATE` in `details`. Its energy is not the energy of the whole
+charging session. An unknown list name says nothing about the transaction and
+gives no warning. `dimensions.completeness` stays `not-evaluated`, so that
+earlier verification reports can still be reproduced.
+
 ## Signature Verification
 
 EDL40 and ISA-EDL40 both use ECDSA over a SHA-256 hash of the reconstructed

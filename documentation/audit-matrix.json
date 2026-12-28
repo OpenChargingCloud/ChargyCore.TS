@@ -738,7 +738,8 @@
     "src/ACrypt.ts",
     "src/SignatureCrypto.ts",
     "src/SessionVerification.ts",
-    "src/OCMF.ts"
+    "src/OCMF.ts",
+    "src/OCMFKeyProfiles.ts"
   ],
   "tests": [
     {
@@ -761,6 +762,14 @@
         "POISession/completed-session-with-evse-proof.chargy with a 256 bit curve gets none",
         "SAFE/SAFE-Testdata-02_withXMLNamespace.xml with a 256 bit curve gets none",
         "a file cannot state or remove the warning"
+      ]
+    },
+    {
+      "file": "tests/OCMFComposite.tests.ts",
+      "cases": [
+        "checks ECDSA-secp192k1-SHA256 through PTB, the meter binding and a report",
+        "checks ECDSA-secp192r1-SHA256 through PTB, the meter binding and a report",
+        "does not confuse the meter keys of the two 192 bit curves"
       ]
     },
     {
@@ -2044,14 +2053,15 @@
       "id": "CHARGY-EDL-001",
       "category": "signature",
       "requirement": {
-        "en": "EDL40 and ISA SML. Reconstruct the signed block and respect already scaled values.",
-        "de": "EDL40 und ISA SML. Signierten Block rekonstruieren und bereits skalierte Werte berücksichtigen."
+        "en": "EDL40 and ISA SML. Reconstruct the signed block, respect already scaled values and warn about an ISA transaction without its signed end.",
+        "de": "EDL40 und ISA SML. Signierten Block rekonstruieren, bereits skalierte Werte berücksichtigen und vor einem ISA-Ladevorgang ohne signiertes Ende warnen."
       },
       "threats": [
         "T-02"
       ],
       "implementation": [
-        "src/EDL40.ts"
+        "src/EDL40.ts",
+        "src/SessionVerification.ts"
       ],
       "tests": [
         {
@@ -2061,7 +2071,11 @@
             "parses ISA SML fixture with start and stop meter values",
             "converts SAFE SML_EDL40_P container into a normal CTR",
             "compares the already scaled ISA energy difference in kWh",
-            "converts ISA_EDL_40_P SAFE container into start and stop values"
+            "converts ISA_EDL_40_P SAFE container into start and stop values",
+            "warns about an ISA transaction without its end: begin-fail",
+            "warns about an ISA transaction without its end: update-fail",
+            "does not warn about an ISA transaction with its end",
+            "does not call an ISA transaction with an invalid signature unfinished"
           ]
         }
       ]
