@@ -168,8 +168,9 @@ vector in ChargyConformanceTests or ChargyCore.NET:
 
 Run `npm run build` and the unfiltered `npm run test:browser` first. Use
 Node 24.11+ and the .NET 11 SDK. Place clean sibling checkouts of
-`ChargyCore.NET`, `Styx`, `COSE.NET`, `Hermod`, `MetrologicalCBOR.NET` and
-`DCC.NET` under `artifacts/dotnet-src/` or set `CHARGY_NET_ROOT` to their parent.
+`ChargyCore.NET`, `Styx`, `COSE.NET`, `Hermod`, `TOTP.NET`,
+`MetrologicalCBOR.NET` and `DCC.NET` under `artifacts/dotnet-src/` or set
+`CHARGY_NET_ROOT` to their parent.
 The [manual CI job](../.github/workflows/ci.yml) lists the exact revisions
 and fetch commands. The build shares one MetrologicalCBOR project between
 Styx and COSE. Provision the SDK and NuGet dependencies before offline use.
@@ -193,7 +194,7 @@ and findings, retain its own producer identity, and reject each wrong key
 and a wrong policy pin. Authenticated application metadata alone cannot
 establish trust in the application.
 
-All eleven cases match at the pinned ChargyCore.NET `fe2d50d`, v6 and v7
+All eleven cases match at the pinned ChargyCore.NET `824e6a8`, v6 and v7
 included. ChargyCore.NET must be able to create v7 reports, otherwise the
 command refuses it. It produces its own report for every version. A v7 report
 carries [its own inventory](#build-and-dependency-comparison), and the
