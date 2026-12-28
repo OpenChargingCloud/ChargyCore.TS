@@ -52,6 +52,7 @@ import {
 
 import { ocmfSupplementarySeries }          from './SessionVerification'
 import { splitOCMFTransactions }           from './OCMFTransactions'
+import { isSignedMeter, statesPhenomena }  from './SignedReadings'
 import { compositePrehash, compositeVerifier, isOCMFComposite, ocmfCompositeAlgorithms, rawOCMFKey } from "./OCMFKeyProfiles";
 
 const singleAlgorithms = [
@@ -213,6 +214,36 @@ export function sameSignedOCMFReading(shown:   IOCMFMeasurementValue,
 
 }
 
+/** Whether the encoded key (SPKI or a raw point) ends with the coordinates beside it. */
+function isPublicKeyOf(publicKey: publicKeyInfoType.IPublicKeyXY): boolean {
+
+    const value: unknown = publicKey.value;
+
+    if ((value ?? "") === "")
+        return true;
+
+    if (typeof value !== "string")
+        return false;
+
+    const coordinates = (publicKey.x + publicKey.y).toLowerCase();
+    const text        = chargyLib.cleanHex(value);
+    const decoders    = [
+        (): string => /^[0-9a-f]+$/iu.test(text) ? text.toLowerCase() : "",
+        (): string => chargyLib.buf2hex(base32Decode(text, 'RFC4648')),
+        (): string => Buffer.from(text, 'base64').toString('hex')
+    ];
+
+    return decoders.some(decode => {
+        try {
+            return decode().endsWith(coordinates);
+        }
+        catch {
+            return false;
+        }
+    });
+
+}
+
 export class OCMFv1_x extends ACrypt {
 
     readonly curve: CompatibleCurve;
@@ -259,6 +290,11 @@ export class OCMFv1_x extends ACrypt {
 
                     for (const measurementValue of measurement.values)
                     {
+
+                        // A reading without a result was not verified. It must not take
+                        // over the result of the reading before.
+                        measurementStatus = chargyInterfaces.SessionVerificationResult.Unvalidated;
+
                         if (measurementValue.result)
                         {
                             switch (measurementValue.result.status)
@@ -392,7 +428,12 @@ export class OCMFv1_x extends ACrypt {
         const publicKey = document?.publicKey;
 
         if (document == null || typeof document.raw !== "string" || document.raw === "" || publicKey == null)
+        {
+            // Nothing was verified, whatever the record states about its document.
+            if (document != null)
+                document.validationStatus = chargyInterfaces.VerificationResult.Unvalidated;
             return { status: chargyInterfaces.VerificationResult.Unvalidated };
+        }
 
         const cacheKey = JSON.stringify([ document.raw, publicKey, document.publicKeyEncoding ?? null ]);
         let   reread   = this.reverifiedDocuments.get(cacheKey);
@@ -406,7 +447,10 @@ export class OCMFv1_x extends ACrypt {
         const record = await reread;
 
         if (!IsAChargeTransparencyRecord(record))
+        {
+            document.validationStatus = chargyInterfaces.VerificationResult.InvalidSignature;
             return { status: chargyInterfaces.VerificationResult.InvalidSignature };
+        }
 
         const measurement = measurementValue.measurement;
         const candidates  = (record.chargingSessions ?? []).flatMap(session => session.measurements ?? []) as IOCMFMeasurement[];
@@ -416,7 +460,12 @@ export class OCMFv1_x extends ACrypt {
 
             if (measurement?.obis !== signedMeasurement.obis ||
                 measurement.unit  !== signedMeasurement.unit ||
-                measurement.currentType !== signedMeasurement.currentType)
+                measurement.currentType !== signedMeasurement.currentType ||
+                measurement.energyMeterId !== signedMeasurement.energyMeterId ||
+                !isSignedMeter(measurement, signedMeasurement.energyMeterId) ||
+                // The value is given in the signed unit.
+                (measurement.scale as unknown ?? 0) !== 0 ||
+                statesPhenomena(measurement))
                 continue;
 
             for (const signed of signedMeasurement.values)
@@ -431,8 +480,15 @@ export class OCMFv1_x extends ACrypt {
 
         }
 
-        const documentStatus = candidates.flatMap(signedMeasurement => signedMeasurement.values).
-                                          find(signed => signed.ocmfDocument?.raw === document.raw)?.result?.status;
+        const verified       = candidates.flatMap(signedMeasurement => signedMeasurement.values).
+                                          find(signed => signed.ocmfDocument?.raw === document.raw);
+        const documentStatus = verified?.result?.status;
+
+        // Its payload is shown as well, so it must be the one read and verified now.
+        if (verified?.ocmfDocument !== undefined)
+            measurementValue.ocmfDocument = verified.ocmfDocument;
+        else
+            document.validationStatus = chargyInterfaces.VerificationResult.Unvalidated;
 
         // A document that verifies, but does not sign the reading shown.
         return {
@@ -2568,6 +2624,10 @@ export class OCMF {
                                      x:   OCMFJSONDocument.publicKey.x,
                                      y:   OCMFJSONDocument.publicKey.y
                                  }, 'hex');
+
+                    // The coordinates verify the signature, but the value is what is shown.
+                    if (!isPublicKeyOf(OCMFJSONDocument.publicKey))
+                        throw new Error("The public key value differs from its coordinates.");
                 }
 
                 //#endregion

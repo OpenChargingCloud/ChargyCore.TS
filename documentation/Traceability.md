@@ -8,7 +8,7 @@ Run `npm run audit:verify` to check the [matrix](audit-matrix.json) against the 
 
 Use `npm run audit:impact -- src/OCPI.ts` for direct links and transitive runtime dependants. Without arguments the command compares the working tree with HEAD. Review unmapped changes manually.
 
-The inventory covers 96 source files and 69 Node test suites. See [module rules](software-boundaries.json) and [audit procedure](SoftwareAudit.md). A link to a suite covers only the named cases in the matrix.
+The inventory covers 97 source files and 70 Node test suites. See [module rules](software-boundaries.json) and [audit procedure](SoftwareAudit.md). A link to a suite covers only the named cases in the matrix.
 
 In `artifacts/audit-evidence.json`, `selection.suites` counts each Node test once and lists the titles, statuses and reasons for [reviewed exceptions](test-exclusions.json) under `unmapped`. The `evidence` array retains every confirmed requirement link.
 
@@ -116,7 +116,7 @@ In `artifacts/audit-evidence.json`, `selection.suites` counts each Node test onc
 | CHARGY-VEP-002 | audit | VEP v2. Bind the claimed application identity and reject changed, non-canonical or contradictory claims. Pin all delivered files of a build with one order-independent build digest. Accept ChargyCore.NET by name as the implementation of a report and its package identity, and no other name. | T-09 | [ApplicationIdentity.ts](../src/ApplicationIdentity.ts), [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | [ApplicationIdentity.tests.ts](../tests/ApplicationIdentity.tests.ts) |
 | CHARGY-ENDORSE-001 | audit | Endorsements. Bind the unchanged VEP, check each signer against a local key per role (application, service, officer) and let later timestamps cover it. Record the replaying implementation and application, the policy used, the manifest status, whether report or only findings match, and an optional check of the claimed application identity that names the matching release, which must agree with the package, and links and pins its reference. Every digest names its hash algorithm. A service signs refusals as well and keeps its replayed report in the chain, bound by the signed digest; a refusal without that report is rejected. A service signs only what it replayed. Endorsements may follow a time round and are covered by every later round, so an officer can sign after a service; an answer can be checked to keep everything that was sent. A preview shows the exact payload before signing. An endorsement never makes the package more valid, and only a verified signature disqualifies a time authority. | T-09, T-10 | [ApplicationIdentity.ts](../src/ApplicationIdentity.ts), [EvidenceEndorsementFormat.ts](../src/EvidenceEndorsementFormat.ts), [EvidenceEndorsements.ts](../src/EvidenceEndorsements.ts), [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts), [LongTermVerification.ts](../src/LongTermVerification.ts), [RFC3161.ts](../src/RFC3161.ts), [TimeRounds.ts](../src/TimeRounds.ts), [VerificationEvidencePackage.ts](../src/VerificationEvidencePackage.ts) | [EvidenceEndorsements.tests.ts](../tests/EvidenceEndorsements.tests.ts), [VerificationReportFlow.tests.ts](../tests/VerificationReportFlow.tests.ts) |
 | CHARGY-VEPL-001 | audit | VEPL. Reject broken continuity and assess time, renewal and replay separately. | T-10 | [LongTermVerification.ts](../src/LongTermVerification.ts), [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts), [LongTermPolicy.ts](../src/LongTermPolicy.ts) | [LongTermVerification.tests.ts](../tests/LongTermVerification.tests.ts) |
-| CHARGY-RECHECK-001 | signature | Recheck original readings and descriptors after CTR import. Ignore cached verification claims. | T-02, T-09 | [FormatDetection.ts](../src/FormatDetection.ts), [RecordVerification.ts](../src/RecordVerification.ts), [OCMF.ts](../src/OCMF.ts), [PCDF.ts](../src/PCDF.ts), [EDL40.ts](../src/EDL40.ts), [EMHCrypt01.ts](../src/EMHCrypt01.ts), [BSMCrypt01.ts](../src/BSMCrypt01.ts) | [chargyInterfaces.tests.ts](../tests/chargyInterfaces.tests.ts), [CTRJSONReverification.tests.ts](../tests/CTRJSONReverification.tests.ts), [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) |
+| CHARGY-RECHECK-001 | signature | Recheck original readings and descriptors after CTR import. Ignore cached verification claims. | T-02, T-09 | [FormatDetection.ts](../src/FormatDetection.ts), [RecordVerification.ts](../src/RecordVerification.ts), [OCMF.ts](../src/OCMF.ts), [PCDF.ts](../src/PCDF.ts), [EDL40.ts](../src/EDL40.ts), [EMHCrypt01.ts](../src/EMHCrypt01.ts), [BSMCrypt01.ts](../src/BSMCrypt01.ts), [SignedReadings.ts](../src/SignedReadings.ts), [Alfen.ts](../src/Alfen.ts), [GDFCrypt01.ts](../src/GDFCrypt01.ts), [Mennekes.ts](../src/Mennekes.ts), [chargePoint.ts](../src/chargePoint.ts) | [TamperedRecords.tests.ts](../tests/TamperedRecords.tests.ts), [FormatAudit.tests.ts](../tests/FormatAudit.tests.ts), [chargyInterfaces.tests.ts](../tests/chargyInterfaces.tests.ts), [CTRJSONReverification.tests.ts](../tests/CTRJSONReverification.tests.ts), [EVExtensionsM2.tests.ts](../tests/EVExtensionsM2.tests.ts) |
 | CHARGY-STATUS-001 | signature | Preserve completeness, end markers, time order and individual signature outcomes in session verdicts. | T-02, T-09 | [SessionVerification.ts](../src/SessionVerification.ts), [RecordVerification.ts](../src/RecordVerification.ts) | [OCMFTransactions.tests.ts](../tests/OCMFTransactions.tests.ts), [SessionVerification.tests.ts](../tests/SessionVerification.tests.ts) |
 | CHARGY-COST-002 | audit | Bind tariff, period and cost evidence to its source and value without inferring billing validity. | T-01, T-09 | [CTRSource.ts](../src/CTRSource.ts), [VerificationReport.ts](../src/VerificationReport.ts), [VerificationReportSchema.ts](../src/VerificationReportSchema.ts), [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | [VerificationReport.tests.ts](../tests/VerificationReport.tests.ts) |
 | CHARGY-BUILD-001 | audit | Identify selected verifier sources and locked packages against an independently supplied build inventory. | T-03, T-09 | [VerificationProvenance.ts](../src/VerificationProvenance.ts), [RecordVerification.ts](../src/RecordVerification.ts), [VerificationReportSchema.ts](../src/VerificationReportSchema.ts), [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | [VerificationReport.tests.ts](../tests/VerificationReport.tests.ts) |
@@ -151,7 +151,7 @@ Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tes
 | --- | --- | --- |
 | [ACrypt.ts](../src/ACrypt.ts) | signatures | CHARGY-LEGACY-001, CHARGY-DETAILS-001 |
 | [ASN1.ts](../src/ASN1.ts) | primitives | CHARGY-INV-012, CHARGY-DER-001, CHARGY-TSA-001 |
-| [Alfen.ts](../src/Alfen.ts) | formats | CHARGY-HISTORY-001, CHARGY-ALFEN-001, CHARGY-COST-001 |
+| [Alfen.ts](../src/Alfen.ts) | formats | CHARGY-HISTORY-001, CHARGY-ALFEN-001, CHARGY-COST-001, CHARGY-RECHECK-001 |
 | [ApplicationIdentity.ts](../src/ApplicationIdentity.ts) | preservation | CHARGY-VEP-002, CHARGY-ENDORSE-001 |
 | [ArchiveExtraction.ts](../src/ArchiveExtraction.ts) | importer | CHARGY-LIMITS-001, CHARGY-IMPORT-001 |
 | [BSMCrypt01.ts](../src/BSMCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-BSM-001, CHARGY-BSM-002, CHARGY-BSM-003, CHARGY-RECHECK-001 |
@@ -176,7 +176,7 @@ Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tes
 | [EvidenceEndorsements.ts](../src/EvidenceEndorsements.ts) | replay | CHARGY-ENDORSE-001 |
 | [EvidenceTimestamps.ts](../src/EvidenceTimestamps.ts) | preservation | CHARGY-LIMITS-001, CHARGY-ENDORSE-001, CHARGY-VEPL-001 |
 | [FormatDetection.ts](../src/FormatDetection.ts) | importer | CHARGY-KEYIO-001, CHARGY-NETWORK-001, CHARGY-LINK-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-IMPORT-001, CHARGY-CTR-001, CHARGY-DCC-001, CHARGY-RECHECK-001 |
-| [GDFCrypt01.ts](../src/GDFCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-GDF-001 |
+| [GDFCrypt01.ts](../src/GDFCrypt01.ts) | formats | CHARGY-HISTORY-001, CHARGY-GDF-001, CHARGY-RECHECK-001 |
 | [ImportKeys.ts](../src/ImportKeys.ts) | importer | CHARGY-KEYIO-001 |
 | [ImportMedia.ts](../src/ImportMedia.ts) | importer | CHARGY-MEDIA-001 |
 | [ImportScopes.ts](../src/ImportScopes.ts) | importer | CHARGY-IMPORT-001, CHARGY-MEDIA-001, CHARGY-CTR-001 |
@@ -187,7 +187,7 @@ Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tes
 | [LongTermVerification.ts](../src/LongTermVerification.ts) | replay | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001, CHARGY-ENDORSE-001, CHARGY-VEPL-001 |
 | [MeasurementDetails.ts](../src/MeasurementDetails.ts) | model | CHARGY-INV-013, CHARGY-DETAILS-001, CHARGY-DCC-001 |
 | [MeasurementUncertainty.ts](../src/MeasurementUncertainty.ts) | metrology | CHARGY-INV-007, CHARGY-INV-013, CHARGY-UNC-001 |
-| [Mennekes.ts](../src/Mennekes.ts) | formats | CHARGY-HISTORY-001, CHARGY-MEN-001 |
+| [Mennekes.ts](../src/Mennekes.ts) | formats | CHARGY-HISTORY-001, CHARGY-MEN-001, CHARGY-RECHECK-001 |
 | [MeterKeyTrust.ts](../src/MeterKeyTrust.ts) | trust | CHARGY-INV-002, CHARGY-INV-005, CHARGY-INV-008, CHARGY-KEY-001 |
 | [MeterKeyVerification.ts](../src/MeterKeyVerification.ts) | trust | CHARGY-MODERN-001, CHARGY-KEY-001 |
 | [Network.ts](../src/Network.ts) | network | CHARGY-NETWORK-001 |
@@ -213,6 +213,7 @@ Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tes
 | [SessionVerification.ts](../src/SessionVerification.ts) | model | CHARGY-LEGACY-001, CHARGY-CP-001, CHARGY-EDL-001, CHARGY-STATUS-001 |
 | [SignatureCrypto.ts](../src/SignatureCrypto.ts) | primitives | CHARGY-SUITES-001, CHARGY-LEGACY-001, CHARGY-OCMF-001, CHARGY-HYBRID-001 |
 | [SignatureHistory.ts](../src/SignatureHistory.ts) | preservation | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
+| [SignedReadings.ts](../src/SignedReadings.ts) | metrology | CHARGY-RECHECK-001 |
 | [TimeQuorum.ts](../src/TimeQuorum.ts) | preservation | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
 | [TimeRounds.ts](../src/TimeRounds.ts) | preservation | CHARGY-LIMITS-001, CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001, CHARGY-ENDORSE-001 |
 | [VerificationDecisionLog.ts](../src/VerificationDecisionLog.ts) | reports | CHARGY-DCC-001, CHARGY-REPORT-001, CHARGY-REPORT-002, CHARGY-COST-002, CHARGY-BUILD-001, CHARGY-POLICY-001 |
@@ -224,7 +225,7 @@ Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tes
 | [WWCPPOIEvidence.ts](../src/WWCPPOIEvidence.ts) | trust | CHARGY-CHECKPOINT-001, CHARGY-POI-001 |
 | [XMLContainer.ts](../src/XMLContainer.ts) | formats | CHARGY-XML-001 |
 | [chargeIT.ts](../src/chargeIT.ts) | formats | CHARGY-COST-001, CHARGY-EMH-001, CHARGY-CIT-001 |
-| [chargePoint.ts](../src/chargePoint.ts) | formats | CHARGY-HISTORY-001, CHARGY-CP-001 |
+| [chargePoint.ts](../src/chargePoint.ts) | formats | CHARGY-HISTORY-001, CHARGY-CP-001, CHARGY-RECHECK-001 |
 | [chargy.ts](../src/chargy.ts) | importer | CHARGY-INV-003, CHARGY-INV-004, CHARGY-KEYIO-001, CHARGY-NETWORK-001, CHARGY-LIMITS-001, CHARGY-DETAILS-001, CHARGY-LINK-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-IMPORT-001, CHARGY-MEDIA-001, CHARGY-CTR-001, CHARGY-ENERGY-003, CHARGY-DCC-001 |
 | [declarations.d.ts](../src/declarations.d.ts) | definitions | Type declarations only, no verification claim |
 | [index.ts](../src/index.ts) | api | CHARGY-SHAPE-001 |
@@ -271,7 +272,7 @@ Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tes
 | [EVMetrologicalCBOR.tests.ts](../tests/EVMetrologicalCBOR.tests.ts) | CHARGY-MCBOR-001, CHARGY-EV-001 |
 | [EnergyNormalization.tests.ts](../tests/EnergyNormalization.tests.ts) | CHARGY-CIT-001, CHARGY-ENERGY-001, CHARGY-ENERGY-002, CHARGY-ENERGY-003 |
 | [EvidenceEndorsements.tests.ts](../tests/EvidenceEndorsements.tests.ts) | CHARGY-QUORUM-001, CHARGY-ENDORSE-001 |
-| [FormatAudit.tests.ts](../tests/FormatAudit.tests.ts) | CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001 |
+| [FormatAudit.tests.ts](../tests/FormatAudit.tests.ts) | CHARGY-GDF-001, CHARGY-XML-001, CHARGY-OCPI-001, CHARGY-RECHECK-001 |
 | [ImportIsolation.tests.ts](../tests/ImportIsolation.tests.ts) | CHARGY-IMPORT-001, CHARGY-CTR-001, CHARGY-ENERGY-003 |
 | [Invariants.tests.ts](../tests/Invariants.tests.ts) | CHARGY-INV-001, CHARGY-INV-002, CHARGY-INV-003, CHARGY-INV-004, CHARGY-INV-005, CHARGY-INV-006, CHARGY-INV-007, CHARGY-INV-008, CHARGY-INV-009, CHARGY-INV-010, CHARGY-INV-011, CHARGY-INV-012, CHARGY-INV-013, CHARGY-INV-014 |
 | [KEBA.tests.ts](../tests/KEBA.tests.ts) | CHARGY-SAFE-001 |
@@ -307,6 +308,7 @@ Default seed `20261212`. See [replay instructions](SoftwareAudit.md#property-tes
 | [SessionVerification.tests.ts](../tests/SessionVerification.tests.ts) | CHARGY-CP-001, CHARGY-STATUS-001 |
 | [SignatureHistory.tests.ts](../tests/SignatureHistory.tests.ts) | CHARGY-HISTORY-001, CHARGY-CHECKPOINT-001 |
 | [SimpleURLs.tests.ts](../tests/SimpleURLs.tests.ts) | CHARGY-NETWORK-001 |
+| [TamperedRecords.tests.ts](../tests/TamperedRecords.tests.ts) | CHARGY-RECHECK-001 |
 | [TimeQuorum.tests.ts](../tests/TimeQuorum.tests.ts) | CHARGY-QUORUM-001, CHARGY-TSA-001, CHARGY-TIMETARGET-001 |
 | [TimeRoundHashing.tests.ts](../tests/TimeRoundHashing.tests.ts) | CHARGY-LIMITS-001 |
 | [Timestamps.tests.ts](../tests/Timestamps.tests.ts) | CHARGY-CLOCK-001 |

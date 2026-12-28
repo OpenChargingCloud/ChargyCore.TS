@@ -84,13 +84,16 @@ describe("Shared station energy quantities", () => {
             expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report))).toEqual(report);
         });
 
-    test("reports contradictory unit evidence independently of the signed DLMS bytes", async () => {
+    // The signature holds, but it signs Wh. A reading shown with another unit is not the signed one.
+    test("reports a unit that contradicts the signed DLMS code and does not call the reading valid", async () => {
         const data = Buffer.from(input.replaceAll("WATT_HOUR", "J"));
         const report = await createVerificationReport([{ name: "contradiction.chargy", data }]);
-        expect(report.sessions[0]?.dimensions).toMatchObject({ signature: "valid", totalEnergyPlausibility: "not-evaluated" });
-        expect(report.sessions[0]?.errorCodes).toContain("ENERGY_UNIT_CONFLICT");
+        expect(report.sessions[0]?.dimensions).toMatchObject({
+            verifierStatus: SessionVerificationResult.InvalidSignature, signature: "not-evaluated",
+            readings: { valid: 0, invalid: 0, notEvaluated: 2 }, totalEnergyPlausibility: "not-evaluated"
+        });
         expect(report.sessions[0]?.measurements[0]?.readings[0]).toMatchObject({
-            energy: null, errorCodes: ["ENERGY_UNIT_CONFLICT"]
+            energy: null, errorCodes: ["Verification_UnitDescriptorMismatch", "ENERGY_UNIT_CONFLICT"]
         });
     });
 

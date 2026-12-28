@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { rememberSignature, ecdsaProfile } from "./ReplayFacts";
+import { rememberSignature, ecdsaProfile, signatureMaterial } from "./ReplayFacts";
 import { Buffer } from 'buffer';
 import type { Chargy }                     from './chargy'
 import { decodeDERECDSASignature }           from './ASN1'
@@ -28,6 +28,8 @@ import type { IMeasurementDetailModel,
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
+import { IsAChargeTransparencyRecord } from './interfaces/IChargeTransparencyRecord'
+import { isSignedMeter, replacesSignedUnit } from './SignedReadings'
 import Decimal                        from 'decimal.js'
 
 
@@ -721,6 +723,12 @@ export interface IChargePointCrypt01Result extends chargyInterfaces.ICryptoResul
 }
 
 
+// A session without a time states "Invalid date" in both.
+function sameInstant(left: string, right: string): boolean {
+    return left === right || chargyLib.parseUTC(left).getTime() === chargyLib.parseUTC(right).getTime();
+}
+
+
 export class ChargePointCrypt01 extends ACrypt {
 
     // For older chargepoint charging station firmwares
@@ -1042,6 +1050,24 @@ export class ChargePointCrypt01 extends ACrypt {
 
             //#endregion
 
+            //#region Compare the readings with the signed text
+
+            // The signature covers the original text of the session only. The readings
+            // beside it are what is shown, so they must be the ones this text states.
+            if (sessionResult === chargyInterfaces.SessionVerificationResult.ValidSignature &&
+                !this.markUnsignedReadings(chargingSession, plainText))
+            {
+                signatureMaterial.delete(chargingSession);
+                return {
+                    status:    chargyInterfaces.SessionVerificationResult.InvalidMeasurement,
+                    errors:    [chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Verification_SignatureMismatch"),
+                                    chargyInterfaces.ErrorLevel.high, "Verification_SignatureMismatch")],
+                    certainty: 0
+                };
+            }
+
+            //#endregion
+
             return {
                 status:    sessionResult,
                 certainty: .5
@@ -1056,6 +1082,59 @@ export class ChargePointCrypt01 extends ACrypt {
                 certainty: 0
             }
         }
+
+    }
+
+    /** Compare all readings of a session with those of its signed text and mark
+     * the others as InvalidMeasurement. */
+    private markUnsignedReadings(chargingSession: chargeTransparencyRecord.IChargingSession,
+                                 plainText:       string): boolean
+    {
+
+        let signed: chargeTransparencyRecord.IMeasurement | undefined;
+
+        try
+        {
+            const record = new ChargePoint(this.chargy).TryToParseChargepointFormat(JSON.parse(plainText));
+            if (IsAChargeTransparencyRecord(record))
+                signed = record.chargingSessions?.[0]?.measurements?.[0];
+        }
+        catch
+        {
+            // A signed text that is no ChargePoint session states no reading.
+        }
+
+        let allSigned = true;
+
+        for (const measurement of chargingSession.measurements ?? [])
+        {
+
+            const sameSeries = measurement.obis          === signed?.obis            &&
+                               measurement.unit          === signed.unit             &&
+                               measurement.scale         === signed.scale            &&
+                               measurement.values.length === signed.values.length    &&
+                               isSignedMeter(measurement, signed.energyMeterId)      &&
+                               !replacesSignedUnit(measurement);
+
+            for (const [index, measurementValue] of measurement.values.entries())
+            {
+
+                const signedValue = sameSeries ? signed?.values[index] : undefined;
+
+                if (signedValue === undefined ||
+                    !chargyLib.sameDecimalValue(measurementValue.value, signedValue.value) ||
+                    !sameInstant(measurementValue.timestamp, signedValue.timestamp))
+                {
+                    measurementValue.result = { status: chargyInterfaces.VerificationResult.InvalidMeasurement };
+                    this.AddVerificationError(measurementValue.result, "Verification_SignatureMismatch");
+                    allSigned = false;
+                }
+
+            }
+
+        }
+
+        return allSigned;
 
     }
 

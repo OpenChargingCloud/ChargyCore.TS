@@ -335,6 +335,28 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
         expect(dccResult?.dischargeBalance?.biasCorrectedResidualKWh).toBe("0 kWh");
     });
 
+    // The variances were added with ever more digits, and the square root of 42000 digits took minutes.
+    it("combines absolute uncertainties of reference and measured values within a bounded precision", async () => {
+        const uncertainty = (value: string): string =>
+            `<si:measurementUncertaintyUnivariateXMLList><si:expandedMUXMLList><si:valueExpandedMUXMLList>${value}</si:valueExpandedMUXMLList>` +
+            "<si:coverageFactorXMLList>2</si:coverageFactorXMLList><si:coverageProbabilityXMLList>0.95</si:coverageProbabilityXMLList>" +
+            "</si:expandedMUXMLList></si:measurementUncertaintyUnivariateXMLList>";
+        const certificate = readFixtureText("v2g-asymmetric-bias/v2g-station-meter-dcc.xml").replace(
+            /(<dcc:quantity refType="basic_(reference|measured)Value">.*?<\/si:unitXMLList>)/gu,
+            (_, quantity: string, kind: string) => quantity + uncertainty(kind === "reference" ? "0.02" : "0.03"));
+        const started = performance.now();
+        const result = await createTestChargy(Chargy, { i18n: coreI18n }).DetectAndConvertContentFormat([
+            { name: "session.json", type: "application/json", data: readFixtureBytes("v2g-asymmetric-bias/session.json") },
+            { name: "v2g-station-meter-dcc.xml", type: "application/xml", data: new TextEncoder().encode(certificate) }
+        ]);
+        expect(performance.now() - started).toBeLessThan(10_000);
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a charge transparency record");
+        const meter = Object.values(result.chargingSessions?.[0]?.evVerificationResult?.dccVerification?.stationMeters ?? {})[0];
+        // sqrt(0.02^2 + 0.03^2) kWh at the load point of 10 kWh
+        expect(meter?.chargeCalibration).toMatchObject({ relativePercent: "0.360555 %", systematicBiasPercent: "1.4 %" });
+        expect(meter?.dischargeCalibration).toMatchObject({ relativePercent: "0.360555 %", systematicBiasPercent: "-1.4 %" });
+    });
+
     it("enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection", async () => {
         const stationDccXml = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
         const evDccXml = readFixtureText("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");

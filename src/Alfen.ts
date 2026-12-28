@@ -27,6 +27,7 @@ import type { IMeasurementDetailModel,
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                      from './interfaces/chargyLib'
+import { fitsHex, fitsText, fitsTime32, fitsUnsigned, isSignedMeter, isWholeOBIS, showsSignedUnit } from './SignedReadings'
 import base32Decode                        from 'base32-decode';
 import Decimal                             from 'decimal.js';
 
@@ -551,6 +552,26 @@ export interface IAlfenChargeTransparencyRecord extends chargeTransparencyRecord
 
 
 
+/** Whether the signed fields hold the reading shown unchanged and completely. */
+function showsSignedFields(measurementValue: IAlfenMeasurementValue): boolean {
+    const measurement = measurementValue.measurement;
+    const session     = measurement?.chargingSession;
+    return measurement !== undefined &&
+           fitsHex     (measurement.adapterId,                  10) &&
+           fitsText    (measurement.adapterFWVersion,            4) &&
+           fitsHex     (measurement.adapterFWChecksum,           2) &&
+           fitsHex     (measurement.energyMeterId,              10) &&
+           isSignedMeter(measurement, measurement.energyMeterId)    &&
+           fitsHex     (measurementValue.statusMeter,            2) &&
+           fitsHex     (measurementValue.statusAdapter,          2) &&
+           fitsUnsigned(measurementValue.secondsIndex,          32) &&
+           fitsTime32  (measurementValue.timestamp)                 &&
+           isWholeOBIS (measurement.obis)                           &&
+           fitsText    (session?.authorizationStart?.["@id"] ?? "", 20) &&
+           fitsUnsigned(session?.internalSessionId,             32) &&
+           fitsUnsigned(measurementValue.paginationId,          32);
+}
+
 export class AlfenCrypt01 extends ACrypt {
 
     constructor(chargy: Chargy, getMeter?: chargyInterfaces.GetMeterFunc) {
@@ -770,6 +791,20 @@ export class AlfenCrypt01 extends ACrypt {
                             {
                                 this.AddVerificationError(cryptoResult, "Verification_SignatureMalformed", exception);
                                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
+                            }
+
+                            // The signature covers bytes. The reading shown must be the one
+                            // these bytes state, also in a record read again as CTR JSON.
+                            if (result && !showsSignedUnit(measurement))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_UnitDescriptorMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
+                            }
+
+                            if (result && !showsSignedFields(measurementValue))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
                             }
 
                             if (result) {

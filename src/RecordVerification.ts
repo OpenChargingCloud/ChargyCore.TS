@@ -104,6 +104,10 @@ export class RecordVerifier {
                     const original = CTR.chargingSessions?.[sessionIndex];
                     chargyLib.setInternalReference(chargingSession, "ctr", record);
                     track(chargingSession, "src/RecordVerification.ts");
+                    // Not every verifier states a result for the whole series,
+                    // and the one the record brought along is not its own.
+                    for (const measurement of chargingSession.measurements ?? [])
+                        delete measurement.verificationResult;
                     const station = await this.processChargingSession(chargingSession, getMeter, companions?.detachedKeys);
                     if (companions?.ambiguous === true) {
                         station.errors ??= [];

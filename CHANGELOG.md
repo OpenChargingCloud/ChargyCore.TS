@@ -9,6 +9,41 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Security
+
+- **Edited charge transparency records no longer show changed readings as
+  validly signed.** The signatures cover the original meter data, but a record
+  read as JSON also states what an application shows. In all formats some of
+  these fields were not compared with the signed data, so a record could be
+  edited and stayed `ValidSignature`. Among them were the unit (`Wh` shown as
+  `kWh`), the scale, the time, the meter id, the OBIS code and, for ChargePoint,
+  the value itself. A number that exceeds its signed width, such as a value
+  2^32 higher, was cut to the signed one. After a signature was verified, the
+  shown value, time, unit, scale, OBIS code, status, counters and meter id must
+  now be the signed ones. Otherwise the reading is `InvalidMeasurement` with
+  the error `Verification_UnitDescriptorMismatch` or
+  `Verification_SignatureMismatch`, and the session is not valid. This applies
+  to Alfen, BSM, chargeIT/EMH, ChargePoint, EDL40, GDF, Mennekes, OCMF and
+  PCDF. The results for original files do not change.
+- **An OCMF session is no longer valid when its last reading was not
+  verified.** A reading without its signed document took over the result of the
+  reading before, so a last value with an invented amount was accepted. The
+  session is now `Unvalidated`.
+- An OCMF public key whose shown value differs from the coordinates that verify
+  the signature is now an `InvalidPublicKey`. OCMF, EDL40 and PCDF documents
+  that were not verified no longer keep the status the record claims, nor does a
+  series of readings.
+- **A calibration certificate can no longer stall the verification.** The
+  uncertainties of a DCC were combined with a precision of tens of thousands of
+  digits. A certificate with eight pairs of values took minutes, now it takes
+  less than a second. The results are the same.
+
+Not compared are the statements of the operator: begin and end of the session,
+EVSE and location, names, tariffs and, in most formats, who authorized the
+session. Not every format reveals a reading that is missing or listed twice.
+EMH, GDF and Mennekes meters sign their local time without its offset, and
+Mennekes meters only the lowest byte of the meter status.
+
 ### Added
 
 - **ChargyCore.NET can state its build in reports v7.** A report named

@@ -32,6 +32,7 @@ import type { IMeasurementDetailModel,
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
+import { fitsSigned, fitsUnsigned, isSignedMeter }   from './SignedReadings'
 import Decimal                        from 'decimal.js'
 
 
@@ -173,9 +174,69 @@ export interface IBSMCrypt01Result extends chargyInterfaces.ICryptoResult
 }
 
 
-function bsmValueIsSignedRCR(measurementValue: IBSMMeasurementValue): boolean {
-    return Number.isFinite(measurementValue.RCR) &&
-           chargyLib.sameDecimalValue(measurementValue.value, measurementValue.RCR);
+// The registers a record can show, with the unit the BSM snapshot model fixes.
+const bsmRegisters = {
+    value:    { unit: "Wh", code: bsmNumericUnitCodes.RCR,      scale: "RCR_SF"      },
+    RCR:      { unit: "Wh", code: bsmNumericUnitCodes.RCR,      scale: "RCR_SF"      },
+    TotWhImp: { unit: "Wh", code: bsmNumericUnitCodes.TotWhImp, scale: "TotWhImp_SF" },
+    W:        { unit: "W",  code: bsmNumericUnitCodes.W,        scale: "W_SF"        }
+} as const;
+
+/** Whether the units and scales shown are the signed ones. The applications show
+ * the first phenomenon and scale the reading with it, but the signature covers
+ * the scale factors of the snapshot and units the BSM model fixes. */
+function bsmShowsSignedUnits(measurementValue: IBSMMeasurementValue): boolean {
+
+    const absent      = (shown: unknown): boolean => (shown ?? null) === null || shown === "";
+    const isImport    = (obis:  unknown): boolean => typeof obis === "string" && chargyLib.obisEnergyDirection(obis) === "charge";
+    const measurement = measurementValue.measurement;
+    const scaled: unknown = measurement?.alreadyScaled ?? false;
+
+    if (measurement === undefined || scaled !== false ||
+        !fitsSigned(measurementValue.RCR_SF, 8) || !fitsSigned(measurementValue.TotWhImp_SF, 8) || !fitsSigned(measurementValue.W_SF, 8) ||
+        !(absent(measurementValue.RCR_Unit)      || measurementValue.RCR_Unit      === "Wh") ||
+        !(absent(measurementValue.TotWhImp_Unit) || measurementValue.TotWhImp_Unit === "Wh") ||
+        !(absent(measurementValue.W_Unit)        || measurementValue.W_Unit        === "W")  ||
+        // An application may copy the first phenomenon to the measurement.
+        !(absent(measurement.obis)        || isImport(measurement.obis))                                   ||
+        !(absent(measurement.unit)        || measurement.unit        === "Wh")                             ||
+        !(absent(measurement.unitEncoded) || measurement.unitEncoded === bsmNumericUnitCodes.RCR)          ||
+        !(absent(measurement.scale)       || (measurement.scale as unknown) === measurementValue.RCR_SF))
+        return false;
+
+    const phenomena: unknown = measurement.phenomena ?? [];
+
+    return Array.isArray(phenomena) && phenomena.every((entry: unknown, index) => {
+        const phenomenon = chargyLib.asJSONObject(entry);
+        const name       = phenomenon?.["value"];
+        if (phenomenon === undefined || typeof name !== "string" || !Object.hasOwn(bsmRegisters, name) ||
+            (index === 0) !== (name === "value"))
+            return false;
+        const register = bsmRegisters[name as keyof typeof bsmRegisters];
+        return phenomenon["unit"] === register.unit &&
+               (absent(phenomenon["unitEncoded"]) || phenomenon["unitEncoded"] === register.code) &&
+               // Both energy registers count the imported energy.
+               (name === "W" || absent(phenomenon["obis"]) || isImport(phenomenon["obis"])) &&
+               // The energy shown has one scale in all snapshots. That of the other
+               // registers can change, and the import states the last one.
+               (name === "value" ? phenomenon["scale"] === measurementValue[register.scale]
+                                 : measurement.values.some(value => (value as IBSMMeasurementValue)[register.scale] === phenomenon["scale"]));
+    });
+
+}
+
+/** Whether the signed fields hold the reading shown unchanged and completely. */
+function bsmShowsSignedFields(measurementValue: IBSMMeasurementValue): boolean {
+    // MA1 is the signed meter id, the measurement only repeats it.
+    return isSignedMeter(measurementValue.measurement, measurementValue.MA1) &&
+           chargyLib.sameDecimalValue(measurementValue.value, measurementValue.RCR) &&
+           chargyLib.parseUTC(measurementValue.timestamp).getTime() === measurementValue.Epoch * 1000 &&
+           [ measurementValue.Typ,         measurementValue.RCR,        measurementValue.TotWhImp, measurementValue.RCnt,
+             measurementValue.OS,          measurementValue.Epoch,      measurementValue.EpochSetCnt,
+             measurementValue.EpochSetOS,  measurementValue.DI,         measurementValue.DO,       measurementValue.Evt ].
+             every(value => fitsUnsigned(value, 32)) &&
+           fitsSigned(measurementValue.W,   32) &&
+           fitsSigned(measurementValue.TZO, 32);
 }
 
 export class BSMCrypt01 extends ACrypt {
@@ -1322,10 +1383,17 @@ export class BSMCrypt01 extends ACrypt {
                             if (measurementValue.errors && measurementValue.errors.length > 0)
                                 return setResult(chargyInterfaces.VerificationResult.ValidationError);
 
-                            // The value shown is not part of the signed data: it must be
-                            // the signed RCR. The import checks this too, but a record
-                            // read again as CTR JSON is only checked here.
-                            if (signatureValid && !bsmValueIsSignedRCR(measurementValue))
+                            // The unit, value and time shown are not part of the signed
+                            // data: they must be those of the signed snapshot. The import
+                            // checks this too, but a record read again as CTR JSON is only
+                            // checked here.
+                            if (signatureValid && !bsmShowsSignedUnits(measurementValue))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_UnitDescriptorMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
+                            }
+
+                            if (signatureValid && !bsmShowsSignedFields(measurementValue))
                             {
                                 this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");
                                 return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);

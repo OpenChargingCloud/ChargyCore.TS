@@ -23,11 +23,13 @@ import type { Chargy }                     from './chargy'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import type * as publicKeyInfo             from './interfaces/IPublicKeyInfo'
 import * as chargyLib                      from './interfaces/chargyLib'
+import { isSignedMeter, statesPhenomena }  from './SignedReadings'
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import { Decimal }                             from 'decimal.js';
 
 
 export const PCDF_PREFIX = "128.8.0";
+const PCDF_SCALE = -3;
 
 export const PCDF_FIELD_ORDER = [
     "ST",
@@ -501,6 +503,8 @@ export class PCDFCrypt01 extends ACrypt {
 
         if (typeof stored.raw !== "string" || stored.raw === "")
         {
+            // Nothing was verified, whatever the record states about its document.
+            stored.validationStatus = chargyInterfaces.VerificationResult.Unvalidated;
             result.status = chargyInterfaces.VerificationResult.Unvalidated;
             measurementValue.result = result;
             return result;
@@ -530,6 +534,7 @@ export class PCDFCrypt01 extends ACrypt {
         }
         catch
         {
+            stored.validationStatus = chargyInterfaces.VerificationResult.InvalidSignature;
             result.status = chargyInterfaces.VerificationResult.InvalidSignature;
             measurementValue.result = result;
             return result;
@@ -546,6 +551,9 @@ export class PCDFCrypt01 extends ACrypt {
         const sameReading = measurement?.obis         === PCDF_PREFIX                            &&
                             measurement.unit          === document.data.readingUnit              &&
                             measurement.alreadyScaled === true                                   &&
+                            (measurement.scale as unknown ?? PCDF_SCALE) === PCDF_SCALE           &&
+                            !statesPhenomena(measurement)                                        &&
+                            isSignedMeter(measurement, document.data.hardwareSerial)             &&
                             measurementValue.timestamp === document.data.stopTime                &&
                             measurementValue.statusMeter === (document.data.stopPresent ? "G" : "E") &&
                             chargyLib.sameDecimalValue(measurementValue.value, document.data.readingValue)  &&
@@ -753,7 +761,7 @@ export class PCDF {
                     "name":           "ENERGY_TOTAL",
                     "obis":           PCDF_PREFIX,
                     "unit":           data.readingUnit,
-                    "scale":          -3,
+                    "scale":          PCDF_SCALE,
                     "alreadyScaled":  true,
                     "signatureInfos": {
                         "hash":       chargyInterfaces.CryptoHashAlgorithms.SHA256,

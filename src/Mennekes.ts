@@ -25,6 +25,7 @@ import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as publicKeyInfo                  from './interfaces/IPublicKeyInfo'
 import * as chargyLib                      from './interfaces/chargyLib'
+import { fitsHex, fitsSigned, fitsTime32, fitsUnsigned, isSignedMeter, replacesSignedUnit } from './SignedReadings'
 import Decimal                             from 'decimal.js';
 
 
@@ -269,6 +270,38 @@ export class Mennekes {
 
 }
 
+/** Whether unit, scale and OBIS code shown are the signed ones. The format fixes
+ * the OBIS code and the unit, so the record states them without any effect on the
+ * signed bytes. */
+function showsSignedDescriptor(measurement: IMennekesChargyMeasurement): boolean {
+    return measurement.obis                 === MENNEKES_EDL40_OBIS &&
+           (measurement.unit        ?? "Wh") === "Wh"               &&
+           (measurement.unitEncoded ?? 30)   === 30                 &&
+           fitsSigned(measurement.scale, 8)                         &&
+           !replacesSignedUnit(measurement);
+}
+
+/** Whether the signed fields hold the reading shown unchanged and completely. */
+function showsSignedFields(measurementValue: IMennekesMeasurementValue): boolean {
+    const measurement  = measurementValue.measurement;
+    const logBytes     = chargyLib.cleanHex(measurementValue.originalSignature).slice(96);
+    const same         = (shown: unknown, signed: number): boolean => (shown ?? null) === null || String(shown) === String(signed);
+    return isSignedMeter(measurement, measurement.serverId)                                      &&
+           fitsHex     (chargyLib.cleanHex(measurement.serverId), 10)                            &&
+           fitsTime32  (measurementValue.timestamp)                                              &&
+           fitsTime32  (measurementValue.timestampCustomerIdent ?? measurement.timestampCustomerIdent) &&
+           fitsUnsigned(measurementValue.secondsIndex ?? 0, 32)                                  &&
+           fitsUnsigned(measurementValue.paginationId,      32)                                  &&
+           fitsUnsigned(measurementValue.eventCounter,      16)                                  &&
+           (logBytes === "" || parseInt(logBytes, 16) === measurementValue.eventCounter)         &&
+           measurementValue.value.gte(0) && measurementValue.value.lte(Number.MAX_SAFE_INTEGER)  &&
+           // Stations state a meter status of up to 32 bits, but only its lowest
+           // byte is signed. The other bits cannot be checked, not even in the
+           // original file.
+           same(measurementValue.statusMeter,  measurementValue.meterStatusNumber)               &&
+           same(measurementValue.logBookIndex, measurementValue.eventCounter);
+}
+
 export class MennekesCrypt01 extends ACrypt {
 
     constructor(chargy: Chargy, getMeter?: chargyInterfaces.GetMeterFunc) {
@@ -460,6 +493,20 @@ export class MennekesCrypt01 extends ACrypt {
             {
                 this.AddVerificationError(cryptoResult, "Verification_SignatureMalformed", exception);
                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
+            }
+
+            // The signature covers bytes. The reading shown must be the one
+            // these bytes state, also in a record read again as CTR JSON.
+            if (signatureValid && !showsSignedDescriptor(measurement))
+            {
+                this.AddVerificationError(cryptoResult, "Verification_UnitDescriptorMismatch");
+                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
+            }
+
+            if (signatureValid && !showsSignedFields(measurementValue))
+            {
+                this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");
+                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
             }
 
             if (signatureValid) {

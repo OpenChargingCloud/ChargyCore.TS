@@ -228,6 +228,23 @@ test("OCPI validates optional cost components and preserves the absence of an op
         .toMatchObject({ status: S.InvalidSessionFormat });
 });
 
+test.each([
+    ["the unit",             (measurement: IMeasurement): void => { measurement.unit = "kWh"; }],
+    ["a phenomenon",         (measurement: IMeasurement): void => { measurement.phenomena = [{ unit: "kWh", scale: 3 }]; }],
+    ["a dropped scale",      (measurement: IMeasurement): void => { measurement.alreadyScaled = true; }],
+    ["a time 2^32 s later",  (measurement: IMeasurement): void => {
+        const first = measurement.values[0];
+        if (first) first.timestamp = new Date(Date.parse(first.timestamp) + 2 ** 32 * 1000).toISOString();
+    }]
+])("GDF refuses %s beside the signed bytes", async (_, change) => {
+    const { method, session, measurement, first } = gdf();
+    measurement.unit = "Wh";
+    expect((await method.VerifyChargingSession(session)).status).toBe(S.ValidSignature);
+    change(measurement);
+    expect((await method.VerifyChargingSession(session)).status).toBe(S.InvalidSignature);
+    expect(first.result?.status).not.toBe(V.ValidSignature);
+});
+
 test("GDF validates authorization width and the evidence shown for malformed input", async () => {
     const { method, session, first, measurement } = gdf();
     for (const id of ["zz", "f", "00".repeat(129)]) {

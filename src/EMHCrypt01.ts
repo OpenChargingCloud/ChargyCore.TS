@@ -29,6 +29,7 @@ import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
 import { emhUnitMatchesMeasurement }  from './EnergyQuantities'
+import { fitsHex, fitsText, fitsTime32, fitsUnsigned, isSignedMeter, isUnitOfCode, isWholeOBIS, showsSignedUnit } from './SignedReadings'
 
 
 export const edlXMLSessionContext = "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL-XML+json";
@@ -65,6 +66,25 @@ export interface IEMHCrypt01Result extends chargyInterfaces.ICryptoResult
     publicKeyFormat?:              string | undefined,
     publicKeySignatures?:          Array<unknown> | undefined,
     signature?:                    chargyInterfaces.ISignatureRS | undefined
+}
+
+
+/** Whether the signed fields hold the reading shown unchanged and completely. */
+function showsSignedFields(measurementValue: IEMHMeasurementValue): boolean {
+    const measurement   = measurementValue.measurement;
+    const session       = measurement?.chargingSession;
+    const authorization = session?.authorizationStart;
+    return measurement !== undefined && session !== undefined &&
+           fitsHex     (measurement.energyMeterId,     10) &&
+           isSignedMeter(measurement, measurement.energyMeterId) &&
+           fitsTime32  (measurementValue.timestamp)        &&
+           fitsHex     (measurementValue.infoStatus,    1) &&
+           fitsUnsigned(measurementValue.secondsIndex, 32) &&
+           fitsHex     (measurementValue.paginationId,  4) &&
+           isWholeOBIS (measurement.obis)                  &&
+           fitsHex     (measurementValue.logBookIndex,  2) &&
+           (session["@context"] === edlXMLSessionContext || fitsText(authorization?.["@id"] ?? "", 128)) &&
+           (authorization?.timestamp === undefined       || fitsTime32(authorization.timestamp));
 }
 
 
@@ -153,8 +173,9 @@ export class EMHCrypt01 extends ACrypt {
 
         chargyLib.setInternalReference(measurementValue, "method", this);
 
-        const buffer        = new ArrayBuffer(320);
-        const cryptoBuffer  = new DataView(buffer);
+        const descriptorShown = measurementValue.measurement;
+        const buffer          = new ArrayBuffer(320);
+        const cryptoBuffer    = new DataView(buffer);
 
         let cryptoResult: IEMHCrypt01Result;
         try
@@ -272,6 +293,21 @@ export class EMHCrypt01 extends ACrypt {
                             {
                                 this.AddVerificationError(cryptoResult, "Verification_SignatureMalformed", exception);
                                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
+                            }
+
+                            // The signature covers bytes. The reading shown must be the one
+                            // these bytes state, also in a record read again as CTR JSON.
+                            if (signatureValid && !(showsSignedUnit(descriptorShown) &&
+                                                    isUnitOfCode(measurementValue.emhUnit?.unit, descriptorShown.unitEncoded ?? 0)))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_UnitDescriptorMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
+                            }
+
+                            if (signatureValid && !showsSignedFields(measurementValue))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
                             }
 
                             if (signatureValid) {

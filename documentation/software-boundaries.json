@@ -60,7 +60,8 @@
       "src/EVMetrologicalCBOR.ts",
       "src/EnergyQuantities.ts",
       "src/MeasurementUncertainty.ts",
-      "src/OCMF_BET_TariffTextExtension.ts"
+      "src/OCMF_BET_TariffTextExtension.ts",
+      "src/SignedReadings.ts"
     ],
     "allows": [
       "model",

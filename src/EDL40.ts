@@ -26,11 +26,14 @@ import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparenc
 import * as publicKeyInfo                  from './interfaces/IPublicKeyInfo'
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import * as chargyLib                      from './interfaces/chargyLib'
+import { isSignedMeter, statesPhenomena }  from './SignedReadings'
 import Decimal                             from 'decimal.js';
 
 export const EDL40_SESSION_CONTEXT = "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json";
 export const EDL40_SIGNATURE_CONTEXT = "https://open.charging.cloud/contexts/EnergyMeterSignatureFormats/EDL40+json";
 export const EDL40_OBIS = "1-0:1.8.0*255";
+// The value is given in kWh, which is the signed scale applied to Wh.
+const EDL40_SCALE = -3;
 
 export type EDL40Variant = "EDL_40_P" | "ISA_EDL_40_P";
 export type EDL40Curve = "secp192r1" | "secp256r1";
@@ -998,7 +1001,12 @@ export class EDL40Crypt01 extends ACrypt {
                                           document:          IEDL40Document | undefined): Promise<chargyInterfaces.VerificationResult> {
 
         if (document == null || typeof document.raw !== "string" || document.raw === "" || typeof document.publicKey !== "string")
+        {
+            // Nothing was verified, whatever the record states about its document.
+            if (document != null)
+                document.validationStatus = chargyInterfaces.VerificationResult.Unvalidated;
             return chargyInterfaces.VerificationResult.Unvalidated;
+        }
 
         let parsed: ParsedEDL40Document;
 
@@ -1015,6 +1023,7 @@ export class EDL40Crypt01 extends ACrypt {
         document.variant          = parsed.variant;
         document.curve            = verification.curve;
         document.serverId         = bytesToHex(parsed.serverId);
+        document.contractId       = bytesToHex(trimPaddingAtEnd(parsed.contractId));
         document.signedData       = bytesToHex(parsed.signedData);
         document.hashValue        = verification.hashValue;
         document.signatureHex     = bytesToHex(verification.signature);
@@ -1027,12 +1036,19 @@ export class EDL40Crypt01 extends ACrypt {
             return verification.status;
 
         // A record read as JSON may lack the measurement's key or state another.
-        const measurement = measurementValue.measurement as (chargeTransparencyRecord.IMeasurement & { publicKey?: unknown }) | undefined;
+        const measurement = measurementValue.measurement as (chargeTransparencyRecord.IMeasurement & { publicKey?: unknown; serverId?: unknown }) | undefined;
         const shownKey    = measurement?.publicKey;
+        const shownServer = measurement?.serverId;
 
         const sameMeasurement = measurement?.obis          === EDL40_OBIS  &&
                                 measurement.unit           === "kWh"       &&
                                 measurement.alreadyScaled  === true        &&
+                                // The value is given in kWh; these state the signed scale.
+                                (measurement.unitEncoded ?? 30) === 30     &&
+                                (measurement.scale as unknown ?? EDL40_SCALE) === EDL40_SCALE &&
+                                !statesPhenomena(measurement)              &&
+                                isSignedMeter(measurement, document.serverId) &&
+                                (shownServer === undefined || shownServer === document.serverId) &&
                                 (shownKey === undefined ||
                                  (typeof shownKey === "string" && chargyLib.cleanHex(shownKey) === chargyLib.cleanHex(document.publicKey)));
 
@@ -1221,7 +1237,7 @@ export class EDL40 {
             "obis":            EDL40_OBIS,
             "unit":            "kWh",
             "unitEncoded":     30,
-            "scale":           -3,
+            "scale":           EDL40_SCALE,
             "alreadyScaled":   true,
             "serverId":        serverId,
             "publicKey":       chargyLib.cleanHex(publicKey),

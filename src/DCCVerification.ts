@@ -820,12 +820,16 @@ function toComparableEnergyOrPowerBase(mv: MetrologicalValue): { kind: "energy" 
     if (mv.unit.kind !== "named") return null;
     const mag = mvBaseMagnitude(mv);
     const unc = mvUncertaintyBase(mv);
+    // The exact conversion returns a type with tens of thousands of digits. Every
+    // division and square root of the profile would inherit that precision, so a
+    // certificate of a few kilobytes could keep the verifier busy for minutes.
+    const joules = (wattHours: Decimal): Decimal => new Calc(wattHoursToJoules(wattHours));
     if (mv.unit.unit.id === Units.WattHour) {
         return {
             kind: "energy",
-            value: wattHoursToJoules(mag),
+            value: joules(mag),
             uncertainty: unc !== null
-                ? { expanded: wattHoursToJoules(unc.expanded), standard: wattHoursToJoules(unc.standard), k: unc.k }
+                ? { expanded: joules(unc.expanded), standard: joules(unc.standard), k: unc.k }
                 : null
         };
     }

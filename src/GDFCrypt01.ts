@@ -28,6 +28,7 @@ import type { IMeasurementDetailModel,
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                 from './interfaces/chargyLib'
+import { fitsTime32, isSignedMeter, showsSignedUnit } from './SignedReadings'
 
 
 export interface IGDFMeasurementValue extends chargeTransparencyRecord.IMeasurementValue
@@ -137,8 +138,10 @@ export class GDFCrypt01 extends ACrypt {
 
         chargyLib.setInternalReference(measurementValue, "method", this);
 
-        const buffer        = new ArrayBuffer(320);
-        const cryptoBuffer  = new DataView(buffer);
+        const measurementShown = measurementValue.measurement;
+        const sessionShown     = measurementValue.measurement.chargingSession;
+        const buffer           = new ArrayBuffer(320);
+        const cryptoBuffer     = new DataView(buffer);
 
         let cryptoResult: IGDFCrypt01Result;
         try
@@ -244,6 +247,22 @@ export class GDFCrypt01 extends ACrypt {
                             {
                                 this.AddVerificationError(cryptoResult, "Verification_SignatureMalformed", exception);
                                 return setResult(chargyInterfaces.VerificationResult.InvalidSignature);
+                            }
+
+                            // The unit text and fields beside the signed ones are no part of
+                            // the signed bytes, but they are what is shown.
+                            if (signatureValid && !showsSignedUnit(measurementShown))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_UnitDescriptorMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
+                            }
+
+                            if (signatureValid && !(isSignedMeter(measurementShown, measurementShown.energyMeterId) &&
+                                                    fitsTime32(measurementValue.timestamp) &&
+                                                    fitsTime32(sessionShown.authorizationStart?.timestamp)))
+                            {
+                                this.AddVerificationError(cryptoResult, "Verification_SignatureMismatch");
+                                return setResult(chargyInterfaces.VerificationResult.InvalidMeasurement);
                             }
 
                             if (signatureValid) {
