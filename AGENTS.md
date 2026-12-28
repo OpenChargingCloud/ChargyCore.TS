@@ -22,14 +22,14 @@ The Chargy stack is deliberately split across dedicated repositories to keep the
    - Format adapters (`OCMF`, `EDL40` / `ISA-EDL40`, `PCDF`, `BSM`, `EMH`, `Alfen`, `Mennekes`, `ChargePoint`, `GDFCrypt01`, `SAFE_XML`, `PTBContainer`, `chargeIT`, `OCPI`, `XMLContainer`, PDF/A-3 attachment extraction, QR decoding).
    - Classical, post-quantum (`ML-DSA`, `HashML-DSA`, `SLH-DSA`, RFC 9909 `HashSLH-DSA`), and RFC 10073 hybrid composite signature verification (`@noble/curves`, `@noble/hashes`, `@noble/post-quantum`, `@vanaheimr/cose`, `@vanaheimr/dcc`, strict `src/ASN1.ts`).
    - CTR-EV vehicle receipts, clock alignment, dual-CTR custody merge, GUM energy-balance uncertainty budgets, and offline PTB DCC v3.4.0 XML & binary `mCBOR-DCC` (`COSE_Sign` Tag `98` / Tag `55799`) verification.
-   - Deterministic `VerificationReport` (`v1`–`v6`), `VerificationDecisionLog` (`v1`–`v2`), `.vep` (`VerificationEvidencePackage`), endorsements, RFC 3161 / COSE time-round quorums, and `.vepl` (`LongTermVerification`).
+   - Deterministic `VerificationReport` (`v1`–`v7`), `VerificationDecisionLog` (`v1`–`v3`), `.vep` (`VerificationEvidencePackage`), endorsements, RFC 3161 / COSE time-round quorums, and `.vepl` (`LongTermVerification`).
    - Pure, DOM-free, language-neutral detail models (`IMeasurementDetailModel`, `IEVSessionDetailSummary`, `IDCCSessionDetailSummary`).
 2. **`ChargyGUI.TS` (`@open-charging-cloud/chargy-gui`):**
    - **All** HTML/DOM rendering, CSS, visual components, badges, card/section/button/column titles, interactive workflows, and human-oriented prose formatting.
 3. **Platform Applications (`ChargyWebApp`, `ChargyDesktopApp`, `ChargyMobileApp`):**
    - Browser, Electron, and Mobile host shells around `ChargyGUI.TS` and `ChargyCore.TS`.
-4. **`ChargyCore.NET` & `ChargyConformanceTests`:**
-   - Independent .NET implementation and cross-runtime conformance vectors (used e.g. by the replay/endorsement verification service). Keep wire formats, schemas, and report semantics synchronized across `.TS` and `.NET`.
+4. **`ChargyCore.NET`, `ChargyCore.RS` & `ChargyConformanceTests`:**
+   - Independent .NET and Rust implementations and cross-runtime conformance vectors (used e.g. by the replay/endorsement verification service). Keep wire formats, schemas, and report semantics synchronized across `.TS`, `.NET` and `.RS`.
 
 ### UI Boundary Rules for `ChargyCore.TS`
 - **Zero HTML / DOM / CSS in Core:** Never emit HTML strings, CSS classes, colors, icons, layout hints, or pre-formatted UI sentences from `src/**/*.ts`. (`DOMParser` in XML readers and `canvas` in the browser QR adapter are input adapters only.)
@@ -64,7 +64,7 @@ When adding or modifying any file in `src/`:
    - Evaluate GUM guard-band inequalities (`(T - |Δ|)² ⋛ k²·V`) in exact rational arithmetic (`Fraction` over `BigInt` in `src/MeasurementUncertainty.ts`) **before** taking square roots or rounding for display.
    - Compare and subtract energies in **Joules (`J`)**. Finite `kWh` decimal representations must stay exact; repeating decimals (whenever `ΔJ mod 9 ≠ 0`, e.g. `1 J = 1/3,600,000 kWh`) round to 34 significant digits (`Decimal.ROUND_HALF_EVEN`).
 3. **Immutable Versioned Schemas (`schemas/*.schema.json`):**
-   - Published schemas (`verification-report-v1`..`v6`, `verification-evidence-package-v1`..`v2`, `long-term-verification-v1`..`v4`, `verification-decision-log-v1`..`v2`, `application-identity-v1`, `evidence-endorsement-v1`, `audit-matrix-v1`) are **frozen contracts**.
+   - Published schemas (`verification-report-v1`..`v7`, `verification-evidence-package-v1`..`v2`, `long-term-verification-v1`..`v4`, `verification-decision-log-v1`..`v3`, `application-identity-v1`, `evidence-endorsement-v1`, `audit-matrix-v1`) are **frozen contracts**. The only change made to published versions so far is a further name in `software.name` for an independent implementation (`verificationImplementations`: `ChargyCore.NET`, `ChargyCore.RS`), each time after an explicit decision of the user.
    - Never alter or weaken a published schema version. Add new report/archive fields via a new versioned `@context` and schema file, and ensure earlier versions remain byte-identical when new options (such as `energyBalance` or `dccTrust`) are not supplied.
    - Test fresh report selection separately from replay. Replay must preserve the archived context, policy, input bytes and timestamp presence. Check the runtime parser and the JSON Schema against valid and inconsistent examples. Round-trip canonical JSON, Metrological CBOR and COSE. Update decision-log pointers, VEP replay and the packed consumer when affected.
 4. **Adversarial Input Hardening & Timezone Discipline:**
@@ -160,4 +160,5 @@ npm run verify:reproducible       # Two clean builds + byte-for-byte tarball & S
 - Before a requested push, verify the OpenPGP signature against the intended signing fingerprint with `git verify-commit --raw HEAD`. Stop on missing signatures or a mismatched key. Exclude local signing helpers, credentials and build output from the commit.
 - When asked to push, synchronize all three configured remotes (`origin` on GitHub, `git1`, and `git2`).
 - Treat commit signing, software audit signing and report signing as separate trust decisions. Follow [SoftwareAudit.md](documentation/SoftwareAudit.md) for candidates and previews. Check the source inventory for new files and compare the tarball members with `artifacts/build-manifest.json` before claiming completeness. Retain the signature and the independently provisioned signer fingerprint for a signed release.
+- For a security fix, follow the order in [SECURITY.md](SECURITY.md#how-a-fix-is-released): no public commit, branch, changelog entry or fixture that reveals the problem before the fixed versions are published. Ask the user before creating or publishing an advisory.
 - Maintain [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) structure in `CHANGELOG.md` (listing breaking changes first while `< 1.0.0`) and update the release status section in `README.md` when preparing a new npm release.
