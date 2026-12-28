@@ -532,6 +532,8 @@
   ],
   "implementation": [
     "src/DCCVerification.ts",
+    "src/DCCCalibration.ts",
+    "src/DCCSessionVerification.ts",
     "src/MeasurementUncertainty.ts",
     "src/MeasurementDetails.ts"
   ],
@@ -560,7 +562,8 @@
     "src/VerificationReportSchema.ts",
     "src/VerificationReportCose.ts",
     "src/VerificationEvidencePackage.ts",
-    "src/DCCVerification.ts"
+    "src/DCCVerification.ts",
+    "src/DCCSessionVerification.ts"
   ],
   "fixtures": [
     "tests/fixtures/DCC/v2g-asymmetric-bias/session.json",
@@ -739,6 +742,8 @@
     "src/SignatureCrypto.ts",
     "src/SessionVerification.ts",
     "src/OCMF.ts",
+    "src/OCMFSignatureValidation.ts",
+    "src/OCMFAlgorithms.ts",
     "src/OCMFKeyProfiles.ts"
   ],
   "tests": [
@@ -1083,6 +1088,7 @@
     "src/MeasurementDetails.ts",
     "src/ACrypt.ts",
     "src/OCMF.ts",
+    "src/OCMFSessionVerification.ts",
     "src/chargy.ts"
   ],
   "tests": [
@@ -1178,6 +1184,8 @@
   ],
   "implementation": [
     "src/OCMF.ts",
+    "src/OCMFRecords.ts",
+    "src/OCMFDocuments.ts",
     "src/SAFE_XML.ts"
   ],
   "tests": [
@@ -1224,6 +1232,8 @@
   ],
   "implementation": [
     "src/OCMF.ts",
+    "src/OCMFSignatureValidation.ts",
+    "src/OCMFAlgorithms.ts",
     "src/OCMFKeyProfiles.ts",
     "src/MeterKeyVerification.ts"
   ],
@@ -1287,7 +1297,8 @@
   "implementation": [
     "src/SessionPriceContext.ts",
     "src/OCMF_BET_TariffTextExtension.ts",
-    "src/OCMF.ts"
+    "src/OCMF.ts",
+    "src/OCMFRecords.ts"
   ],
   "tests": [
     {
@@ -1786,6 +1797,8 @@
       "implementation": [
         "src/OCPI.ts",
         "src/OCMF.ts",
+        "src/OCMFDocuments.ts",
+        "src/OCMFRecords.ts",
         "src/chargy.ts",
         "src/FormatDetection.ts"
       ],
@@ -2160,6 +2173,11 @@
       ],
       "implementation": [
         "src/OCMF.ts",
+        "src/OCMFTypes.ts",
+        "src/OCMFDocuments.ts",
+        "src/OCMFRecords.ts",
+        "src/OCMFSessionVerification.ts",
+        "src/OCMFSignatureValidation.ts",
         "src/OCMFTransactions.ts",
         "src/SignatureCrypto.ts"
       ],
@@ -2251,6 +2269,8 @@
       ],
       "implementation": [
         "src/OCMF.ts",
+        "src/OCMFSignatureValidation.ts",
+        "src/OCMFAlgorithms.ts",
         "src/OCMFKeyProfiles.ts",
         "src/SignatureCrypto.ts"
       ],
@@ -2385,7 +2405,9 @@
       ],
       "implementation": [
         "src/PTBContainer.ts",
-        "src/OCMF.ts"
+        "src/OCMF.ts",
+        "src/OCMFRecords.ts",
+        "src/OCMFTypes.ts"
       ],
       "tests": [
         {
@@ -2418,8 +2440,8 @@
       "id": "CHARGY-CIT-001",
       "category": "container",
       "requirement": {
-        "en": "chargeIT. Preserve unit and scale per signed sample across imports.",
-        "de": "chargeIT. Einheit und Skalierung je signiertem Wert beim Import erhalten."
+        "en": "chargeIT. Preserve unit and scale per signed sample across imports. Refuse an incomplete container and name each missing or malformed member with its reading.",
+        "de": "chargeIT. Einheit und Skalierung je signiertem Wert beim Import erhalten. Unvollständige Container ablehnen und jede fehlende oder fehlerhafte Angabe mit ihrem Messwert benennen."
       },
       "threats": [
         "T-01"
@@ -2451,6 +2473,23 @@
           "file": "tests/EnergyNormalization.tests.ts",
           "cases": [
             "checks each signed chargeIT scale and the unit of the final sample separately"
+          ]
+        },
+        {
+          "file": "tests/ChargeITContainer.tests.ts",
+          "cases": [
+            "every message key in the sources has a German and an English text",
+            "refuses a container whose second reading misses a member or states it with a wrong type",
+            "names the reading with the error, also after more than two readings",
+            "refuses a container without a complete place",
+            "refuses fewer than two readings and readings of different formats",
+            "checks the optional members and keeps them",
+            "reads the complete container without a verdict on its signatures",
+            "accepts the contexts of all operators and refuses others",
+            "names each mandatory member that is missing or has a wrong type",
+            "names each optional member and each price with a wrong type",
+            "refuses fewer than two readings and mixed formats in the new container",
+            "reads Alfen readings from both containers and refuses unreadable ones"
           ]
         }
       ]
@@ -3009,6 +3048,11 @@
       ],
       "implementation": [
         "src/DCCVerification.ts",
+        "src/DCCTypes.ts",
+        "src/DCCDocuments.ts",
+        "src/DCCCalibration.ts",
+        "src/DCCSessionVerification.ts",
+        "src/DCCSummary.ts",
         "src/MeasurementDetails.ts",
         "src/EVReconciliation.ts",
         "src/EVMeasurementVerification.ts",
@@ -3153,8 +3197,8 @@
       "id": "CHARGY-VEP-002",
       "category": "audit",
       "requirement": {
-        "en": "VEP v2. Bind the claimed application identity and reject changed, non-canonical or contradictory claims. Pin all delivered files of a build with one order-independent build digest. Accept ChargyCore.NET by name as the implementation of a report and its package identity, and no other name.",
-        "de": "VEP v2. Behauptete Anwendungsidentität binden und veränderte, nicht kanonische oder widersprüchliche Angaben ablehnen. Alle ausgelieferten Dateien eines Builds mit einem von der Reihenfolge unabhängigen Build-Hash festlegen. ChargyCore.NET als Implementierung eines Berichts und seiner Paketidentität mit Namen annehmen, keinen anderen Namen."
+        "en": "VEP v2. Bind the claimed application identity and reject changed, non-canonical or contradictory claims. Pin all delivered files of a build with one order-independent build digest. Accept ChargyCore.NET and ChargyCore.RS by name as the implementation of a report and its package identity, and no other name.",
+        "de": "VEP v2. Behauptete Anwendungsidentität binden und veränderte, nicht kanonische oder widersprüchliche Angaben ablehnen. Alle ausgelieferten Dateien eines Builds mit einem von der Reihenfolge unabhängigen Build-Hash festlegen. ChargyCore.NET und ChargyCore.RS als Implementierung eines Berichts und seiner Paketidentität mit Namen annehmen, keinen anderen Namen."
       },
       "threats": [
         "T-09"
@@ -3176,6 +3220,7 @@
             "agrees with its schema on paths and texts the decoder accepts or rejects",
             "pins all delivered files of a build with one digest, independent of their order",
             "accepts ChargyCore.NET as the implementation that produced a report or a package identity",
+            "accepts ChargyCore.RS as the implementation that produced a report or a package identity",
             "captures the caller identity synchronously"
           ]
         }
@@ -3280,6 +3325,8 @@
         "src/FormatDetection.ts",
         "src/RecordVerification.ts",
         "src/OCMF.ts",
+        "src/OCMFSessionVerification.ts",
+        "src/OCMFSignatureValidation.ts",
         "src/PCDF.ts",
         "src/EDL40.ts",
         "src/EMHCrypt01.ts",
@@ -3627,8 +3674,8 @@
       "id": "CHARGY-BUILD-001",
       "category": "audit",
       "requirement": {
-        "en": "Identify selected verifier sources and locked packages against an independently supplied build inventory.",
-        "de": "Ausgewählte Prüferquellen und festgelegte Pakete mit einem unabhängig vorgegebenen Build-Inventar abgleichen."
+        "en": "Identify selected verifier sources and locked packages against an independently supplied build inventory. Hold each named implementation to its own source paths and package types.",
+        "de": "Ausgewählte Prüferquellen und festgelegte Pakete mit einem unabhängig vorgegebenen Build-Inventar abgleichen. Jede benannte Implementierung auf ihre eigenen Quellpfade und Paketarten festlegen."
       },
       "threats": [
         "T-03",
@@ -3645,7 +3692,8 @@
           "file": "tests/VerificationReport.tests.ts",
           "cases": [
             "matches verifier source hashes and rejects inconsistent v7 inventories",
-            "accepts C# sources and NuGet packages only from ChargyCore.NET in v7"
+            "accepts C# sources and NuGet packages only from ChargyCore.NET in v7",
+            "accepts Rust sources and crates only from ChargyCore.RS in v7"
           ]
         }
       ]

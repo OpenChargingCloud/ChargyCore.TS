@@ -33,7 +33,7 @@ import type {
     IDCCCableResistanceProfile,
     IDCCDeclaredMeterReference,
     IDCCRangeViolation
-} from "./DCCVerification";
+} from "./DCCTypes";
 import { energyCoverageFactor, energyUncertaintyJoules, parseMetrologicalEnergyToJoules } from "./EVMetrologicalCBOR";
 import { ocmfSessionContext, readingOutcome } from "./SessionVerification";
 import { evidenceFailure, type IProofCheck } from "./EmbeddedEvidence";
@@ -53,10 +53,10 @@ export const verificationReportContextV6 = "https://open.charging.cloud/contexts
 
 /**
  * Implementations that may name themselves in `software.name` of a report: ChargyCore.TS by its
- * npm package name, and the independent .NET port. A report from either compares with the other
- * by `findingsMatch`, which ignores `software`.
+ * npm package name, and the independent ports to .NET and Rust. A report from one compares with
+ * those of the others by `findingsMatch`, which ignores `software`.
  */
-export const verificationImplementations = ["@open-charging-cloud/chargy-core", "ChargyCore.NET"] as const;
+export const verificationImplementations = ["@open-charging-cloud/chargy-core", "ChargyCore.NET", "ChargyCore.RS"] as const;
 export type VerificationImplementation = typeof verificationImplementations[number];
 
 export interface IVerificationReportInput {
@@ -438,24 +438,29 @@ const costEvidence: Field = { oneOf: ["alfen-container", "session"].map(source =
     meterSignature: choice(source === "alfen-container" ? "not-covered" : "not-evaluated"),
     verification: choice("not-evaluated"), sourceSha256: hash, valueSha256: hash
 })) };
-function components(path: string, purl: string): Field {
+const sha512Integrity = "^sha512-[A-Za-z0-9+/]{86}==$";
+function components(path: string, purl: string, integrity: string): Field {
     const modulePath: Field = {type: "string", pattern: path};
     return object<IVerificationComponents>({
         sha256: hash, sourceTreeSha256: hash, packageLockSha256: hash,
         modules: list(object({ path: modulePath, sha256: hash })), bySession: list(list(modulePath)),
         dependencies: list(object({
             purl: {type: "string", pattern: purl},
-            integrity: {type: "string", pattern: "^sha512-[A-Za-z0-9+/]{86}==$"}
+            integrity: {type: "string", pattern: integrity}
         }))
     });
 }
-// Each implementation states its own sources and packages and cannot claim those of the other.
+// Each implementation states its own sources and packages and cannot claim those of another one.
 // ChargyCore.NET is compiled from several repositories, so its paths begin with the repository.
+// Cargo locks a package with a SHA-256, or with the commit when it comes from a Git repository.
 const auditedSoftware: Field = { oneOf: ([
     ["@open-charging-cloud/chargy-core", components(
-        "^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]ts$", "^pkg:npm/[A-Za-z0-9%._/-]+@[A-Za-z0-9.+-]+$")],
+        "^src/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]ts$", "^pkg:npm/[A-Za-z0-9%._/-]+@[A-Za-z0-9.+-]+$", sha512Integrity)],
     ["ChargyCore.NET", components(
-        "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)+[A-Za-z0-9_][A-Za-z0-9_.-]*[.]cs$", "^pkg:nuget/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$")]
+        "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)+[A-Za-z0-9_][A-Za-z0-9_.-]*[.]cs$", "^pkg:nuget/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$", sha512Integrity)],
+    ["ChargyCore.RS", components(
+        "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$", "^pkg:cargo/[A-Za-z0-9_-]+@[A-Za-z0-9.+-]+$",
+        "^(?:sha256-[A-Za-z0-9+/]{43}=|git-[0-9a-f]{40})$")]
 ] satisfies [VerificationImplementation, Field][]).map(([name, inventory]) => object<IVerificationReport["software"]>({
     name: choice(name), version: text, components: inventory
 })) };

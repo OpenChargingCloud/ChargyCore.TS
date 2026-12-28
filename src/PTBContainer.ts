@@ -16,7 +16,7 @@
  */
 
 import type { Chargy }                     from './chargy'
-import { OCMF }                            from './OCMF'
+import { OCMF } from './OCMF';
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import * as chargyLib                      from './interfaces/chargyLib'

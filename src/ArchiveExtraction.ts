@@ -22,7 +22,7 @@ import * as chargyLib from "./interfaces/chargyLib";
 import seekBzip from "seek-bzip";
 import { MAX_ARCHIVE_NESTING_DEPTH, MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
 import { CompanionKeys, type CompanionScopes } from "./ImportScopes";
-import { isDigitalCalibrationCertificateMcbor } from "./DCCVerification";
+import { isDigitalCalibrationCertificateMcbor } from "./DCCDocuments";
 import { getQRCodeImageMIMEType, isSupportedQRCodeImageFileType } from "./ImportMedia";
 
 // Each import owns its budget. Charge extracted bytes across all levels.

@@ -23,7 +23,7 @@ import type {
     DCCSignerTrust,
     DCCVerificationOutcome,
     IDCCDeclaredMeterReference
-} from "./DCCVerification";
+} from "./DCCTypes";
 
 export interface IMeasurementDetailField {
     readonly label:        string;

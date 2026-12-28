@@ -18,7 +18,8 @@
               "type": "string",
               "enum": [
                 "@open-charging-cloud/chargy-core",
-                "ChargyCore.NET"
+                "ChargyCore.NET",
+                "ChargyCore.RS"
               ]
             },
             "version": {
@@ -1580,7 +1581,8 @@
               "type": "string",
               "enum": [
                 "@open-charging-cloud/chargy-core",
-                "ChargyCore.NET"
+                "ChargyCore.NET",
+                "ChargyCore.RS"
               ]
             },
             "version": {
@@ -3751,7 +3753,8 @@
               "type": "string",
               "enum": [
                 "@open-charging-cloud/chargy-core",
-                "ChargyCore.NET"
+                "ChargyCore.NET",
+                "ChargyCore.RS"
               ]
             },
             "version": {
@@ -5555,7 +5558,8 @@
               "type": "string",
               "enum": [
                 "@open-charging-cloud/chargy-core",
-                "ChargyCore.NET"
+                "ChargyCore.NET",
+                "ChargyCore.RS"
               ]
             },
             "version": {
@@ -7968,7 +7972,8 @@
               "type": "string",
               "enum": [
                 "@open-charging-cloud/chargy-core",
-                "ChargyCore.NET"
+                "ChargyCore.NET",
+                "ChargyCore.RS"
               ]
             },
             "version": {
@@ -9898,7 +9903,8 @@
               "type": "string",
               "enum": [
                 "@open-charging-cloud/chargy-core",
-                "ChargyCore.NET"
+                "ChargyCore.NET",
+                "ChargyCore.RS"
               ]
             },
             "version": {

@@ -19,7 +19,7 @@ import { SessionVerificationResult as Session, VerificationResult as Reading } f
 import type { ISessionVerificationDimensions, TotalEnergyPlausibility } from "./interfaces/chargyInterfaces";
 import type { IChargingSession, IMeasurementValue } from "./interfaces/IChargeTransparencyRecord";
 import type { IEVSessionVerificationResult } from "./interfaces/IChargeTransparencyRecordEV";
-import type { IOCMFMeasurementValue } from "./OCMF";
+import type { IOCMFMeasurementValue } from "./OCMFTypes";
 import type { IEDL40MeasurementValue } from "./EDL40";
 import { signatureMaterial } from "./ReplayFacts";
 

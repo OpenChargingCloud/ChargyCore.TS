@@ -21,7 +21,7 @@ import type * as publicKeyInfo             from './IPublicKeyInfo';
 import type { IDocumentSignaturesResult }  from '../DocumentSignatures';
 import type { IEVSignaturesResult, IEVSignatureContext } from '../EVSignaturePolicy';
 import type { IMetrologicalBalance } from "../MeasurementUncertainty";
-import type { IDCCBackedEnergyBalanceResult, ISessionDCCVerificationResult } from "../DCCVerification";
+import type { IDCCBackedEnergyBalanceResult, ISessionDCCVerificationResult } from "../DCCTypes";
 
 
 export const CTREVExtensionContext: string = "https://open.charging.cloud/contexts/CTR-EV/v1+json";

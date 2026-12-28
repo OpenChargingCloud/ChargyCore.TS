@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import { readFileSync }               from "node:fs";
 
-import { OCMF, Chargy }    from "@open-charging-cloud/chargy-core";
+import { Chargy }         from "@open-charging-cloud/chargy-core";
+import { addValidationError } from "../src/OCMFSignatureValidation";
 import type { IError }     from "@open-charging-cloud/chargy-core";
 
 import { createTestChargy, parseI18NDictionary } from "./chargyTestRuntime";
@@ -17,21 +18,17 @@ vi.stubGlobal("window", {
 });
 
 const i18n = parseI18NDictionary(readFileSync(new URL("../i18n.json", import.meta.url), "utf8"));
-const ocmf = new OCMF(createTestChargy(Chargy, { i18n }));
+const chargy = createTestChargy(Chargy, { i18n });
 
 // OCMF carries verification diagnostics on the document (own result model), via
-// its own AddValidationError helper exercised here directly.
-type OCMFInternals = {
-    AddValidationError(doc: { validationErrors?: IError[] }, reasonKey: string, detail?: unknown): void;
-};
-
+// its own helper exercised here directly.
 describe("OCMF verification diagnostics", () => {
 
     test("records a structured reason (i18n key + raw detail) on the OCMF document", () => {
 
         const doc: { validationErrors?: IError[] } = {};
 
-        (ocmf as unknown as OCMFInternals).AddValidationError(doc, "Verification_SignatureMismatch", new Error("boom"));
+        addValidationError(chargy, doc, "Verification_SignatureMismatch", new Error("boom"));
 
         const error = doc.validationErrors?.[0];
 
@@ -46,7 +43,7 @@ describe("OCMF verification diagnostics", () => {
 
         const doc: { validationErrors?: IError[] } = {};
 
-        (ocmf as unknown as OCMFInternals).AddValidationError(doc, "Verification_SignatureMismatch");
+        addValidationError(chargy, doc, "Verification_SignatureMismatch");
 
         expect(doc.validationErrors?.[0]?.code).toBe("Verification_SignatureMismatch");
         expect(doc.validationErrors?.[0]?.details).toBeUndefined();

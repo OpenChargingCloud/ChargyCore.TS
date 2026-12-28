@@ -27,18 +27,18 @@ import { buildEVSessionDetailSummary } from "./EVMeasurementVerification";
 import { canonicalJSONBytes } from "./interfaces/CryptoUtils";
 import { IsAChargeTransparencyRecord, type IChargingSession, type IMeasurement } from "./interfaces/IChargeTransparencyRecord";
 import { isISessionCryptoResult1, SessionVerificationResult, VerificationResult, type IError, type IFileInfo, type IValidationRules } from "./interfaces/chargyInterfaces";
-import type { IOCMFMeasurementValue } from "./OCMF";
+import type { IOCMFMeasurementValue } from "./OCMFTypes";
 import { ocmfSessionContext } from "./SessionVerification";
 import { snapshotKeyPolicy, type MeterKeyPolicy } from "./EmbeddedEvidence";
 import { normalizeBalancePolicy } from "./MeasurementUncertainty";
-import {
-    snapshotDCCTrustPolicy,
-    type IDCCBackedEnergyBalanceResult,
-    type IDCCDirectionalUncertainty,
-    type IDCCTrustPolicy,
-    type IDCCVerificationResult,
-    type ISessionDCCVerificationResult
-} from "./DCCVerification";
+import { snapshotDCCTrustPolicy } from "./DCCDocuments";
+import type {
+    IDCCBackedEnergyBalanceResult,
+    IDCCDirectionalUncertainty,
+    IDCCTrustPolicy,
+    IDCCVerificationResult,
+    ISessionDCCVerificationResult
+} from "./DCCTypes";
 import {
     parseVerificationReport, serializeVerificationReport, verificationReportContext, verificationReportContextV2,
     verificationReportContextV3, verificationReportContextV4, verificationReportContextV5, verificationReportContextV6, verificationReportContextV7,

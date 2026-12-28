@@ -21,7 +21,7 @@ import { sha256, sha384, sha512 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { EDL40_OBIS, parseEDL40, type IEDL40MeasurementValue } from './EDL40';
 import { PCDF_PREFIX, parsePCDFDocument, validatePCDFFields, type IPCDFMeasurementValue } from './PCDF';
-import type { IOCMFMeasurementValue } from './OCMF';
+import type { IOCMFMeasurementValue } from './OCMFTypes';
 import * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {

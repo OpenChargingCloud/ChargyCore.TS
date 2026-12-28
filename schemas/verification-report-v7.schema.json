@@ -208,6 +208,104 @@
                 "components"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "ChargyCore.RS"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "object",
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "sourceTreeSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "packageLockSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bySession": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                        }
+                      }
+                    },
+                    "dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purl": {
+                            "type": "string",
+                            "pattern": "^pkg:cargo/[A-Za-z0-9_-]+@[A-Za-z0-9.+-]+$"
+                          },
+                          "integrity": {
+                            "type": "string",
+                            "pattern": "^(?:sha256-[A-Za-z0-9+/]{43}=|git-[0-9a-f]{40})$"
+                          }
+                        },
+                        "required": [
+                          "purl",
+                          "integrity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sha256",
+                    "sourceTreeSha256",
+                    "packageLockSha256",
+                    "modules",
+                    "bySession",
+                    "dependencies"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "version",
+                "components"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -2199,6 +2297,104 @@
                           "integrity": {
                             "type": "string",
                             "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+                          }
+                        },
+                        "required": [
+                          "purl",
+                          "integrity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sha256",
+                    "sourceTreeSha256",
+                    "packageLockSha256",
+                    "modules",
+                    "bySession",
+                    "dependencies"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "version",
+                "components"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "ChargyCore.RS"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "object",
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "sourceTreeSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "packageLockSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bySession": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                        }
+                      }
+                    },
+                    "dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purl": {
+                            "type": "string",
+                            "pattern": "^pkg:cargo/[A-Za-z0-9_-]+@[A-Za-z0-9.+-]+$"
+                          },
+                          "integrity": {
+                            "type": "string",
+                            "pattern": "^(?:sha256-[A-Za-z0-9+/]{43}=|git-[0-9a-f]{40})$"
                           }
                         },
                         "required": [
@@ -4853,6 +5049,104 @@
                 "components"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "ChargyCore.RS"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "object",
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "sourceTreeSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "packageLockSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bySession": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                        }
+                      }
+                    },
+                    "dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purl": {
+                            "type": "string",
+                            "pattern": "^pkg:cargo/[A-Za-z0-9_-]+@[A-Za-z0-9.+-]+$"
+                          },
+                          "integrity": {
+                            "type": "string",
+                            "pattern": "^(?:sha256-[A-Za-z0-9+/]{43}=|git-[0-9a-f]{40})$"
+                          }
+                        },
+                        "required": [
+                          "purl",
+                          "integrity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sha256",
+                    "sourceTreeSha256",
+                    "packageLockSha256",
+                    "modules",
+                    "bySession",
+                    "dependencies"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "version",
+                "components"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -7086,6 +7380,104 @@
                           "integrity": {
                             "type": "string",
                             "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+                          }
+                        },
+                        "required": [
+                          "purl",
+                          "integrity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sha256",
+                    "sourceTreeSha256",
+                    "packageLockSha256",
+                    "modules",
+                    "bySession",
+                    "dependencies"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "version",
+                "components"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "ChargyCore.RS"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "object",
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "sourceTreeSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "packageLockSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bySession": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                        }
+                      }
+                    },
+                    "dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purl": {
+                            "type": "string",
+                            "pattern": "^pkg:cargo/[A-Za-z0-9_-]+@[A-Za-z0-9.+-]+$"
+                          },
+                          "integrity": {
+                            "type": "string",
+                            "pattern": "^(?:sha256-[A-Za-z0-9+/]{43}=|git-[0-9a-f]{40})$"
                           }
                         },
                         "required": [
@@ -9955,6 +10347,104 @@
                           "integrity": {
                             "type": "string",
                             "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+                          }
+                        },
+                        "required": [
+                          "purl",
+                          "integrity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sha256",
+                    "sourceTreeSha256",
+                    "packageLockSha256",
+                    "modules",
+                    "bySession",
+                    "dependencies"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "version",
+                "components"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "ChargyCore.RS"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "object",
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "sourceTreeSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "packageLockSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bySession": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                        }
+                      }
+                    },
+                    "dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purl": {
+                            "type": "string",
+                            "pattern": "^pkg:cargo/[A-Za-z0-9_-]+@[A-Za-z0-9.+-]+$"
+                          },
+                          "integrity": {
+                            "type": "string",
+                            "pattern": "^(?:sha256-[A-Za-z0-9+/]{43}=|git-[0-9a-f]{40})$"
                           }
                         },
                         "required": [
@@ -12341,6 +12831,104 @@
                           "integrity": {
                             "type": "string",
                             "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+                          }
+                        },
+                        "required": [
+                          "purl",
+                          "integrity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sha256",
+                    "sourceTreeSha256",
+                    "packageLockSha256",
+                    "modules",
+                    "bySession",
+                    "dependencies"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "name",
+                "version",
+                "components"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "ChargyCore.RS"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "components": {
+                  "type": "object",
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "sourceTreeSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "packageLockSha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "bySession": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^src/(?:[a-z0-9_]+/)*[a-z0-9_]+[.]rs$"
+                        }
+                      }
+                    },
+                    "dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "purl": {
+                            "type": "string",
+                            "pattern": "^pkg:cargo/[A-Za-z0-9_-]+@[A-Za-z0-9.+-]+$"
+                          },
+                          "integrity": {
+                            "type": "string",
+                            "pattern": "^(?:sha256-[A-Za-z0-9+/]{43}=|git-[0-9a-f]{40})$"
                           }
                         },
                         "required": [

@@ -14,8 +14,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { OCMF, OCMFv1_x, sameSignedOCMFReading } from './OCMF';
-import type { IOCMFMeasurement, IOCMFMeasurementValue } from './OCMF';
+import { OCMF } from './OCMF';
+import { OCMFv1_x, sameSignedOCMFReading } from './OCMFSessionVerification';
+import type { IOCMFMeasurement, IOCMFMeasurementValue } from './OCMFTypes';
 import type { Chargy } from './chargy';
 import type { IChargingSession, IChargeTransparencyRecord } from './interfaces/IChargeTransparencyRecord';
 import { IsAChargeTransparencyRecord } from './interfaces/IChargeTransparencyRecord';

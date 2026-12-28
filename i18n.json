@@ -379,6 +379,21 @@
         "en": "Missing or invalid EVSE Id!"
     },
 
+    "MissingOrInvalidEVSEIdentification": {
+        "de": "Fehlende oder ungültige EVSE-Identifikation!",
+        "en": "Missing or invalid EVSE identification!"
+    },
+
+    "MissingOrInvalidChargePointInfo": {
+        "de": "Fehlende oder ungültige Ladepunktinformationen!",
+        "en": "Missing or invalid charge point information!"
+    },
+
+    "MissingOrInvalidChargingStationInfo": {
+        "de": "Fehlende oder ungültige Ladestationsinformationen!",
+        "en": "Missing or invalid charging station information!"
+    },
+
     "MissingOrInvalidPlaceInfo": {
         "de": "Fehlendes oder ungültiges 'placeInfo' JSON-Objekt!",
         "en": "Missing or invalid 'placeInfo' JSON object!"
@@ -427,6 +442,26 @@
     "MissingOrInvalidSignedMeterValues": {
         "de": "Fehlende oder ungültige signierte Messwerte!",
         "en": "Missing or invalid signed meter values!"
+    },
+
+    "MissingOrInvalidSignedValues": {
+        "de": "Fehlende oder ungültige signierte Werte!",
+        "en": "Missing or invalid signed values!"
+    },
+
+    "MissingOrInvalidPublicKey": {
+        "de": "Fehlender oder ungültiger Public-Key!",
+        "en": "Missing or invalid public key!"
+    },
+
+    "MissingOrInvalidEncodingMethod": {
+        "de": "Fehlendes oder ungültiges Kodierungsverfahren!",
+        "en": "Missing or invalid encoding method!"
+    },
+
+    "InvalidSignature": {
+        "de": "Ungültige Signatur!",
+        "en": "Invalid signature!"
     },
 
     "AtLeastTwoSignedMeterValuesRequired": {
@@ -647,6 +682,106 @@
     "MissingOrInvalid_SignedMeterValue_ValueP": {
         "de": "Fehlender oder ungültiger Wert des %p. signierten Messwertes!",
         "en": "Missing or invalid value of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_MeasuredValueP": {
+        "de": "Fehlende oder ungültige Messwertangaben des %p. signierten Messwertes!",
+        "en": "Missing or invalid measured value information of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_MeasuredValue_ValueP": {
+        "de": "Fehlender oder ungültiger Zahlenwert des %p. signierten Messwertes!",
+        "en": "Missing or invalid measured value of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_MeasuredValue_UnitP": {
+        "de": "Fehlende oder ungültige Einheit des %p. signierten Messwertes!",
+        "en": "Missing or invalid unit of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_MeasuredValue_ScaleP": {
+        "de": "Fehlender oder ungültiger Skalierungsfaktor des %p. signierten Messwertes!",
+        "en": "Missing or invalid scaling factor of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_MeasuredValue_ValueTypeP": {
+        "de": "Fehlender oder ungültiger Datentyp des %p. signierten Messwertes!",
+        "en": "Missing or invalid value type of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_MeasuredValue_UnitEncodedP": {
+        "de": "Fehlender oder ungültiger Einheitencode des %p. signierten Messwertes!",
+        "en": "Missing or invalid unit code of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalidMeasuredValueTimestampLocalP": {
+        "de": "Fehlende oder ungültige lokale Zeitstempelinformationen des %p. signierten Messwertes!",
+        "en": "Missing or invalid local timestamp information of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalidMeasuredValueTimestampLocalTimestampP": {
+        "de": "Fehlender oder ungültiger lokaler Zeitstempel des %p. signierten Messwertes!",
+        "en": "Missing or invalid local timestamp of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalidMeasuredValueTimestampLocalOffsetP": {
+        "de": "Fehlender oder ungültiger lokaler Offset des Zeitstempels des %p. signierten Messwertes!",
+        "en": "Missing or invalid local offset of the timestamp of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalidMeasuredValueTimestampSeasonOffsetP": {
+        "de": "Fehlender oder ungültiger saisonaler Offset des Zeitstempels des %p. signierten Messwertes!",
+        "en": "Missing or invalid season offset of the timestamp of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_MeasurandP": {
+        "de": "Fehlende oder ungültige Messgröße des %p. signierten Messwertes!",
+        "en": "Missing or invalid measurand of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_Measurand_IdP": {
+        "de": "Fehlende oder ungültige Identifikation der Messgröße des %p. signierten Messwertes!",
+        "en": "Missing or invalid measurand identification of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_Measurand_NameP": {
+        "de": "Fehlender oder ungültiger Name der Messgröße des %p. signierten Messwertes!",
+        "en": "Missing or invalid measurand name of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_AdditionalInformationP": {
+        "de": "Fehlende oder ungültige Zusatzinformationen des %p. signierten Messwertes!",
+        "en": "Missing or invalid additional information of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_AdditionalInformation_StatusP": {
+        "de": "Fehlender oder ungültiger Zählerstatus des %p. signierten Messwertes!",
+        "en": "Missing or invalid meter status of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_AdditionalInformation_IndexesP": {
+        "de": "Fehlende oder ungültige Zählerindizes des %p. signierten Messwertes!",
+        "en": "Missing or invalid meter indexes of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_AdditionalInformation_Indexes_TimerP": {
+        "de": "Fehlender oder ungültiger Sekundenindex des %p. signierten Messwertes!",
+        "en": "Missing or invalid seconds index of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_AdditionalInformation_Indexes_LogBookP": {
+        "de": "Fehlender oder ungültiger Logbuchindex des %p. signierten Messwertes!",
+        "en": "Missing or invalid log book index of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_ChargePointInformationP": {
+        "de": "Ungültige Ladepunktinformationen des %p. signierten Messwertes!",
+        "en": "Invalid charge point information of the %p. signed meter value!"
+    },
+
+    "MissingOrInvalid_SignedMeterValue_ChargePointInformation_SoftwareVersionP": {
+        "de": "Fehlende oder ungültige Softwareversion des Ladepunktes im %p. signierten Messwert!",
+        "en": "Missing or invalid charge point software version within the %p. signed meter value!"
     },
 
 
@@ -1648,6 +1783,311 @@
     "chargingProgressPowerYAxisLabel": {
         "de": "Ladeleistung",
         "en": "Charging power"
+    },
+
+    "Missing or invalid charge transparency record identification!": {
+        "de": "Fehlende oder ungültige Identifikation des Transparenzdatensatzes!",
+        "en": "Missing or invalid charge transparency record identification!"
+    },
+
+    "Invalid charging station manufacturer!": {
+        "de": "Ungültiger Hersteller der Ladestation!",
+        "en": "Invalid charging station manufacturer!"
+    },
+
+    "Invalid charging station type!": {
+        "de": "Ungültiger Typ der Ladestation!",
+        "en": "Invalid charging station type!"
+    },
+
+    "Invalid charging station serial number!": {
+        "de": "Ungültige Seriennummer der Ladestation!",
+        "en": "Invalid charging station serial number!"
+    },
+
+    "Invalid charging station controller software version!": {
+        "de": "Ungültige Softwareversion der Ladestationssteuerung!",
+        "en": "Invalid charging station controller software version!"
+    },
+
+    "Invalid charging station compliance!": {
+        "de": "Ungültige Angabe zur Regelkonformität der Ladestation!",
+        "en": "Invalid charging station compliance!"
+    },
+
+    "Invalid charging station compliance URL!": {
+        "de": "Ungültige URL zur Regelkonformität der Ladestation!",
+        "en": "Invalid charging station compliance URL!"
+    },
+
+    "Invalid charging station conformity!": {
+        "de": "Ungültige Konformitätsangabe der Ladestation!",
+        "en": "Invalid charging station conformity!"
+    },
+
+    "Invalid charging station conformity URL!": {
+        "de": "Ungültige URL zur Konformität der Ladestation!",
+        "en": "Invalid charging station conformity URL!"
+    },
+
+    "Invalid charging station conformity certificate identification!": {
+        "de": "Ungültige Identifikation der Konformitätsbescheinigung der Ladestation!",
+        "en": "Invalid charging station conformity certificate identification!"
+    },
+
+    "Invalid charging station calibration!": {
+        "de": "Ungültige Angabe zur Eichung der Ladestation!",
+        "en": "Invalid charging station calibration!"
+    },
+
+    "Invalid charging station calibration URL!": {
+        "de": "Ungültige URL zur Eichung der Ladestation!",
+        "en": "Invalid charging station calibration URL!"
+    },
+
+    "Invalid charging station calibration certificate identification!": {
+        "de": "Ungültige Identifikation des Eichzertifikats der Ladestation!",
+        "en": "Invalid charging station calibration certificate identification!"
+    },
+
+    "Missing or invalid total costs within the charging costs!": {
+        "de": "Fehlende oder ungültige Gesamtkosten in den Ladekosten!",
+        "en": "Missing or invalid total costs within the charging costs!"
+    },
+
+    "Missing or invalid currency within the charging costs!": {
+        "de": "Fehlende oder ungültige Währung in den Ladekosten!",
+        "en": "Missing or invalid currency within the charging costs!"
+    },
+
+    "Missing or invalid reservation cost within the charging costs!": {
+        "de": "Fehlende oder ungültige Reservierungskosten in den Ladekosten!",
+        "en": "Missing or invalid reservation cost within the charging costs!"
+    },
+
+    "Missing or invalid reservation unit within the charging costs!": {
+        "de": "Fehlende oder ungültige Einheit der Reservierung in den Ladekosten!",
+        "en": "Missing or invalid reservation unit within the charging costs!"
+    },
+
+    "Missing or invalid energy cost within the charging costs!": {
+        "de": "Fehlende oder ungültige Energiekosten in den Ladekosten!",
+        "en": "Missing or invalid energy cost within the charging costs!"
+    },
+
+    "Missing or invalid energy unit within the charging costs!": {
+        "de": "Fehlende oder ungültige Energieeinheit in den Ladekosten!",
+        "en": "Missing or invalid energy unit within the charging costs!"
+    },
+
+    "Missing or invalid time cost within the charging costs!": {
+        "de": "Fehlende oder ungültige Zeitkosten in den Ladekosten!",
+        "en": "Missing or invalid time cost within the charging costs!"
+    },
+
+    "Missing or invalid time unit within the charging costs!": {
+        "de": "Fehlende oder ungültige Zeiteinheit in den Ladekosten!",
+        "en": "Missing or invalid time unit within the charging costs!"
+    },
+
+    "Missing or invalid idle cost within the charging costs!": {
+        "de": "Fehlende oder ungültige Standkosten in den Ladekosten!",
+        "en": "Missing or invalid idle cost within the charging costs!"
+    },
+
+    "Missing or invalid idle unit within the charging costs!": {
+        "de": "Fehlende oder ungültige Einheit der Standzeit in den Ladekosten!",
+        "en": "Missing or invalid idle unit within the charging costs!"
+    },
+
+    "Missing or invalid flat cost within the charging costs!": {
+        "de": "Fehlende oder ungültige Pauschale in den Ladekosten!",
+        "en": "Missing or invalid flat cost within the charging costs!"
+    },
+
+    "Inconsistent signed meter value format!": {
+        "de": "Inkonsistentes Format der signierten Messwerte!",
+        "en": "Inconsistent signed meter value format!"
+    },
+
+    "No chargeIT charge transparency record": {
+        "de": "Kein chargeIT-Transparenzdatensatz",
+        "en": "No chargeIT charge transparency record"
+    },
+
+    "Invalid energy meter identification!": {
+        "de": "Ungültige Identifikation des Energiezählers!",
+        "en": "Invalid energy meter identification!"
+    },
+
+    "Invalid energy meter manufacturer!": {
+        "de": "Ungültiger Hersteller des Energiezählers!",
+        "en": "Invalid energy meter manufacturer!"
+    },
+
+    "Invalid energy meter manufacturer URL!": {
+        "de": "Ungültige Hersteller-URL des Energiezählers!",
+        "en": "Invalid energy meter manufacturer URL!"
+    },
+
+    "Invalid energy meter model!": {
+        "de": "Ungültiges Modell des Energiezählers!",
+        "en": "Invalid energy meter model!"
+    },
+
+    "Invalid energy meter model URL!": {
+        "de": "Ungültige Modell-URL des Energiezählers!",
+        "en": "Invalid energy meter model URL!"
+    },
+
+    "Invalid energy meter firmware version!": {
+        "de": "Ungültige Firmwareversion des Energiezählers!",
+        "en": "Invalid energy meter firmware version!"
+    },
+
+    "Invalid energy meter hardware version!": {
+        "de": "Ungültige Hardwareversion des Energiezählers!",
+        "en": "Invalid energy meter hardware version!"
+    },
+
+    "Invalid energy meter public key!": {
+        "de": "Ungültiger Public-Key des Energiezählers!",
+        "en": "Invalid energy meter public key!"
+    },
+
+    "Invalid energy meter public key format!": {
+        "de": "Ungültiges Format des Public-Keys des Energiezählers!",
+        "en": "Invalid energy meter public key format!"
+    },
+
+    "Invalid energy meter public key encoding!": {
+        "de": "Ungültige Kodierung des Public-Keys des Energiezählers!",
+        "en": "Invalid energy meter public key encoding!"
+    },
+
+    "Invalid energy meter signature format!": {
+        "de": "Ungültiges Signaturformat des Energiezählers!",
+        "en": "Invalid energy meter signature format!"
+    },
+
+    "Invalid energy meter signature encoding!": {
+        "de": "Ungültige Signaturkodierung des Energiezählers!",
+        "en": "Invalid energy meter signature encoding!"
+    },
+
+    "Invalid connector type!": {
+        "de": "Ungültiger Typ des Ladeanschlusses!",
+        "en": "Invalid connector type!"
+    },
+
+    "Invalid connector losses!": {
+        "de": "Ungültige Verlustangabe des Ladeanschlusses!",
+        "en": "Invalid connector losses!"
+    },
+
+    "Conflicting ChargePoint keys": {
+        "de": "Widersprüchliche ChargePoint-Schlüssel",
+        "en": "Conflicting ChargePoint keys"
+    },
+
+    "Conflicting detached public keys": {
+        "de": "Widersprüchliche separate Public-Keys",
+        "en": "Conflicting detached public keys"
+    },
+
+    "Public key notFound": {
+        "de": "Public-Key nicht gefunden",
+        "en": "Public key not found"
+    },
+
+    "Wrong Public Key": {
+        "de": "Falscher Public-Key",
+        "en": "Wrong Public Key"
+    },
+
+    "The given EDL40 data could not be parsed!": {
+        "de": "Die EDL40-Daten konnten nicht gelesen werden!",
+        "en": "The given EDL40 data could not be parsed!"
+    },
+
+    "Invalid mixture of different signed data formats within the given XML container!": {
+        "de": "Ungültige Mischung verschiedener Formate signierter Daten im XML-Container!",
+        "en": "Invalid mixture of different signed data formats within the given XML container!"
+    },
+
+    "Mennekes EDL40 requires at least two measurement values.": {
+        "de": "Mennekes EDL40 benötigt mindestens zwei Messwerte.",
+        "en": "Mennekes EDL40 requires at least two measurement values."
+    },
+
+    "Event counter mismatch.": {
+        "de": "Die Ereigniszähler stimmen nicht überein.",
+        "en": "Event counter mismatch."
+    },
+
+    "Pagination must increase from start to end.": {
+        "de": "Die Paginierung muss vom Beginn zum Ende ansteigen.",
+        "en": "Pagination must increase from start to end."
+    },
+
+    "Meter value must not decrease.": {
+        "de": "Der Zählerstand darf nicht sinken.",
+        "en": "Meter value must not decrease."
+    },
+
+    "The given OCMF data does not have a valid pagination counter!": {
+        "de": "Die OCMF-Daten haben keinen gültigen Paginierungszähler!",
+        "en": "The given OCMF data does not have a valid pagination counter!"
+    },
+
+    "The given OCMF meter value does not have a valid time format!": {
+        "de": "Der OCMF-Messwert hat kein gültiges Zeitformat!",
+        "en": "The given OCMF meter value does not have a valid time format!"
+    },
+
+    "Invalid OCMF data: ": {
+        "de": "Ungültige OCMF-Daten: ",
+        "en": "Invalid OCMF data: "
+    },
+
+    "Invalid OCPI object: ": {
+        "de": "Ungültiges OCPI-Objekt: ",
+        "en": "Invalid OCPI object: "
+    },
+
+    "Invalid PTB OCMF container!": {
+        "de": "Ungültiger PTB-OCMF-Container!",
+        "en": "Invalid PTB OCMF container!"
+    },
+
+    "Each value within the given XML container must contain signed data!": {
+        "de": "Jeder Wert im XML-Container muss signierte Daten enthalten!",
+        "en": "Each value within the given XML container must contain signed data!"
+    },
+
+    "Invalid mixture of different signed data encodings within the given XML container!": {
+        "de": "Ungültige Mischung verschiedener Kodierungen signierter Daten im XML-Container!",
+        "en": "Invalid mixture of different signed data encodings within the given XML container!"
+    },
+
+    "The signed data value within the given XML container must not be empty!": {
+        "de": "Die signierten Daten im XML-Container dürfen nicht leer sein!",
+        "en": "The signed data value within the given XML container must not be empty!"
+    },
+
+    "Invalid mixture of different public key encodings within the given XML container!": {
+        "de": "Ungültige Mischung verschiedener Public-Key-Kodierungen im XML-Container!",
+        "en": "Invalid mixture of different public key encodings within the given XML container!"
+    },
+
+    "Invalid mixture of different public keys within the given XML container!": {
+        "de": "Ungültige Mischung verschiedener Public-Keys im XML-Container!",
+        "en": "Invalid mixture of different public keys within the given XML container!"
+    },
+
+    "Unkown signed data encoding within the given SAFE XML!": {
+        "de": "Unbekannte Kodierung signierter Daten in der SAFE-XML-Datei!",
+        "en": "Unknown signed data encoding within the given SAFE XML!"
     }
 
 }
