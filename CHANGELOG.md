@@ -53,7 +53,7 @@ versions and are always listed first below.
 - The differential test compares native v7 reports of a current ChargyCore.NET,
   not only their findings. `--findings` is gone, the strict command covers all
   versions. Its evidence has the format `report-differential/v3`.
-- The manual CI job runs the differential test against ChargyCore.NET `9a82a4e`
+- The manual CI job runs the differential test against ChargyCore.NET `3015725`
   and now also fetches DCC.NET. All eleven cases match, so the baseline has no
   known differences left. A ChargyCore.NET without v7 reports is refused.
 
