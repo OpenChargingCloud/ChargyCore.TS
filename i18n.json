@@ -116,6 +116,11 @@
         "en": "This charging session is signed with an outdated cryptographic algorithm that no longer meets the security level recommended today!"
     },
 
+    "Verification_TransactionNotCompleted": {
+        "de": "Dieser Ladevorgang ist nicht abgeschlossen: Die signierten Daten stammen von seinem Beginn oder aus seinem Verlauf, nicht von seinem Ende!",
+        "en": "This charging session is not completed: the signed data is from its start or its course, not from its end!"
+    },
+
     "Verification_OCMFRecordsUnreadable": {
         "de": "Nicht alle OCMF-Datensätze konnten gelesen werden, die Ladevorgänge sind daher möglicherweise unvollständig dargestellt!",
         "en": "Not all OCMF records could be read, the charging sessions shown may therefore be incomplete!"

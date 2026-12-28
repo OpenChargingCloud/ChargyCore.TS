@@ -110,6 +110,9 @@ function profileFor(algorithm: string): KeyProfile | undefined {
         return rawProfile(algorithm, "06082b060105050706" + profile.oid.toString(16), compositeWidth(profile));
     }
     switch (algorithm) {
+        // Older meters. A session signed with them gets a warning.
+        case "ECDSA-secp192k1": return { prefix: "3046301006072a8648ce3d020106052b8104001f033200", bytes: 49, ec: true, sa: algorithm + "-SHA256" };
+        case "ECDSA-secp192r1": return { prefix: "3049301306072a8648ce3d020106082a8648ce3d030101033200", bytes: 49, ec: true, sa: algorithm + "-SHA256" };
         case "ECDSA-secp256r1": return { prefix: "3059301306072a8648ce3d020106082a8648ce3d030107034200", bytes: 65, ec: true, sa: algorithm + "-SHA256" };
         case "ECDSA-secp384r1": return { prefix: "3076301006072a8648ce3d020106052b81040022036200", bytes: 97, ec: true, sa: algorithm + "-SHA384" };
         case "ECDSA-secp521r1": return { prefix: "30819b301006072a8648ce3d020106052b8104002303818600", bytes: 133, ec: true, sa: algorithm + "-SHA512" };

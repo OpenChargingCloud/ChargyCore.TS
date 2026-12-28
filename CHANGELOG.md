@@ -39,6 +39,15 @@ versions and are always listed first below.
   algorithms in `details`. This applies to all formats. The verification result
   and the reports do not change. `IWarning` has the optional fields `code` and
   `details` for this, as `IError` has.
+- Authorized meter keys can be on `secp192k1` and `secp192r1`. The checks with a
+  `MeterKeyBinding` refused them as unsupported.
+- **An ISA-EDL40 transaction without its end gets a warning.** The meter signs
+  whether a document is from the start, the course or the end of a transaction.
+  When a session has valid signatures but none from the end, it gets the warning
+  `Verification_TransactionNotCompleted` in `verificationResult.warnings`, with
+  `START` or `UPDATE` in `details`. The verification result, `completeness` and
+  the reports do not change. `listNameContext` of a record read again as CTR JSON
+  is now taken from the signed data.
 - **A gap in the OCMF counter `PG` makes a session `incomplete`.** Its
   signatures stay valid. Documents that share a counter are no gap, since some
   vendors use it as the number of the transaction.

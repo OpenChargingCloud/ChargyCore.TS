@@ -1021,6 +1021,7 @@ export class EDL40Crypt01 extends ACrypt {
         document.signature        = rawSignatureToRS(verification.signature);
         document.pagination       = parsed.pagination;
         document.validationStatus = verification.status;
+        document.listNameContext  = parsed.variant === "ISA_EDL_40_P" ? isaListNameContext(parsed.listName) : undefined;
 
         if (verification.status !== chargyInterfaces.VerificationResult.ValidSignature)
             return verification.status;

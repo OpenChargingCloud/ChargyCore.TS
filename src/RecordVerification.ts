@@ -32,7 +32,7 @@ import type * as publicKeyInfo from "./interfaces/IPublicKeyInfo";
 import * as chargyLib from "./interfaces/chargyLib";
 import type * as documentSignatures from "./DocumentSignatures";
 import { verifySessionEVData } from "./EVMeasurementVerification";
-import { chargePointSessionContext, ocmfSessionContext, outdatedSignatureAlgorithms, sessionVerificationDimensions } from "./SessionVerification";
+import { chargePointSessionContext, ocmfSessionContext, outdatedSignatureAlgorithms, sessionVerificationDimensions, unfinishedISATransaction } from "./SessionVerification";
 import { evaluateMeterKeyTrust, summarizeMeterKeyTrust } from "./MeterKeyTrust";
 import { evidenceFailure, resolveEmbeddedProofs, type MeterKeyPolicy, type ProofIndex } from "./EmbeddedEvidence";
 import { verifySessionDCCs, type IDCCTrustPolicy } from "./DCCVerification";
@@ -111,14 +111,16 @@ export class RecordVerifier {
                             this.chargy.GetMultilanguageText("Conflicting detached public keys"),
                             chargyInterfaces.ErrorLevel.high, "AMBIGUOUS_EXTERNAL_KEY"));
                     }
-                    const outdated = outdatedSignatureAlgorithms(chargingSession);
-                    if (outdated.length > 0) {
-                        // On the session, not the record: the result of the check is the same.
-                        station.warnings ??= [];
-                        station.warnings.push(chargyInterfaces.CreateWarning(
-                            this.chargy.GetMultilanguageText("Verification_OutdatedCryptography"),
-                            chargyInterfaces.WarningLevel.medium, "Verification_OutdatedCryptography", outdated.join(", ")));
-                    }
+                    // On the session, not the record: the result of the check is the same.
+                    for (const [code, details] of [
+                        ["Verification_OutdatedCryptography",    outdatedSignatureAlgorithms(chargingSession).join(", ")],
+                        ["Verification_TransactionNotCompleted", unfinishedISATransaction(chargingSession) ?? ""]
+                    ] as const)
+                        if (details !== "") {
+                            station.warnings ??= [];
+                            station.warnings.push(chargyInterfaces.CreateWarning(
+                                this.chargy.GetMultilanguageText(code), chargyInterfaces.WarningLevel.medium, code, details));
+                        }
                     const energyIssues = new Set<EnergyIssue>();
                     const energy = station.status === chargyInterfaces.SessionVerificationResult.ValidSignature
                         ? this.assessTotalEnergy(chargingSession, energyIssues)

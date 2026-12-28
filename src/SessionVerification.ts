@@ -20,10 +20,13 @@ import type { ISessionVerificationDimensions, TotalEnergyPlausibility } from "./
 import type { IChargingSession, IMeasurementValue } from "./interfaces/IChargeTransparencyRecord";
 import type { IEVSessionVerificationResult } from "./interfaces/IChargeTransparencyRecordEV";
 import type { IOCMFMeasurementValue } from "./OCMF";
+import type { IEDL40MeasurementValue } from "./EDL40";
 import { signatureMaterial } from "./ReplayFacts";
 
 export const ocmfSessionContext: string = "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json";
 export const chargePointSessionContext: string = "https://open.charging.cloud/contexts/SessionSignatureFormats/ChargePointCrypt01+json";
+
+const edl40SessionContext = "https://open.charging.cloud/contexts/SessionSignatureFormats/EDL40+json";
 
 // Only compare instants with explicit offsets and at most millisecond precision.
 // Date.parse alone accepts local times and normalizes dates such as February 30.
@@ -135,6 +138,27 @@ export function outdatedSignatureAlgorithms(session: IChargingSession): readonly
             add(signatureMaterial.get(value.result)?.algorithm ?? ocmfDocument?.signature?.SA);
         }
     return [...algorithms].sort();
+}
+
+/**
+ * An ISA-EDL40 meter signs in the list name whether a document is from the
+ * start, the course or the end of a transaction. States what the last document
+ * of a validly signed session is, when none of them is from the end. A list name
+ * Chargy does not know says nothing about the transaction.
+ */
+export function unfinishedISATransaction(session: IChargingSession): "START" | "UPDATE" | undefined {
+    if (session["@context"] !== edl40SessionContext) return undefined;
+    const names = new Set<string>();
+    for (const { values } of session.measurements ?? [])
+        for (const { result, edl40Document } of values as readonly Partial<IEDL40MeasurementValue>[]) {
+            // The signed data of a valid reading is the one read again from the original.
+            if (result?.status !== Reading.ValidSignature || edl40Document?.variant !== "ISA_EDL_40_P") return undefined;
+            names.add(edl40Document.signedData.slice(2 * 268, 2 * 274));
+        }
+    const started = names.delete("8180816200ff");
+    const updated = names.delete("8180816201ff");
+    if (names.size > 0) return undefined;
+    return updated ? "UPDATE" : started ? "START" : undefined;
 }
 
 function publicKeyStatus(status: Session, statuses: ReadonlySet<Reading>, conflict: boolean,

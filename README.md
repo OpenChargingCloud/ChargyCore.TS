@@ -149,7 +149,8 @@ Currently supported formats include:
 - **Mennekes** XML
 - **OCMF**, versions v1.1 to v1.4
   - Bonner Eichrechtstage (BET) **Tariff Text** Extensions including tariff changes
-  - **ECDSA** with P-256/SHA-256, P-384/SHA-384 and P-521/SHA-512 for authorized meter keys
+  - **ECDSA** with P-256/SHA-256, P-384/SHA-384 and P-521/SHA-512 for authorized meter keys,
+    and secp192k1 and secp192r1 with SHA-256 for older meters
   - **EdDSA** with Ed25519 and Ed448
   - **Post-Quantum Cryptography** with ML-DSA-44, ML-DSA-65 and ML-DSA-87
   - **Hybrid Post-Quantum Cryptography** with ML-DSA and Ed25519, Ed448 or ECDSA P-384
@@ -392,7 +393,7 @@ Direct format verifiers and errors without a session can omit `dimensions`.
 | `signatureScope`, `signature` | ChargePoint signs the session. For reading-based formats, any rejected signature yields `invalid`. Mixed valid and unchecked readings yield `partial`. Without usable evidence the result is `not-evaluated`. |
 | `readings` | Counts of `valid`, `invalid` and `notEvaluated` reading signatures. One document can cover multiple readings. Inspect each reading's `result.status` for the cause, including `InvalidMeasurement`. |
 | `publicKey`, `keyTrust` | Key conflicts, invalid, unsupported or missing keys take precedence over successful key use. Authorization defaults to `not-evaluated`. With an explicit policy see [meter-key evidence](#meter-key-evidence). |
-| `completeness` | OCMF transaction boundaries in each displayed series. A single B must precede a final E, L, R, A or P. A verifier reporting too few readings also yields `incomplete`. Other formats without boundary evidence yield `not-evaluated`. |
+| `completeness` | OCMF transaction boundaries in each displayed series. A single B must precede a final E, L, R, A or P. A verifier reporting too few readings also yields `incomplete`. Other formats yield `not-evaluated`. An ISA-EDL40 transaction without its signed end gets a [warning](documentation/EDL40/README.md#isa-edl40-signed-payload) instead. |
 | `timestampOrder` | Strict increase within each series, comparing instants with explicit UTC offsets and up to millisecond precision. Equal or reversed times yield `non-increasing`. Clock accuracy and synchronization are separate questions. |
 | `totalEnergyPlausibility` | The existing station import check described below. |
 | `ev`, `evReconciliation` | Fresh EV verification status and computed `charge` and `discharge` verdicts. An unresolved comparison yields `unknown`. An absent comparison yields `not-evaluated`. |
