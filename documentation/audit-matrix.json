@@ -774,7 +774,10 @@
       "cases": [
         "checks ECDSA-secp192k1-SHA256 through PTB, the meter binding and a report",
         "checks ECDSA-secp192r1-SHA256 through PTB, the meter binding and a report",
-        "does not confuse the meter keys of the two 192 bit curves"
+        "checks ECDSA-secp256k1-SHA256 through PTB, the meter binding and a report",
+        "checks ECDSA-secp256r1-SHA256 through PTB, the meter binding and a report",
+        "does not confuse the meter keys of the two 192 bit curves",
+        "does not confuse the meter keys of the two 256 bit curves"
       ]
     },
     {
@@ -1911,6 +1914,7 @@
           "file": "tests/BSMCrypt01.tests.ts",
           "cases": [
             "keeps both original meter signatures valid",
+            "says why a record is not in order when a snapshot has the wrong type",
             "rejects an altered unit code for Typ",
             "rejects an altered unit code for RCR",
             "rejects an altered unit code for TotWhImp",

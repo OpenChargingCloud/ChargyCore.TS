@@ -99,6 +99,27 @@ describe("BSM numeric units and scale factors", () => {
         ]);
     });
 
+    test("says why a record is not in order when a snapshot has the wrong type", async () => {
+        const input = fixture();
+        const [start] = input.signedMeterValues;
+        if (start === undefined) throw new Error("Missing test snapshot");
+        input.signedMeterValues.splice(1, 0, structuredClone(start));
+        const result = await verifyChargeData("bsm.json", JSON.stringify(input));
+        if (!IsAChargeTransparencyRecord(result))
+            throw new Error("Expected a BSM record");
+        expect(result.errors).toHaveLength(1);
+        expect(result.errors?.[0]?.message["en"]).toContain("2");
+        expect(result.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.InvalidSignature);
+        // An export keeps the reason and does not repeat it.
+        const again = await verifyChargeData("exported.json", JSON.stringify(result));
+        if (!IsAChargeTransparencyRecord(again))
+            throw new Error("Expected the exported record");
+        expect(again.errors).toEqual(result.errors);
+
+        const valid = await verifyChargeData("bsm.json", JSON.stringify(fixture()));
+        expect(IsAChargeTransparencyRecord(valid) && valid.errors).toBeUndefined();
+    });
+
     test.each(numericFields)("rejects an altered unit code for %s", async name => {
         const input = fixture();
         for (const snapshot of input.signedMeterValues) {

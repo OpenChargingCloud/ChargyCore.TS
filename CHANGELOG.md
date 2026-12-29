@@ -90,8 +90,8 @@ Mennekes meters only the lowest byte of the meter status.
   algorithms in `details`. This applies to all formats. The verification result
   and the reports do not change. `IWarning` has the optional fields `code` and
   `details` for this, as `IError` has.
-- Authorized meter keys can be on `secp192k1` and `secp192r1`. The checks with a
-  `MeterKeyBinding` refused them as unsupported.
+- Authorized meter keys can be on `secp192k1`, `secp192r1` and `secp256k1`. The
+  checks with a `MeterKeyBinding` refused them as unsupported.
 - **An ISA-EDL40 transaction without its end gets a warning.** The meter signs
   whether a document is from the start, the course or the end of a transaction.
   When a session has valid signatures but none from the end, it gets the warning
@@ -131,6 +131,10 @@ Mennekes meters only the lowest byte of the meter status.
   Each optional field of the meter and the connector now has its own message.
 - The ids of the conformity and calibration certificates in these containers were
   only accepted when they were URLs. They are text now.
+- A BSM record in which a snapshot between begin and end is not of the type
+  `CURRENT` states the reason in `errors`. It had only the status
+  `InvalidSessionFormat`, and the message was lost. The message now also names the
+  right snapshot. `recordErrorCount` of a report counts these errors.
 
 ### Documentation
 

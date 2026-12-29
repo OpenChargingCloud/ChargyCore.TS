@@ -49,7 +49,7 @@ function signer(sa: OCMFSignatureAlgorithm): Signer {
     };
     const ec = sa.includes("ECDSA");
     const ed448 = sa.includes("Ed448");
-    const legacy = { "ECDSA-secp192k1-SHA256": "secp192k1", "ECDSA-secp192r1-SHA256": "prime192v1" }[sa as string];
+    const legacy = { "ECDSA-secp192k1-SHA256": "secp192k1", "ECDSA-secp192r1-SHA256": "prime192v1", "ECDSA-secp256k1-SHA256": "secp256k1", "ECDSA-secp256r1-SHA256": "prime256v1" }[sa as string];
     const keys = ec ? generateKeyPairSync("ec", { namedCurve: legacy ?? (sa.includes("521") ? "secp521r1" : "secp384r1") }) :
         ed448 ? generateKeyPairSync("ed448") : generateKeyPairSync("ed25519");
     const spki = keys.publicKey.export({ type: "spki", format: "der" });
@@ -102,7 +102,7 @@ describe("Composite OCMF verification", () => {
         expect(await verify(wire(begin, "EdDSA-Ed25519", signature.subarray(-64)), key.subarray(-32))).not.toBe(VerificationResult.ValidSignature);
     });
 
-    test.each(["ECDSA-secp192k1-SHA256", "ECDSA-secp192r1-SHA256", "ECDSA-secp384r1-SHA384", "ECDSA-secp521r1-SHA512", "EdDSA-Ed25519", "EdDSA-Ed448", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
+    test.each(["ECDSA-secp192k1-SHA256", "ECDSA-secp192r1-SHA256", "ECDSA-secp256k1-SHA256", "ECDSA-secp256r1-SHA256", "ECDSA-secp384r1-SHA384", "ECDSA-secp521r1-SHA512", "EdDSA-Ed25519", "EdDSA-Ed448", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
         ...ocmfCompositeAlgorithms] as const)("checks %s through PTB, the meter binding and a report", async sa => {
         const { key, signPayload } = signer(sa);
         const algorithm = sa.replace(/^(ECDSA-secp\d+[kr]1)-SHA\d+$/, "$1");
@@ -128,13 +128,14 @@ describe("Composite OCMF verification", () => {
         expect(session?.measurements[0]?.readings[0]?.ocmf?.signatureAlgorithm).toBe(sa);
     });
 
-    test("does not confuse the meter keys of the two 192 bit curves", () => {
-        const [k1, r1] = (["ECDSA-secp192k1-SHA256", "ECDSA-secp192r1-SHA256"] as const).map(sa => signer(sa).key.toString("hex"));
+    test.each([192, 256] as const)("does not confuse the meter keys of the two %i bit curves", size => {
+        const [k1, r1] = (["k1", "r1"] as const).map(kind => signer(`ECDSA-secp${size}${kind}-SHA256`).key.toString("hex"));
         if (k1 === undefined || r1 === undefined) throw new Error("Missing test keys");
-        expect(profileKey(k1, ["hex"], "ECDSA-secp192k1")).toMatchObject({ spki: k1, verificationHex: k1, sa: "ECDSA-secp192k1-SHA256" });
-        expect(profileKey(k1, ["hex"], "ECDSA-secp192r1")).toBeUndefined();
-        expect(profileKey(r1, ["hex"], "ECDSA-secp192k1")).toBeUndefined();
+        const [koblitz, random] = [`ECDSA-secp${String(size)}k1`, `ECDSA-secp${String(size)}r1`];
+        expect(profileKey(k1, ["hex"], koblitz)).toMatchObject({ spki: k1, verificationHex: k1, sa: koblitz + "-SHA256" });
+        expect(profileKey(k1, ["hex"], random)).toBeUndefined();
+        expect(profileKey(r1, ["hex"], koblitz)).toBeUndefined();
         // A bare point does not name its curve.
-        expect(profileKey(r1.slice(-98), ["hex"], "ECDSA-secp192r1")).toBeUndefined();
+        expect(profileKey(r1.slice(-(size / 2 + 2)), ["hex"], random)).toBeUndefined();
     });
 });
