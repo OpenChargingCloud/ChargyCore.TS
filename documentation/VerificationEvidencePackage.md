@@ -204,8 +204,12 @@ opened.application;  // normalized claims, or null for manifest v1
   artifacts it is a claim: it names the build, it does not prove that it ran.
   A known answer for other implementations is in
   `tests/ApplicationIdentity.tests.ts`.
-- **Privacy.** `origin` and `runtime.description` are free text. Do not
-  include user agents, device names, user names or local paths.
+- **Privacy.** `origin` and `runtime.description` are free text, and everyone
+  who receives the package can read them. A web application may record the full
+  user agent of the browser in `runtime.description`. It names the browser, its
+  version and the operating system, which helps to explain a differing replay.
+  Some mobile browsers and web views add the device model, so an application may
+  record a shorter form. Do not add device names, user names or local paths.
 
 To sign a statement about a finished package, for example after replaying it,
 use a separate [endorsement](EvidenceEndorsements.md). It leaves the package unchanged.

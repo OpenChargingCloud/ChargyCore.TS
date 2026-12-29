@@ -135,6 +135,9 @@ Mennekes meters only the lowest byte of the meter status.
 ### Documentation
 
 - `SECURITY.md` describes in which order a security fix is released.
+- The application identity may contain the full user agent of the browser in
+  `runtime.description`. `VerificationEvidencePackage.md` advised against it
+  before. Names of devices and users and local paths still do not belong there.
 - State what the DCC fields mean when a declared certificate was not supplied
   (`status: "missing-certificate"`): `binding`, `schema`, `signature`,
   `signatureAlgorithms` and `uncertaintyConsistent` are placeholders, and

@@ -137,7 +137,7 @@ These decisions shape packages 3 to 9. The white paper (package 2) presents open
 
 Location: `D:\Coding\OpenChargingTechnology\Whitepapers`. Header as in "Chargy in the Vehicle": status, version, point of contact, prototype.
 
-- [ ] Agree on the outline:
+- [x] Agree on the outline. *Versions 0.1 and 0.2 follow it.*
   1. Summary
   2. The problem: a green tick is not a record (what an authority can put into a case file today)
   3. Roles: driver, operator, verifier, calibration officer, court expert, archive
@@ -203,9 +203,10 @@ Proposed on 18 December after reviewing the identity in the GUI:
   - The release manifest (package 8) carries the same value, so a reader compares one value instead of a list.
   - Derived when displayed, so the format does not change. It can come with 0.24.x.
   - *Built on 18 December, released in 0.24.1:* `applicationBuildDigest(artifacts, algorithm?)`, documented in [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2) with the exact byte form and a known answer for ChargyCore.NET. The flow fixtures' `expected.json` gives `buildDigest` for step 1.
-- [ ] **Browser name and major version in `runtime.description`.** [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2) forbids user agents in `runtime.description` for privacy, because the package goes to the verification service.
-  - Relax the rule to the browser name and its major version, e.g. "Google Chrome 143", and keep forbidding full user agents, device names, user names and local paths.
-  - This helps to explain a differing replay caused by a browser, and reveals little. It stays a claim of the application.
+- [x] **Browser in `runtime.description`.** [VerificationEvidencePackage.md](VerificationEvidencePackage.md#application-identity-in-manifest-v2) forbade user agents in `runtime.description` for privacy, because the package goes to the verification service. The proposal was to allow only the browser name and its major version.
+  - *Decided on 29 December:* the full user agent is allowed, as the WebApp records it. An application may record a shorter form, as the Mobile app does, because on Android the user agent can name the device model. Device names, user names and local paths stay forbidden.
+  - The notice before the upload (G17) should name it.
+  - This helps to explain a differing replay caused by a browser. It stays a claim of the application.
 - [ ] **A digest per component.** Components carry only name and version. For an npm package the `integrity` value of the lockfile pins exactly what was installed, so the build could record it.
   - This changes the format: an optional digest per component, a new identity context and manifest handling. With 0.24.0 published, it comes with 0.25.0 at the earliest.
   - ChargyCore.NET would record a digest of its assembly or NuGet package in the same field.
@@ -414,9 +415,9 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 ## 7. ChargyCore.NET: independent replay
 
 - [x] **Name of the .NET port.** *Decided on 18 December:* ChargyCore.NET names itself `ChargyCore.NET` with its own version in `software` of its reports, in the identity of its packages and as `replay.implementation` of its endorsements, not `@open-charging-cloud/chargy-core` with a `-dotnet` suffix. Core accepts the name since 0.25.0 (`verificationImplementations`); decoders up to 0.24.1 reject it.
-- [ ] Produce report v4 in canonical form, byte-identical to ChargyCore.TS except for `software`.
-- [ ] Read VEP v1 and v2. Take the verification policy from the archived policy JSON, replay, and determine `reportMatches`, `policyMatches` and `findingsMatch` as Core does.
-- [ ] When reading and producing reports, follow the decoder's rules, not only the JSON schemas. The report schemas v1 to v4 only check the shape. In addition, `parseVerificationReport` in `src/VerificationReportSchema.ts` rejects:
+- [x] Produce report v4 in canonical form, byte-identical to ChargyCore.TS except for `software`. *Done:* v4, and v1 to v3, v6 and v7 as well. `npm run test:differential` compares eleven cases, all match.
+- [x] Read VEP v1 and v2. Take the verification policy from the archived policy JSON, replay, and determine `reportMatches`, `policyMatches` and `findingsMatch` as Core does. *Done:* `VerificationEvidencePackage.Reproduce`. The flow fixtures of Core give the outcomes of `expected.json` there too.
+- [x] When reading and producing reports, follow the decoder's rules, not only the JSON schemas. The report schemas v1 to v4 only check the shape. In addition, `parseVerificationReport` in `src/VerificationReportSchema.ts` rejects:
   - duplicate JSON members,
   - lone surrogates in texts,
   - invalid timestamps,
@@ -429,7 +430,9 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - canonical form, ordering and uniqueness,
   - the implementation's component,
   - text lengths in UTF-16 code units.
-- [ ] Produce endorsements in format v1 (COSE_Sign1, canonical Metrological CBOR) and append them to the chain.
+
+  *Done, checked on 29 December:* 13 changed reports that break the rules of the first list are refused by both implementations. ChargyCore.NET has its own tests for the application identity and the endorsements. The changed reports are not shared vectors yet (see below).
+- [x] Produce endorsements in format v1 (COSE_Sign1, canonical Metrological CBOR) and append them to the chain. *Done:* `EvidenceEndorsements.Create` and `Append`. A shared vector signed by ChargyCore.NET is still missing (see below).
 - [ ] Shared test vectors in ChargyConformanceTests:
   - replay the same packages in TS and .NET,
   - compare the canonical reports without `software`,
@@ -445,8 +448,8 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 - [ ] The build writes the bundle hashes and the build manifest into the deployment (an SBOM exists already).
 - [ ] Reference hashes per release: a signed release manifest with the hashes of all served files, published with the release and optionally in a transparency log.
 - [ ] A reproducible WebApp build, as Core has with `verify:reproducible`, so that anyone can rebuild a release and get the same hashes.
-- [ ] The application identity the WebApp writes always carries the commit, and, once Core allows it, the browser name and major version in `runtime.description` (package 3).
-- [ ] A "Create verification report" button after a check. The package is created locally and unsigned, with the WebApp's application identity.
+- [ ] The application identity the WebApp writes always carries the commit. The browser's user agent is already in `runtime.description` (package 3).
+- [x] A "Create verification report" button after a check. The package is created locally and unsigned, with the WebApp's application identity. *Done on 18 December (ChargyWebApp `30463f5`), released in 1.6.1.*
 - [ ] Upload to the verification service after the notice and confirmation from D6.
   - Show the returned endorsement with the built-in service key and its fingerprint.
   - G13: how the service key and its fingerprint reach the app. Options are building them into the bundle, fetching them from a well-known URL, pinning them in a release manifest, or having the user compare them by hand.
@@ -456,7 +459,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - G14: where the WebApp gets its time service configuration, who updates it, and what the default is. The configuration is a full `LongTermVerificationOptionsV4`: a long-term policy with algorithm and key history, the COSE time authority keys, and a quorum with TSA certificates and policy OIDs. A quorum of `required: 1` is met by a single authority, so the configuration also decides how much the time evidence is worth.
 - [ ] **G16 Storage of the result.** Keep the signed chain, replace the local package, or only offer an export.
 - [ ] **G17 Wording of the notice.** D6 lists what the notice names, not the text. The purpose and the storage sentence need a reviewed wording in German and English.
-- [ ] Open an existing report by drag and drop and replay it.
+- [x] Open an existing report by drag and drop and replay it. *Done on 18 December (ChargyWebApp `54eaa1e`), released in 1.6.1.*
 
 *GUI building blocks built on 17 December (ChargyGUI.TS `80167e7`):*
 - the notice from D6,
