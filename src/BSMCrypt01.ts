@@ -887,7 +887,7 @@ export class BSMCrypt01 extends ACrypt {
 
             for (let i=1; i<common.dataSets.length-1; i++) {
                 if (common.dataSets[i]?.TypParsed !== "CURRENT")
-                    errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("Inconsistent_EnergyMeterValueP", measurementCounter + 1)));
+                    errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("Inconsistent_EnergyMeterValueP", i + 1)));
             }
 
             if (lastDataSet.TypParsed !== "END"   && lastDataSet.TypParsed !== "TURN OFF")
@@ -1106,6 +1106,10 @@ export class BSMCrypt01 extends ACrypt {
                                  : chargyInterfaces.SessionVerificationResult.InvalidSessionFormat;
 
             CTR.certainty  = 1 - errors.length/numberOfFormatChecks;
+
+            // The record is still shown, so it has to say why it is not in order.
+            if (errors.length > 0)
+                CTR.errors = [...(CTR.errors ?? []), ...errors];
 
             return CTR;
 
