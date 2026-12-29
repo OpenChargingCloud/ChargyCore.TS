@@ -188,13 +188,13 @@ jobs:
             git -C "$directory" fetch --no-tags --depth=1 "https://github.com/$1.git" "$2"
             git -C "$directory" checkout --detach "$2"
           }
-          checkout_peer OpenChargingCloud/ChargyCore.NET 03f70c275e48220b21a2223eb931a47d9c22489a
+          checkout_peer OpenChargingCloud/ChargyCore.NET bf1f7672b490056c2bfcf7ff27253bc1eefdda25
           checkout_peer Vanaheimr/Styx 912fe0bbd95883f02be3c4b3ebd0dd78b890a6d3
-          checkout_peer Vanaheimr/COSE.NET 002602fcc504aed4922a90a8cc7beee7a20ab10c
-          checkout_peer Vanaheimr/Hermod a8222d4e1f0cf311951e958410f17f897b499e5a
-          checkout_peer Vanaheimr/TOTP.NET e19a7f1c2e6be0d7796b8dac3adff79760b71126
-          checkout_peer Vanaheimr/MetrologicalCBOR.NET b04572d8aa475f2652374073fe26f56a6c785351
-          checkout_peer Vanaheimr/DCC.NET ea7deabdffa69a75c88fbfc2bc6a5cbc402762fa
+          checkout_peer Vanaheimr/COSE.NET c96aa2b3da15a2e682a227817aef139126232202
+          checkout_peer Vanaheimr/Hermod 34bd5dab561debbc02c2f7d474fc5edc1482a6ed
+          checkout_peer Vanaheimr/TOTP.NET e22aef5ec28402046b7c0a4796fcc4a2f575147c
+          checkout_peer Vanaheimr/MetrologicalCBOR.NET 9ba4418c73620e021b4ec9b5df45a2c7789485d5
+          checkout_peer Vanaheimr/DCC.NET d76b5d4826f5e842b917dd4ae7c575ff7fa9596e
       - name: Check report differences against the reviewed baseline
         run: npm run test:differential -- --baseline
       - uses: actions/upload-artifact@v7
