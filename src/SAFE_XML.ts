@@ -19,7 +19,7 @@ import { Buffer } from 'buffer';
 import type { Chargy }                     from './chargy'
 import { Alfen }                           from './Alfen'
 import { EDL40 }                           from './EDL40'
-import { OCMF }                            from './OCMF'
+import { OCMF } from './OCMF';
 import * as chargyInterfaces               from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
 import * as chargyLib                      from './interfaces/chargyLib'

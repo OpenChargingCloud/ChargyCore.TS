@@ -24,7 +24,7 @@ import { EDL40Crypt01 } from "./EDL40";
 import { EMHCrypt01, edlXMLSessionContext } from "./EMHCrypt01";
 import { GDFCrypt01 } from "./GDFCrypt01";
 import { MennekesCrypt01 } from "./Mennekes";
-import { OCMFv1_x } from "./OCMF";
+import { OCMFv1_x } from "./OCMFSessionVerification";
 import { PCDFCrypt01 } from "./PCDF";
 import * as chargyInterfaces from "./interfaces/chargyInterfaces";
 import * as chargeTransparencyRecord from "./interfaces/IChargeTransparencyRecord";
@@ -35,13 +35,23 @@ import { verifySessionEVData } from "./EVMeasurementVerification";
 import { chargePointSessionContext, ocmfSessionContext, outdatedSignatureAlgorithms, sessionVerificationDimensions, unfinishedISATransaction } from "./SessionVerification";
 import { evaluateMeterKeyTrust, summarizeMeterKeyTrust } from "./MeterKeyTrust";
 import { evidenceFailure, resolveEmbeddedProofs, type MeterKeyPolicy, type ProofIndex } from "./EmbeddedEvidence";
-import { verifySessionDCCs, type IDCCTrustPolicy } from "./DCCVerification";
+import { verifySessionDCCs } from "./DCCSessionVerification";
+import type { IDCCTrustPolicy } from "./DCCTypes";
 import type { VerifiedRecord, DetachedKeys } from "./CTRMerge";
 import { indexRecord } from "./RecordIndex";
 
 // A wire property cannot select the reported verifier. Record dispatch at
 // the call site and retain only weak references to the verified session.
 const dispatched = new WeakMap<chargeTransparencyRecord.IChargingSession, Set<string>>();
+
+// These verifications span several files. A report names all that decide on the result.
+const ocmfSources = [
+    "src/OCMF.ts", "src/OCMFAlgorithms.ts", "src/OCMFDocuments.ts", "src/OCMFRecords.ts",
+    "src/OCMFSessionVerification.ts", "src/OCMFSignatureValidation.ts"
+];
+const dccSources = [
+    "src/DCCCalibration.ts", "src/DCCDocuments.ts", "src/DCCSessionVerification.ts", "src/DCCVerification.ts"
+];
 
 function track(session: chargeTransparencyRecord.IChargingSession, path: string): void {
     const paths = dispatched.get(session) ?? new Set<string>();
@@ -144,7 +154,8 @@ export class RecordVerifier {
                             : station.status
                     };
 
-                    if (dccTrust !== undefined) track(chargingSession, "src/DCCVerification.ts");
+                    if (dccTrust !== undefined)
+                        for (const path of dccSources) track(chargingSession, path);
                     const dccVerification = dccTrust !== undefined
                         ? await verifySessionDCCs(chargingSession, record, dccTrust, {
                               energyBalance: this.chargy.validationRules.chargingSession?.energyBalance
@@ -321,7 +332,7 @@ export class RecordVerifier {
 
             case ocmfSessionContext:
                 {
-                    track(chargingSession, "src/OCMF.ts");
+                    for (const path of ocmfSources) track(chargingSession, path);
                     const method = new OCMFv1_x(this.chargy);
                     chargyLib.setInternalReference(chargingSession, "method", method);
                     verificationResult = await method.VerifyChargingSession(chargingSession);

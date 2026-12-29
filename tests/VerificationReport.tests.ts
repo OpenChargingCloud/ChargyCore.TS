@@ -406,6 +406,46 @@ describe("Audit profile v7", () => {
         }
     });
 
+    test("accepts Rust sources and crates only from ChargyCore.RS in v7", async () => {
+        // Written by ChargyCore.RS 0.1.0 from the same bytes.
+        const bytes = fixture("VerificationReport/chargycore-rs-v7.json");
+        const report = parseVerificationReport(bytes.toString("utf8"));
+        const components = report.software.components;
+        if (!components) throw new Error("Missing components");
+        expect(report.software).toMatchObject({ name: "ChargyCore.RS", version: "0.1.0" });
+        expect(serializeVerificationReport(report)).toBe(bytes.toString("utf8"));
+        expect(decodeVerificationReportMcbor(encodeVerificationReportToMcbor(report))).toEqual(report);
+        const validate = new Ajv().compile(verificationReportSchemaV7);
+        expect(validate(report)).toBe(true);
+        const replay = await createVerificationReport([{ ...input(), name: "record.chargy" }], options);
+        expect({ ...report, software: replay.software }).toEqual({ ...replay, createdAt: report.createdAt });
+        expect(verifyReportComponents(report, __CHARGY_COMPONENTS__)).toBe(false);
+
+        const write = (name: string, path: string, purl: string, integrity: string): string => {
+            const inventory = {
+                sourceTreeSha256: components.sourceTreeSha256, packageLockSha256: components.packageLockSha256,
+                dependencies: [{ purl, integrity }], modules: [{ path, sha256: sha256(path) }], bySession: [[path]]
+            };
+            return JSON.stringify({ ...report, software: { name, version: "0.1.0",
+                components: { ...inventory, sha256: sha256(canonicalJSONBytes(inventory)) } } });
+        };
+        const rust = "ChargyCore.RS", source = "src/formats/ocmf/mod.rs", crate = "pkg:cargo/p256@0.13.2";
+        const checksum = "sha256-" + "A".repeat(43) + "=", commit = "git-" + "0".repeat(40);
+        for (const integrity of [checksum, commit])
+            expect(() => parseVerificationReport(write(rust, source, crate, integrity))).not.toThrow();
+        const sha512 = "sha512-" + "A".repeat(86) + "==";
+        for (const refused of [
+            write("@open-charging-cloud/chargy-core", source, crate, checksum), write("ChargyCore.NET", source, crate, checksum),
+            write(rust, "src/OCMF.ts", crate, checksum), write(rust, "ChargyCore.NET/ChargyCore/OCMF.cs", crate, checksum),
+            write(rust, source, "pkg:npm/cbor@1.0.0", checksum), write(rust, source, "pkg:nuget/BouncyCastle@1.0.0", checksum),
+            write(rust, source, crate, sha512), write(rust, source, crate, "git-" + "0".repeat(39)),
+            ...["mod.rs", "/src/mod.rs", "src/../mod.rs", "src//mod.rs", "src/.rs", "src/mod.rs\n"].map(path => write(rust, path, crate, checksum))
+        ]) {
+            expect(() => parseVerificationReport(refused)).toThrow("Invalid Chargy verification report");
+            expect(validate(JSON.parse(refused))).toBe(false);
+        }
+    });
+
     test("binds trust inputs and replays v7 with an independently approved VEP policy", async () => {
         const verification = { ...options, meterKeyTrust: {association: "historical-attestation", evaluatedAt: 1793492181000,
             verifiers: [createWWCPPOIEvidenceVerifier({...poiTrust, historical: {requirePublication: true}})]} } as const;

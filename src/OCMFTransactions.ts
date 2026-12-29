@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import type { IOCMFJSONDocument, IOCMFReading } from "./OCMF";
+import type { IOCMFJSONDocument, IOCMFReading } from "./OCMFTypes";
 import { ocmfStopCodes } from "./SessionVerification";
 
 type Instant = number | string;

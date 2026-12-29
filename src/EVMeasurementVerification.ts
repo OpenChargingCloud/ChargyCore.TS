@@ -18,7 +18,8 @@
 import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings, type EVSessionIdentity } from './EVSignaturePolicy';
 import { sourceDocument } from './CTRSource';
 import type { IEnergyBalancePolicy } from "./MeasurementUncertainty";
-import { buildDCCSessionDetailSummary, type ISessionDCCVerificationResult } from "./DCCVerification";
+import { buildDCCSessionDetailSummary } from "./DCCSummary";
+import type { ISessionDCCVerificationResult } from "./DCCTypes";
 import { sameUnitQuantity, Units, type UnitRef } from '@vanaheimr/metrological-cbor';
 import { joulesToKWh, subtractQuantities } from './EnergyQuantities';
 import type Decimal from 'decimal.js';

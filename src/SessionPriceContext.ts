@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 import { OCMF } from './OCMF';
-import type { IOCMFMeasurementValue } from './OCMF';
+import type { IOCMFMeasurementValue } from './OCMFTypes';
 import type { Chargy } from './chargy';
 import { IsAChargeTransparencyRecord, type IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import { ocmfSessionMaterial, verifyOCMFSessionWithMeterKey, type IMeterKeyBinding, type IBoundOCMFResult } from './MeterKeyVerification';

@@ -36,4 +36,18 @@ Instead, please use GitHub's private vulnerability reporting ("Report a vulnerab
 
 Please include as much detail as possible to help reproduce and assess the issue (affected format or module, minimal input sample, expected vs. actual behavior).
 
+## How a Fix is Released
+
+A commit in this public repository reveals the problem it solves. Users need a fixed version before the details are known, so a security fix is released in this order:
+
+1. **Assess.** Reproduce the problem on the latest release and determine the affected versions, formats and applications. State what an attacker needs, and whether loading an original file of a manufacturer is affected or only an edited charge transparency record.
+2. **Fix in private.** Work in the temporary private fork of a draft GitHub advisory, or in a local branch that is not pushed. Check whether ChargyCore.NET and ChargyCore.RS have the same problem and tell their maintainers in private.
+3. **Publish the library.** Push the commit and the tag together with the release on npm. The changelog names the affected formats, the severity and the fixed version, but no instructions and no test data that reproduce the problem.
+4. **Publish the applications.** Release Chargy GUI and the web, desktop and mobile applications with the fixed library.
+5. **Publish the details.** Publish the advisory with the affected version range, and request a CVE if one is justified. Add the regression tests with their manipulated files, and complete the changelog and the table above.
+
+Steps 3 to 5 should follow each other within days. If a problem is already public or exploited, publish the advisory at once and name a workaround.
+
+For problems that do not endanger the result of a verification, the normal release process is sufficient.
+
 Vulnerabilities will be fixed as soon as possible, but remember that the transparency software built on this library has to be certified by German regulators (e.g. PTB) to remain a lawful software under the German calibration law (*Eichrecht*). Release and certification cycles can take days, weeks, or months.

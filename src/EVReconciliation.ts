@@ -19,7 +19,7 @@ import { createEVSignatureContext, verifyEVSignatures, recordEVSignatureFindings
 import { joulesToKWh, stationDeltaEnergy, stationEnergyDirection, stationReadingJoules, subtractQuantities } from './EnergyQuantities';
 import Decimal from 'decimal.js';
 import { calculateEnergyBalance, type IEnergyBalancePolicy, type IEnergyBalanceTerm } from "./MeasurementUncertainty";
-import type { ISessionDCCVerificationResult } from "./DCCVerification";
+import type { ISessionDCCVerificationResult } from "./DCCTypes";
 import type * as chargyLib from './interfaces/chargyLib';
 import type { IChargingSession } from './interfaces/IChargeTransparencyRecord';
 import type {

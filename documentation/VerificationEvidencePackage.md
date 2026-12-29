@@ -68,8 +68,8 @@ const replay = await reproduceEvidencePackage(bytes, { trust, approvedPolicySha2
   whether the reports are equal apart from `software`, so it separates a changed
   software version or another implementation from changed findings. A report
   names its implementation in `software.name`: `@open-charging-cloud/chargy-core`
-  for ChargyCore.TS or `ChargyCore.NET` for the independent .NET port, each with
-  its own version (`verificationImplementations`). Any other name is rejected.
+  for ChargyCore.TS, `ChargyCore.NET` for the independent .NET port or
+  `ChargyCore.RS` for the independent Rust port, each with its own version (`verificationImplementations`). Any other name is rejected.
 - **Authorization** defaults to local verification options, including the usual
   Chargy defaults when omitted. Only an independently obtained SHA-256 pin
   enables restoration of the archived options. **Never copy the pin from

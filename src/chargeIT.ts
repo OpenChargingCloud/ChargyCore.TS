@@ -1377,7 +1377,7 @@ export class ChargeIT {
                     if (!chargyLib.isOptionalURL   (chargingStation_conformity_URL))
                         errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid charging station conformity URL!")));
 
-                    if (!chargyLib.isOptionalURL   (chargingStation_conformity_certificateId))
+                    if (!chargyLib.isOptionalString(chargingStation_conformity_certificateId))
                         errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid charging station conformity certificate identification!")));
 
 
@@ -1387,7 +1387,7 @@ export class ChargeIT {
                     if (!chargyLib.isOptionalURL   (chargingStation_calibration_URL))
                         errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid charging station calibration URL!")));
 
-                    if (!chargyLib.isOptionalURL   (chargingStation_calibration_certificateId))
+                    if (!chargyLib.isOptionalString(chargingStation_calibration_certificateId))
                         errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid charging station calibration certificate identification!")));
 
                 }
@@ -1399,42 +1399,42 @@ export class ChargeIT {
                 if (meterInfo) {
 
                     if (!chargyLib.isOptionalString(meterInfo_meterId))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_MeterIdP",         1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter identification!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_manufacturer))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_ManufacturerP",    1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter manufacturer!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_manufacturerURL))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_ManufacturerP",    1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter manufacturer URL!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_model))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_ManufacturerP",    1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter model!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_modelURL))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_ManufacturerP",    1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter model URL!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_firmwareVersion))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_FirmwareVersionP", 1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter firmware version!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_hardwareVersion))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_FirmwareVersionP", 1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter hardware version!")));
 
 
                     if (!chargyLib.isOptionalString(meterInfo_publicKey))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_PublicKeyP",       1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter public key!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_publicKeyFormat))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_PublicKeyP",       1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter public key format!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_publicKeyEncoding))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_PublicKeyP",       1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter public key encoding!")));
 
 
                     if (!chargyLib.isOptionalString(meterInfo_signatureFormat))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_PublicKeyP",       1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter signature format!")));
 
                     if (!chargyLib.isOptionalString(meterInfo_signatureEncoding))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_PublicKeyP",       1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid energy meter signature encoding!")));
 
                 }
 
@@ -1445,10 +1445,10 @@ export class ChargeIT {
                 if (connectorInfo) {
 
                     if (!chargyLib.isOptionalString(connectorInfo_type))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_MeterIdP",         1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid connector type!")));
 
                     if (!chargyLib.isOptionalString(connectorInfo_losses))
-                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageTextWithParameter("MissingOrInvalid_SignedMeterValue_MeterInfo_MeterIdP",         1)));
+                        errors.push(chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Invalid connector losses!")));
 
                 }
 

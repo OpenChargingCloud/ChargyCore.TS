@@ -20,7 +20,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import type { Chargy } from "./chargy";
 import type { IChargingSession, IMeasurement } from "./interfaces/IChargeTransparencyRecord";
-import type { IOCMFMeasurementValue } from "./OCMF";
+import type { IOCMFMeasurementValue } from "./OCMFTypes";
 import { meterKeySpki, verifyOCMFSessionWithMeterKey, type IMeterKeyBinding } from "./MeterKeyVerification";
 import { ocmfSessionContext } from "./SessionVerification";
 

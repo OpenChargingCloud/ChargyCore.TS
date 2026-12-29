@@ -9,6 +9,9 @@ export * from "./EMHCrypt01";
 export * from "./GDFCrypt01";
 export * from "./Mennekes";
 export * from "./OCMF";
+export * from "./OCMFSessionVerification";
+export * from "./OCMFTypes";
+export { OCMF_SIGNATURE_ALGORITHMS, getOCMFSignatureDisplay, type OCMFSignatureAlgorithm, type OCMFSignatureDisplay } from "./OCMFAlgorithms";
 export { ocmfCompositeAlgorithms, type OCMFCompositeAlgorithm } from "./OCMFKeyProfiles";
 export * from "./OCMF_BET_TariffTextExtension";
 export * from "./OCPI";
@@ -128,7 +131,14 @@ export * from "./LongTermVerification";
 export type { ILongTermPolicy, IAlgorithmHistory, IKeyHistory, ICryptoAssessment } from "./LongTermPolicy";
 export * from "./VerificationDecisionLog";
 export * from "./MeasurementUncertainty";
+export * from "./DCCTypes";
+export {
+    computeDCCSha256, isDigitalCalibrationCertificate, isDigitalCalibrationCertificateMcbor,
+    isDigitalCalibrationCertificateXml, normalizeExpectedDccHash, snapshotDCCTrustPolicy
+} from "./DCCDocuments";
 export * from "./DCCVerification";
+export * from "./DCCSessionVerification";
+export * from "./DCCSummary";
 export { createVerificationReport, reproduceVerificationReport, verificationSoftware, type IVerificationReportOptions } from "./VerificationReport";
 export * from "./SessionPriceContext";
 export * from "./LiveSessionContinuity";

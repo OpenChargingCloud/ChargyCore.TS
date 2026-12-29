@@ -18,7 +18,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { canonicalJSONBytes } from "./interfaces/CryptoUtils";
-import { snapshotDCCTrustPolicy } from "./DCCVerification";
+import { snapshotDCCTrustPolicy } from "./DCCDocuments";
 import { archiveWWCPPolicy } from "./WWCPPOIEvidence";
 import { getSessionCostEvidence, getSessionSourceFile, type ISessionCostEvidence } from "./CTRSource";
 import { verificationSources } from "./RecordVerification";

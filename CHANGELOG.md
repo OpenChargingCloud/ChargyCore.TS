@@ -24,7 +24,10 @@ versions and are always listed first below.
   the error `Verification_UnitDescriptorMismatch` or
   `Verification_SignatureMismatch`, and the session is not valid. This applies
   to Alfen, BSM, chargeIT/EMH, ChargePoint, EDL40, GDF, Mennekes, OCMF and
-  PCDF. The results for original files do not change.
+  PCDF. Loading the original file of the manufacturer is not affected, since the
+  shown values are then read from the signed data itself. The problem needs a
+  converted record (`.chargy`, CTR JSON) that was edited afterwards. The results
+  for original files do not change.
 - **An OCMF session is no longer valid when its last reading was not
   verified.** A reading without its signed document took over the result of the
   reading before, so a last value with an invented amount was accepted. The
@@ -53,6 +56,19 @@ Mennekes meters only the lowest byte of the meter status.
   `ChargyCore.NET` with `src/….ts` and `pkg:npm/…`, which the schema of 0.27.0
   admitted although no build could produce it, is now refused. 0.27.0 rejects
   v7 reports of ChargyCore.NET.
+- **`ChargyCore.RS` is accepted as the implementation that produced a report.**
+  `verificationImplementations`, the schemas of the reports v1 to v7, of the
+  evidence package manifests v1 and v2 and of the application identity admit the
+  name of the Rust port. In v7 it lists its sources as `src/….rs` and its crates
+  as `pkg:cargo/…`, with the SHA-256 checksum of `Cargo.lock` or the commit of a
+  Git dependency as `integrity`. Reports with the other names follow the same
+  rules as before. Versions up to 0.27.0 reject reports and packages of
+  ChargyCore.RS.
+- German and English texts for 74 error messages of the chargeIT, OCPI, OCMF, EDL40,
+  XML and other readers that `i18n.json` did not contain. Applications showed
+  their key, such as `MissingOrInvalid_SignedMeterValue_MeasuredValue_UnitP`,
+  without the number of the reading. A test now requires both texts for every
+  fixed message.
 
 ### Changed
 
@@ -102,8 +118,23 @@ Mennekes meters only the lowest byte of the meter status.
   baseline has no known differences left. A ChargyCore.NET without v7 reports is
   refused.
 
+- `src/OCMF.ts` and `src/DCCVerification.ts` are split into smaller files by task:
+  types, reading of documents, records, signatures, calibration, session results
+  and summary. The exports of the package and all results are unchanged. A v7
+  report lists each of these files that took part, so its inventory names more
+  modules than one of 0.27.0.
+
+### Fixed
+
+- chargeIT containers and OCPI objects in the new format reported a wrong field
+  for some errors, such as a missing meter id for an invalid connector type.
+  Each optional field of the meter and the connector now has its own message.
+- The ids of the conformity and calibration certificates in these containers were
+  only accepted when they were URLs. They are text now.
+
 ### Documentation
 
+- `SECURITY.md` describes in which order a security fix is released.
 - State what the DCC fields mean when a declared certificate was not supplied
   (`status: "missing-certificate"`): `binding`, `schema`, `signature`,
   `signatureAlgorithms` and `uncertaintyConsistent` are placeholders, and

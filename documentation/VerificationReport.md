@@ -74,23 +74,24 @@ CycloneDX via SHA-512 integrity values. This describes build resolutions.
 A host can resolve external packages differently. Check its installed inventory.
 
 `software.name` decides which inventory a report may state. The structure and the
-digests are the same for both, the names are not:
+digests are the same for all three, the names are not:
 
-| | `@open-charging-cloud/chargy-core` | `ChargyCore.NET` |
-|---|---|---|
-| `modules[].path`, `bySession` | `src/….ts` in this repository | `<repository>/….cs`, e.g. `ChargyCore.NET/ChargyCore/Audit/VerificationReport.cs` |
-| `dependencies[].purl` | `pkg:npm/…` | `pkg:nuget/…`, e.g. `pkg:nuget/Newtonsoft.Json@13.0.4` |
-| `dependencies[].integrity` | `integrity` of the npm lockfile | `contentHash` of the NuGet lockfile with the prefix `sha512-` |
-| `packageLockSha256` | `package-lock.json` | `packages.lock.json` |
+| | `@open-charging-cloud/chargy-core` | `ChargyCore.NET` | `ChargyCore.RS` |
+|---|---|---|---|
+| `modules[].path`, `bySession` | `src/….ts` in this repository | `<repository>/….cs`, e.g. `ChargyCore.NET/ChargyCore/Audit/VerificationReport.cs` | `src/….rs`, e.g. `src/formats/ocmf/mod.rs` |
+| `dependencies[].purl` | `pkg:npm/…` | `pkg:nuget/…`, e.g. `pkg:nuget/Newtonsoft.Json@13.0.4` | `pkg:cargo/…`, e.g. `pkg:cargo/p256@0.14.0` |
+| `dependencies[].integrity` | `integrity` of the npm lockfile | `contentHash` of the NuGet lockfile with the prefix `sha512-` | `checksum` of `Cargo.lock` as `sha256-` with Base64, or `git-` and the 40 digits of the commit for a Git dependency |
+| `packageLockSha256` | `package-lock.json` | `packages.lock.json` | `Cargo.lock` |
 
 ChargyCore.NET is compiled together with the sources of its sibling repositories
 such as `Styx` and `COSE.NET`. Their files are modules, not packages, which is why
 every path starts with the name of its repository. Paths use `/` and are sorted by
-code unit. A report cannot state the files or packages of the other implementation.
+code unit. A report cannot state the files or packages of another implementation.
 ChargyCore.NET creates v7 reports with this inventory since `b2b6b1b`, likewise
 only [on request](https://github.com/OpenChargingCloud/ChargyCore.NET#audit-reports-v7).
 Decoders of 0.27.0 know v7 only with the inventory of chargy-core and reject a v7
-report of ChargyCore.NET.
+report of ChargyCore.NET. They reject every report of ChargyCore.RS, since they do
+not know its name.
 
 `software.components.sha256` covers the canonical component object excluding
 the digest itself. Compare to the separately trusted build inventory and

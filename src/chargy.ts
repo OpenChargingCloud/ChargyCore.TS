@@ -25,7 +25,7 @@ import defaultValidationRules from "../validationRules.json";
 export { MAX_ARCHIVE_NESTING_DEPTH, MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
 import type * as documentSignatures from "./DocumentSignatures";
 import { snapshotKeyPolicy, type MeterKeyPolicy, type ProofIndex } from "./EmbeddedEvidence";
-import type { IDCCTrustPolicy } from "./DCCVerification";
+import type { IDCCTrustPolicy } from "./DCCTypes";
 import { CompanionScopes } from "./ImportScopes";
 import { checkMeterPublicKeySignature, tryToCreatePublicKeyLookup } from "./ImportKeys";
 import { expandPdfAttachments, expandQRCodeImageFiles } from "./ImportMedia";

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
@@ -1131,8 +1131,9 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
             unlistedCorrelations: "independent"
         };
 
-        // 1. Every DCC_* code emitted in src/DCCVerification.ts is registered in dccFindingCodes & i18n.json (zero HTML, zero missing locales)
-        const dccSource = readFileSync(path.resolve(process.cwd(), "src/DCCVerification.ts"), "utf8");
+        // 1. Every DCC_* code emitted in src/DCC*.ts is registered in dccFindingCodes & i18n.json (zero HTML, zero missing locales)
+        const dccSource = readdirSync(path.resolve(process.cwd(), "src")).filter(name => /^DCC\w+\.ts$/.test(name)).
+            map(name => readFileSync(path.resolve(process.cwd(), "src", name), "utf8")).join("\n");
         const emittedCodes = new Set<string>();
         for (const match of dccSource.matchAll(/"(DCC_[A-Z0-9_]+)"/g)) {
             if (match[1] !== undefined) emittedCodes.add(match[1]);

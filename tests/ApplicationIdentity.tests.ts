@@ -252,26 +252,26 @@ describe("Application identity in the Verification Evidence Package", () => {
         expect(() => applicationBuildDigest([index], "MD5" as "SHA-512")).toThrow("Unsupported build digest algorithm");
     });
 
-    test("accepts ChargyCore.NET as the implementation that produced a report or a package identity", async () => {
-        expect(verificationImplementations).toEqual([core, "ChargyCore.NET"]);
+    test.each([["ChargyCore.NET", "0.24.1"], ["ChargyCore.RS", "0.1.0"]])("accepts %s as the implementation that produced a report or a package identity", async (name, version) => {
+        expect(verificationImplementations).toEqual([core, "ChargyCore.NET", "ChargyCore.RS"]);
         const opened = decodeVerificationEvidencePackage(await createVerificationEvidencePackage([file], { application }), unsigned);
-        const net = { name: "ChargyCore.NET", version: "0.24.1" };
-        // A report of the .NET port names itself; the decoder and every report schema accept it, and nothing else.
-        const report = { ...opened.report, software: net };
-        expect(parseVerificationReport(serializeVerificationReport(report)).software).toEqual(net);
+        const port = { name, version };
+        // A report of a port names itself; the decoder and every report schema accept it, and nothing else.
+        const report = { ...opened.report, software: port };
+        expect(parseVerificationReport(serializeVerificationReport(report)).software).toEqual(port);
         const schemas = [verificationReportSchema, verificationReportSchemaV2, verificationReportSchemaV3, verificationReportSchemaV4];
         expect(schemas.some(s => new Ajv().validate(s, report))).toBe(true);
         const other = { ...opened.report, software: { name: "Other", version: "1.0.0" } };
         expect(schemas.some(s => new Ajv().validate(s, other))).toBe(false);
         expect(() => parseVerificationReport(JSON.stringify(other))).toThrow();
-        // Its package identity lists the .NET port as the implementation, with the report's version.
+        // Its package identity lists the port as the implementation, with the report's version.
         const identity = opened.application;
         if (!identity) throw new Error("Expected an application identity");
-        const components = [...identity.components.filter(c => c.name !== core), net].sort((a, b) => a.name < b.name ? -1 : 1);
+        const components = [...identity.components.filter(c => c.name !== core), port].sort((a, b) => a.name < b.name ? -1 : 1);
         const bytes = canonicalJSONBytes({ ...identity, components });
-        expect(parseApplicationIdentity(bytes, net).components).toContainEqual(net);
+        expect(parseApplicationIdentity(bytes, port).components).toContainEqual(port);
         expect(new Ajv().validate(identitySchema, JSON.parse(new TextDecoder().decode(bytes)))).toBe(true);
-        expect(() => parseApplicationIdentity(bytes, { ...net, version: "0.0.1" })).toThrow("claims ChargyCore.NET 0.24.1");
+        expect(() => parseApplicationIdentity(bytes, { ...port, version: "0.0.1" })).toThrow(`claims ${name} ${version}`);
         expect(() => parseApplicationIdentity(bytes, packageInfo.version)).toThrow("canonical");
         expect(parseApplicationIdentity(serializeApplicationIdentity(identity), packageInfo.version)).toEqual(identity);
     });
