@@ -118,6 +118,10 @@ Mennekes meters only the lowest byte of the meter status.
   baseline has no known differences left. A ChargyCore.NET without v7 reports is
   refused.
 
+- Update `@vanaheimr/dcc` to 0.6.0, `@vanaheimr/cose` to 0.21.0 and
+  `@vanaheimr/metrological-cbor` to 0.16.0. The optional
+  `@open-charging-cloud/wwcp-poi` 0.9.0 still requires the versions before, so
+  npm installs these three packages a second time for it. A v7 report lists both.
 - `src/OCMF.ts` and `src/DCCVerification.ts` are split into smaller files by task:
   types, reading of documents, records, signatures, calibration, session results
   and summary. The exports of the package and all results are unchanged. A v7
@@ -126,6 +130,11 @@ Mennekes meters only the lowest byte of the meter status.
 
 ### Fixed
 
+- **Calibration certificates that state their uncertainty in deprecated D-SI
+  elements are read completely.** D-SI 2.3.0 still allows elements such as
+  `si:expandedUnc`, but they were skipped. The certificate then seemed to state
+  no uncertainty for these values or, next to other statements, a smaller one.
+  Reports made earlier with such a certificate no longer reproduce exactly.
 - chargeIT containers and OCPI objects in the new format reported a wrong field
   for some errors, such as a missing meter id for an invalid connector type.
   Each optional field of the meter and the connector now has its own message.

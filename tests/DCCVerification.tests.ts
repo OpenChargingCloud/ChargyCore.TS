@@ -357,6 +357,29 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
         expect(meter?.dischargeCalibration).toMatchObject({ relativePercent: "0.360555 %", systematicBiasPercent: "-1.4 %" });
     });
 
+    // Up to @vanaheimr/dcc 0.5.0 these elements were skipped, so the certificate seemed to state no uncertainty.
+    it("counts the uncertainties of deprecated D-SI elements like those of the current ones", async () => {
+        const lists = readFixtureText("v2g-asymmetric-bias/v2g-station-meter-dcc.xml").replace(
+            /(<dcc:quantity refType="basic_(reference|measured)Value">.*?<\/si:unitXMLList>)/gu,
+            (_, quantity: string, kind: string) => quantity +
+                `<si:expandedUncXMLList><si:uncertaintyXMLList>${kind === "reference" ? "0.02" : "0.03"}</si:uncertaintyXMLList>` +
+                "<si:coverageFactorXMLList>2</si:coverageFactorXMLList><si:coverageProbabilityXMLList>0.95</si:coverageProbabilityXMLList>" +
+                "</si:expandedUncXMLList>");
+        const meter = await verifyDigitalCalibrationCertificate(lists, { trustedKeys: [] }, { meterId: "DE-V2G-METER-7703" });
+        expect(meter.schema).toBe("valid");
+        expect(meter.chargeCalibration).toMatchObject({ relativePercent: "0.360555 %", systematicBiasPercent: "1.4 %" });
+        expect(meter.dischargeCalibration).toMatchObject({ relativePercent: "0.360555 %", systematicBiasPercent: "-1.4 %" });
+
+        const single = readFixtureText("hpc-connector-degradation/hpc-station-cable-dcc.xml").replace(
+            /<si:measurementUncertaintyUnivariate><si:expandedMU><si:valueExpandedMU>0\.05<.*?<\/si:measurementUncertaintyUnivariate>/u,
+            "<si:expandedUnc><si:uncertainty>0.05</si:uncertainty><si:coverageFactor>2</si:coverageFactor>" +
+            "<si:coverageProbability>0.95</si:coverageProbability></si:expandedUnc>");
+        const cable = await verifyDigitalCalibrationCertificate(single, { trustedKeys: [] }, { meterId: "DE-HPC-METER-9902" });
+        expect(single).toContain("<si:expandedUnc>");
+        expect(cable.schema).toBe("valid");
+        expect(cable.cableResistance?.displayText).toBe("(1.1 ±0.05) mΩ, k=2");
+    });
+
     it("enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection", async () => {
         const stationDccXml = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
         const evDccXml = readFixtureText("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");
