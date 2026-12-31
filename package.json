@@ -124,7 +124,7 @@
     "@noble/hashes": "2.5.1",
     "@noble/post-quantum": "^0.8.1",
     "@vanaheimr/cose": "^0.21.0",
-    "@vanaheimr/dcc": "^0.6.0",
+    "@vanaheimr/dcc": "^0.7.0",
     "@vanaheimr/metrological-cbor": "^0.16.0",
     "base32-decode": "^1.0.0",
     "buffer": "^6.0.3",

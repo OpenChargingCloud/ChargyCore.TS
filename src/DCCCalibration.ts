@@ -33,8 +33,8 @@ import {
     type DCCText,
     type DCCUncertainty,
     DSIReal,
-    tryParseDSIRealToMetrologicalValue,
-    tryToMetrologicalValues
+    absDecimal,
+    isDSINegativeZero
 } from "@vanaheimr/dcc";
 import { type DecimalNumber, exponentOf, mantissaOf, Units } from "@vanaheimr/metrological-cbor";
 import { Decimal } from "decimal.js";
@@ -59,7 +59,7 @@ function decimalFromNumber(dn: DecimalNumber): Decimal {
 
 // Use the DCC adapter's own value type. Its mCBOR minor may differ from
 // the core codec. Only the decimal fields and unit identifiers cross here.
-type MetrologicalValue = NonNullable<ReturnType<typeof tryParseDSIRealToMetrologicalValue>>;
+type MetrologicalValue = NonNullable<ReturnType<DSIReal["tryToMetrologicalValue"]>>;
 
 function mvBaseMagnitude(mv: MetrologicalValue): Decimal {
     return new Calc(`${mantissaOf(mv.value).toString()}e${exponentOf(mv.value) + mv.prefix}`);
@@ -163,23 +163,47 @@ function scopeTokensOf(
     return [...(node.refType ?? []), node.id ?? "", ...textValues(name)];
 }
 
+// A laboratory may state a reading as "-0.00". CBOR tag 44252 has no negative
+// zero, so @vanaheimr/dcc converts neither such a reading nor the list it is in.
+// Without them the certificate would seem to state a smaller uncertainty, no bias
+// or a narrower range. Here only the amount counts, not the sign of a zero.
+function realToMetrologicalValue(real: DSIReal): MetrologicalValue | undefined {
+    const reading = isDSINegativeZero(real.value) ? real.with({ value: absDecimal(real.value) }) : real;
+    return reading.tryToMetrologicalValue({ allowStandardUncertaintyFallback: true });
+}
+
+function isConverted(value: MetrologicalValue | undefined): value is MetrologicalValue {
+    return value !== undefined;
+}
+
 function dsiQuantityToMetrologicalValues(dsi: AnyDSIQuantity | undefined): MetrologicalValue[] {
     if (dsi === undefined) return [];
     if (dsi.kind === "realInterval") {
-        const lower = new DSIReal({ value: dsi.lowerBound, unit: dsi.unit }).tryToMetrologicalValue({ allowStandardUncertaintyFallback: true });
-        const upper = new DSIReal({ value: dsi.upperBound, unit: dsi.unit }).tryToMetrologicalValue({ allowStandardUncertaintyFallback: true });
-        return [lower, upper].filter((v): v is MetrologicalValue => v !== undefined);
+        return [dsi.lowerBound, dsi.upperBound]
+            .map(value => realToMetrologicalValue(new DSIReal({ value, unit: dsi.unit })))
+            .filter(isConverted);
     }
     if (dsi.kind === "realListXMLList" || dsi.kind === "realList") {
-        const list = tryToMetrologicalValues(dsi, { allowStandardUncertaintyFallback: true });
-        return list !== undefined ? [...list] : [];
+        // All or none, as the positions pair the reference with the measured values.
+        const values = (dsi.kind === "realList" ? dsi.items : dsi.expandToReals()).map(realToMetrologicalValue);
+        return values.every(isConverted) ? values : [];
     }
     if (dsi.kind === "list") {
         return dsi.children.flatMap(item => dsiQuantityToMetrologicalValues(item));
     }
-    if (dsi.kind === "real" || dsi.kind === "hybrid" || dsi.kind === "constant") {
-        const single = tryParseDSIRealToMetrologicalValue(dsi, { allowStandardUncertaintyFallback: true });
-        return single !== undefined ? [single] : [];
+    if (dsi.kind === "hybrid") {
+        // The same quantity in several units: the first that can be converted.
+        for (const representation of dsi.representations) {
+            const value = representation instanceof DSIReal ? realToMetrologicalValue(representation) : undefined;
+            if (value !== undefined) return [value];
+        }
+        return [];
+    }
+    if (dsi.kind === "real") {
+        return [realToMetrologicalValue(dsi)].filter(isConverted);
+    }
+    if (dsi.kind === "constant") {
+        return [dsi.tryToMetrologicalValue()].filter(isConverted);
     }
     return [];
 }

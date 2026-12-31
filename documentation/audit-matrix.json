@@ -3086,6 +3086,7 @@
           "cases": [
             "combines absolute uncertainties of reference and measured values within a bounded precision",
             "counts the uncertainties of deprecated D-SI elements like those of the current ones",
+            "reads a negative zero in a certificate like a zero",
             "Scenario 1 (60 kWh DC overbilling): shrinks the GUM guard band from 'indeterminate' to 'nonConforming' using verified hybrid & P-256 DCCs",
             "Scenario 2 (400 A HPC connector degradation): detects 6.50 mΩ live loop resistance against (1.10 ±0.05) mΩ DCC calibration (864 W contact heating)",
             "Scenario 3 (Bidirectional V2G asymmetric bias): exposes +1.4 % import / -1.4 % export calibration curve (2.8 % round-trip driver disadvantage)",
