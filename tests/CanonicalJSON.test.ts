@@ -104,4 +104,25 @@ describe("CanonicalJSON", () => {
 
     });
 
+
+    // RFC 8785 sorts by UTF-16 code units: U+1F600 begins with D83D and comes before U+FB33.
+    test("orders keys by their UTF-16 code units, neither by locale nor by code points", () => {
+
+        expect(canonicalJSONStringify({ "\u{FB33}": 1, "\u{1F600}": 2, "\u20ac": 3, "\u00f6": 4, "a": 5, "Z": 6, "10": 7, "9": 8, "": 9 })).
+            toBe('{"":9,"10":7,"9":8,"Z":6,"a":5,"\u00f6":4,"\u20ac":3,"\u{1F600}":2,"\u{FB33}":1}');
+
+    });
+
+    test("never writes two texts with a lone surrogate to the same bytes", () => {
+
+        const written = (value: unknown): string => {
+            try { return Buffer.from(canonicalJSONBytes(value)).toString("hex"); }
+            catch (exception) { return String(exception); }
+        };
+        // UTF-8 knows no lone surrogate. TextEncoder would make U+FFFD of both.
+        for (const text of ["\ud83d", "\ude00", "a\ud83db"])
+            expect(written(text)).not.toBe(written(text.replace(/[\ud800-\udfff]/u, "\ufffd")));
+
+    });
+
 });

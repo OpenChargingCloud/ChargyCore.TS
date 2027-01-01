@@ -98,4 +98,16 @@ describe("Session verification dimensions", () => {
             });
         }
     });
+
+    test.each([
+        ["2026-01-01T10:30:00,5+0100",    "increasing"],       // a comma, and an offset without a colon
+        ["2026-01-01T10:00:00,001+0100",  "non-increasing"],   // the same instant as the start
+        ["2026-01-01T12:00:00.1234Z",     "not-evaluated"],    // more digits than a comparison keeps
+        ["2026-02-29T12:00:00Z",          "not-evaluated"],
+        ["2028-02-29T12:00:00Z",          "increasing"],
+        ["2026-01-01T24:00:00Z",          "not-evaluated"]
+    ])("orders the spelling %s as %s", async (timestamp, order) => {
+        expect((await structural(series(["B", "E"], [start, timestamp]))).timestampOrder).toBe(order);
+    });
+
 });

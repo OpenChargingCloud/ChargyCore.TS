@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import Ajv from "ajv";
 import schema from "../schemas/verification-evidence-package-v1.schema.json";
 import { jsonToMcbor, type JsonValue } from "@vanaheimr/metrological-cbor";
-import { canonicalJSONBytes } from "../src/interfaces/CryptoUtils";
+import { canonicalJSONBytes, canonicalJSONStringify } from "../src/interfaces/CryptoUtils";
 import { describe, expect, test } from "vitest";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import { createVerificationEvidencePackage, decodeVerificationEvidencePackage, reproduceEvidencePackage,
@@ -46,6 +46,20 @@ function key(seed: number): CoseKey {
 const signing = { manifestKey: key(3), reportKey: key(4) };
 const trust = { trustedManifestSigner: signing.manifestKey.publicKey(), trustedReportSigner: signing.reportKey.publicKey() };
 const unsigned = { allowUnsigned: true };
+
+/** Replaces the archived policy and rewrites everything in the package that names its digest. */
+function withPolicy(bytes: Uint8Array, policyJSON: string): Uint8Array {
+    const entries = decodeEvidenceArchive(bytes);
+    const content = Buffer.from(policyJSON), path = "policies/verification.json";
+    const digest  = (name: string): string => createHash(name).update(content).digest("hex");
+    const { manifest } = decodeVerificationEvidencePackage(bytes, unsigned);
+    const rewritten = { ...manifest, policySha256: digest("sha256"), artifacts: manifest.artifacts.map(a =>
+        a.path === path ? { ...a, length: content.length, sha384: digest("sha384") } : a) };
+    entries.set(path, new Uint8Array(content));
+    entries.set("manifest.json", canonicalJSONBytes(rewritten));
+    entries.set("manifest.mcbor", jsonToMcbor(rewritten as unknown as JsonValue, { readings: () => false }));
+    return encodeEvidenceArchive(entries);
+}
 
 describe("Verification Evidence Package v1", () => {
     test("reproduces a historical run with explicit local trust and compares an independent run", async () => {
@@ -188,4 +202,62 @@ describe("Verification Evidence Package v1", () => {
         const replayed = await reproduceEvidencePackage(bytes, { trust: unsigned, approvedPolicySha256: cleanPin });
         expect(replayed.reproduced).toBe(true);
     });
+
+
+    test("refuses a policy that was replaced together with a consistent manifest", async () => {
+        const run = { ...verification, reportVersion: 7 } as const;
+        const bytes  = await createVerificationEvidencePackage([file], { verification: run });
+        const { policyJSON, report } = decodeVerificationEvidencePackage(bytes, unsigned);
+        expect(report.policy.trust?.configurationSha256).toBe(createHash("sha256").update(policyJSON).digest("hex"));
+        // The same policy again is the same package, so nothing but the policy is refused below.
+        expect(withPolicy(bytes, policyJSON)).toEqual(bytes);
+        const policy = JSON.parse(policyJSON) as { meterKeyTrust: object };
+        for (const changed of [{ ...policy, meterKeyTrust: { ...policy.meterKeyTrust, evaluatedAt: 1 } }, { ...policy, meterKeyTrust: null }])
+            expect(() => decodeVerificationEvidencePackage(withPolicy(bytes, canonicalJSONStringify(changed)), unsigned)).toThrow(/trust configuration/);
+        expect(() => decodeVerificationEvidencePackage(withPolicy(bytes, policyJSON + " "), unsigned)).toThrow(/Non-canonical/);
+
+        // Earlier reports do not state the digest. There the replay tells that the policy is another one.
+        const earlier = await createVerificationEvidencePackage([file], { verification });
+        const other   = withPolicy(earlier, canonicalJSONStringify({ ...policy, validationRules: {} }));
+        expect(await reproduceEvidencePackage(earlier, { trust: unsigned, verification })).toMatchObject({ reproduced: true, policyMatches: true });
+        expect(await reproduceEvidencePackage(other, { trust: unsigned, verification })).toMatchObject({ reproduced: false, policyMatches: false });
+    });
+
+    test.each<[string, object]>([
+        ["no rules, which would be defaults",  { validationRules: null }],
+        ["a further member",                   { more: 1 }],
+        ["a verifier nobody knows",            { meterKeyTrust: { association: "current-snapshot", evaluatedAt: 0, verifiers: [{ verifier: "other/v1", policy: {} }] } }]
+    ])("an approved digest does not make a policy readable that has %s", async (_, change) => {
+        const bytes  = await createVerificationEvidencePackage([file]);
+        const policy = JSON.parse(decodeVerificationEvidencePackage(bytes, unsigned).policyJSON) as object;
+        const replay = async (archived: object): Promise<unknown> => {
+            const json = canonicalJSONStringify(JSON.parse(JSON.stringify({ ...policy, ...archived })));
+            return reproduceEvidencePackage(withPolicy(bytes, json), { trust: unsigned, approvedPolicySha256: createHash("sha256").update(json).digest("hex") });
+        };
+        expect(await replay({})).toMatchObject({ reproduced: true });
+        await expect(replay(change)).rejects.toThrow();
+    });
+
+    test("finds every changed byte and every truncation of an archive", () => {
+        const entries = new Map([["a.json", new Uint8Array()], ["b/x.bin", new Uint8Array(Buffer.from("data"))]]);
+        const bytes   = encodeEvidenceArchive(entries);
+        expect(decodeEvidenceArchive(bytes)).toEqual(entries);
+        for (let index = 0; index < bytes.length; index++) {
+            const damaged = Uint8Array.from(bytes);
+            damaged[index] = (damaged[index] ?? 0) ^ 1;
+            expect(() => decodeEvidenceArchive(damaged), `byte ${index.toString()}`).toThrow();
+            expect(() => decodeEvidenceArchive(bytes.subarray(0, index)), `length ${index.toString()}`).toThrow();
+        }
+        expect(() => decodeEvidenceArchive(Buffer.concat([bytes, Buffer.of(0)]))).toThrow();
+    });
+
+    test.each([
+        ["a.b", true], ["a/b0/c.d.e", true], ["a", false], ["a.b/c", false], ["../a.b", false], ["/a.b", false], ["a//b.c", false],
+        ["a/./b.c", false], ["a\\b.c", false], ["A.b", false], ["a.", false], [".a", false], ["\u00e4.b", false], ["", false]
+    ])("an archive may contain the path '%s': %s", (path, valid) => {
+        const encode = (): Uint8Array => encodeEvidenceArchive(new Map([[path, new Uint8Array(1)]]));
+        if (valid) expect([...decodeEvidenceArchive(encode()).keys()]).toEqual([path]);
+        else expect(encode).toThrow();
+    });
+
 });

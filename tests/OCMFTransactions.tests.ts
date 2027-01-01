@@ -322,3 +322,27 @@ describe("A single reading of a further register", () => {
     });
 
 });
+
+describe("Payloads of another shape", () => {
+
+    const refused = async (fields: Record<string, unknown>): Promise<unknown> => {
+        const result = await new OCMF(createTestChargy(Chargy)).TryToParseOCMFDocuments([signed("T1", [["10:00", "B", 10], ["11:00", "E", 20]], fields)]);
+        return IsAChargeTransparencyRecord(result) ? "record" : result.status;
+    };
+
+    test("fields of a wrong type are not read", async () => {
+        expect(await refused({})).toBe("record");
+        for (const fields of [{ PG: 1 }, { PG: null }, { PG: "Tx" }, { PG: "X1" }, { FV: "2.0" }, { RD: [] }, { RD: {} }, { RD: null }])
+            expect(await refused(fields), JSON.stringify(fields)).toBe(SessionVerificationResult.InvalidSessionFormat);
+    });
+
+    test("a document that is divided between two parts of a container is read", async () => {
+        const document = signed("T1", [["10:00", "B", 10], ["11:00", "E", 20]]);
+        const middle   = document.indexOf("}|{") + 1;
+        const result   = await new OCMF(createTestChargy(Chargy)).TryToParseOCMFDocuments([document.slice(0, middle), document.slice(middle)], key, "hex");
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a record");
+        expect(shown(result)).toEqual([["B 10", "E 20"]]);
+        expect(result.errors ?? []).toEqual([]);
+    });
+
+});

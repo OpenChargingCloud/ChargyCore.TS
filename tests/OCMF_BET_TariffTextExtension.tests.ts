@@ -4,10 +4,13 @@ import Decimal from 'decimal.js';
 import { describe, expect, test } from 'vitest';
 import {
     IsAChargeTransparencyRecord,
+    VerificationResult,
     type IChargingTariff,
+    type IFileInfo,
     type IOCMFChargeTransparencyRecord
 } from '@open-charging-cloud/chargy-core';
-import { verifyChargeData } from './testHelper';
+import { ocmfBonnTariffToChargingTariff, parseOCMFBonnTariffText } from '../src/OCMF_BET_TariffTextExtension';
+import { verifyChargeData, verifyChargeDataFiles } from './testHelper';
 
 
 const fixtureRoot = new URL('fixtures/OCMF/BET_TariffTextExtension/', import.meta.url);
@@ -172,6 +175,35 @@ describe('BET OCMF tariff text file fixtures', () => {
 
         expect(normalizeRecord(record)).toEqual(expected);
 
+    });
+
+
+    test("a tariff without the key of the meter is shown, but not proven", async () => {
+        const key = { name: "publicKey.pem", data: readFixture("publicKey.pem") };
+        const document = { name: "001-01.ocmf", data: readFixture("001/001-01.ocmf") };
+        const read = async (...files: IFileInfo[]): Promise<unknown> => {
+            const record = await verifyChargeDataFiles(files);
+            if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected a charge transparency record");
+            return [record.chargingSessions?.[0]?.measurements?.[0]?.values[0]?.result?.status,
+                    record.chargingSessions?.[0]?.tariffId, normalizeTariff(record.chargingTariffs?.[0])];
+        };
+        const text   = (JSON.parse(readTextFixture("001/001-01.ocmf").split("|")[1] ?? "") as { TT: string }).TT;
+        const tariff = normalizeTariff(ocmfBonnTariffToChargingTariff(parseOCMFBonnTariffText(text)));
+        expect(await read(document)).toEqual([VerificationResult.PublicKeyNotFound, text, tariff]);
+        expect(await read(document, key)).toEqual([VerificationResult.ValidSignature, text, tariff]);
+    });
+
+    // What the meter signed are these characters. To escape them is the job of
+    // whoever shows them, and that only works when they arrive.
+    test("markup inside a payload is carried through untouched", async () => {
+        const record = await verifyChargeData("001-01__xss.ocmf", readFixture("001-01__xss.ocmf"), "text/plain");
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected a charge transparency record");
+        const { ocmf, chargingSessions } = record as IOCMFChargeTransparencyRecord;
+        const payload = JSON.parse(readTextFixture("001-01__xss.ocmf").split("|")[1] ?? "") as Record<string, string>;
+        expect(payload["GS"]).toContain("onerror=\"javascript:alert(");
+        expect(ocmf).toMatchObject({ gatewayInformation: payload["GI"], gatewaySerial: payload["GS"] });
+        expect(JSON.stringify(chargingSessions?.[0]?.authorizationStart)).toContain(JSON.stringify(payload["IL"]));
+        expect(chargingSessions?.[0]?.measurements[0]?.values).toHaveLength(2);
     });
 
 });

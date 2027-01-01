@@ -250,6 +250,23 @@ describe("Source-local CTR verification", () => {
         expect(sample?.countersignatureVerification?.status).toBe("allValid");
     });
 
+    test("a conflicting EVSE cannot inherit the signature of the station", () => {
+        const read = (name: string): Record<string, unknown> & { chargingSessions: { EVSEId: string }[] } =>
+            JSON.parse(readFileSync(new URL("fixtures/CTR-EV/" + name, import.meta.url), "utf8")) as ReturnType<typeof read>;
+        const codes = (EVSEId?: string): { codes: string[]; merged: unknown } => {
+            const station = { ...read("dual-ctr-station.json"), signatures: [{}] }, vehicle = read("dual-ctr-vehicle.json");
+            if (EVSEId !== undefined) Object.assign(vehicle.chargingSessions[0] ?? {}, { EVSEId });
+            const result = reconcileDualCTRs(station as unknown as IChargeTransparencyRecord, vehicle as unknown as IChargeTransparencyRecord);
+            expect(station.signatures).toHaveLength(1);
+            return { codes: result.sessionComparisons[0]?.findings.map(finding => finding.code) ?? [], merged: result.mergedCTR };
+        };
+        expect(codes().codes).not.toContain("DUAL_CTR_SESSION_IDENTITY_CONFLICT");
+        const conflict = codes("other");
+        expect(conflict.codes).toContain("DUAL_CTR_SESSION_IDENTITY_CONFLICT");
+        expect(conflict.merged).toHaveProperty("chargingSessions");
+        expect(conflict.merged).not.toHaveProperty("signatures");
+    });
+
     test.each(["hex", "base64", undefined] as const)("preserves independent pipelines with %s", async encoding => {
         const a = source("a", "base64");
         const b = source("b", encoding);

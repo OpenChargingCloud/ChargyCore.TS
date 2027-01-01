@@ -323,6 +323,35 @@ describe("Audit profile v7", () => {
         expect((await createVerificationReport(files)).sessions[0]).not.toHaveProperty("costEvidence");
     });
 
+    test.each([
+        ["001/001-01.ocmf", "573107047b4c8b742625938b5c8d1375e060f3c1282a4f4fb7843ba605f1a1e0"],
+        ["001/001-02.ocmf", "1e494345fa12e01e735152ea967d4a45ae26dbece4abd761047719c915da59a2"],
+        ["002/002-01.ocmf", "e961e4d65acaeb0a2df0a4ba7665f1a6988694e7f063b1bc420787bf2f658bac"],
+        ["003/003-01.ocmf", "fddd39db73141c91db8a65d31ce16192f0f758f0f62db88360a512d68f2858b5"]
+    ])("states a stable digest for the tariff that the tariff text of %s describes", async (name, digest) => {
+        const report = await createVerificationReport([{ name: "a.ocmf", data: fixture("OCMF/BET_TariffTextExtension/" + name) }], options);
+        expect(report.sessions[0]?.costEvidence?.map(item => [item.field, item.valueSha256])).toEqual([["chargingTariffs", digest]]);
+    });
+
+    test("names every file that decides and lets no record name its verifiers", async () => {
+        const named = async (...files: Parameters<typeof createVerificationReport>[0]): Promise<(prefix: string) => string[]> => {
+            const paths = (await createVerificationReport(files, options)).software.components?.bySession[0] ?? [];
+            return prefix => paths.filter(path => path.startsWith("src/" + prefix));
+        };
+        const ocmf = await named({ name: "a.ocmf", data: fixture("OCMF/OCMF-Testdata-01.ocmf") });
+        expect(ocmf("OCMF")).toEqual((await named(input()))("OCMF"));
+        expect(ocmf("OCMF")).toContain("src/OCMF.ts");
+        expect(ocmf("PCDF")).toEqual([]);
+
+        const folder  = "DCC/dc-overbilling-60kwh/";
+        const session = JSON.parse(fixture(folder + "session.json").toString("utf8")) as { chargingSessions: Record<string, unknown>[] };
+        Object.assign(session.chargingSessions[0] ?? {}, { verifiedBy: ["src/PCDF.ts"] });
+        const certified = await named({ name: "session.json", data: Buffer.from(JSON.stringify(session)) },
+            ...["station-meter-dcc.xml", "ev-inlet-meter-dcc.xml"].map(name => ({ name, data: fixture(folder + name) })));
+        expect(certified("DCC")).toEqual(["src/DCCCalibration.ts", "src/DCCDocuments.ts", "src/DCCSessionVerification.ts", "src/DCCVerification.ts"]);
+        expect(certified("PCDF")).toEqual([]);
+    });
+
     test("matches verifier source hashes and rejects inconsistent v7 inventories", async () => {
         const report = await createVerificationReport([input()], options);
         const components = report.software.components;

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { describe, expect, test, vi } from "vitest";
 import { DOMParser } from "@oozcitak/dom";
 import { hexToBytes } from "@noble/hashes/utils.js";
@@ -441,6 +442,76 @@ describe("Adversarial security & parser hardening (EU CRA / PTB)", () => {
             expect(Object.prototype).not.toHaveProperty("polluted");
         });
 
+    });
+
+
+    describe("XML and compressed files of an import", () => {
+
+        const importText = async (name: string, data: Uint8Array): Promise<string> => {
+            const result = await makeChargy().DetectAndConvertContentFormat([{ name, data }]);
+            return IsAChargeTransparencyRecord(result)
+                ? result.chargingSessions?.[0]?.verificationResult?.status ?? "no session"
+                : "no record";
+        };
+        const importXML = async (text: string): Promise<string> => importText("a.xml", new TextEncoder().encode(text));
+        const safe = fixtureText("SAFE/SAFE-Testdata-02_withXMLNamespace.xml");
+
+        test("nested elements end neither the import nor the process", async () => {
+            expect(safe).toContain("<values");
+            const verdict = await importXML(safe);
+            expect(verdict).not.toBe("no record");
+            for (const depth of [100, 1_000]) {
+                const nested = "<a b='/>'>".repeat(depth) + "</a>".repeat(depth);
+                expect(await importXML(nested)).toBe("no record");
+                expect(await importXML("<!-- </a> --><?x </a> ?>" + nested)).toBe("no record");
+                expect(await importXML("<a>".repeat(depth))).toBe("no record");
+                // Beside readable values they change nothing, or the file is refused.
+                expect([verdict, "no record"]).toContain(await importXML(safe.replace("</values>", nested + "</values>")));
+            }
+        });
+
+        test("entities are neither expanded nor fetched", async () => {
+            const start  = safe.indexOf("<values");
+            const signed = /<signedData[^>]*>([^<]+)</.exec(safe)?.[1] ?? "";
+            expect(start).toBeGreaterThanOrEqual(0);
+            expect(signed).not.toBe("");
+            const document = (declarations: string, content: string): string =>
+                `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE values [${declarations}]>` + safe.slice(start).replace(signed, content);
+            const levels = Array.from({ length: 12 }, (_, i) => `<!ENTITY e${(i + 1).toString()} "${`&e${i.toString()};`.repeat(10)}">`).join("");
+            const before = performance.now();
+            for (const text of [
+                document(`<!ENTITY e "${signed}">`, "&e;"),
+                document(`<!ENTITY e0 "lol">${levels}`, "&e12;"),
+                document('<!ENTITY e SYSTEM "file:///etc/passwd">', "&e;"),
+                document('<!ENTITY e SYSTEM "http://127.0.0.1:9/e">', "&e;")
+            ]) expect(await importXML(text)).not.toBe(SessionVerificationResult.ValidSignature);
+            expect(performance.now() - before).toBeLessThan(20_000);
+        });
+
+        // Only a valid header checksum makes a decompressed file a TAR.
+        test.each([0, 1, 512, 5000])("a compressed record with %i further characters is not read as TAR", async padding => {
+            const text   = fixtureText("chargeIT/chargeIT-Testdata-02.chargy").trim();
+            const padded = new TextEncoder().encode(text + " ".repeat(padding));
+            expect(padded.length).toBeGreaterThan(512);
+            expect(await importText("session.json.gz", new Uint8Array(gzipSync(padded)))).toBe(SessionVerificationResult.ValidSignature);
+        });
+
+        test("damaged archives beside a valid record cost only themselves", async () => {
+            const good  = { name: "good.chargy", data: new TextEncoder().encode(fixtureText("chargeIT/chargeIT-Testdata-02.chargy")) };
+            const whole = new Uint8Array(gzipSync(good.data));
+            for (const [name, data] of [
+                ["damaged.gz",  Uint8Array.of(0x1f, 0x8b, 0x08, 0x00, 0x17, 0x42)],
+                ["damaged.bz2", Uint8Array.of(0x42, 0x5a, 0x68, 0x39, 0x17, 0x42)],
+                ["cut.gz",      whole.subarray(0, whole.length >> 1)],
+                ["text.zip",    new TextEncoder().encode("This is not an archive!")],
+                ["empty.tar",   new Uint8Array(1024)]
+            ] as const) {
+                expect(await importText(name, data), name).toBe("no record");
+                const result = await makeChargy().DetectAndConvertContentFormat([{ name, data }, good]);
+                if (!IsAChargeTransparencyRecord(result)) throw new Error(`${name} cost the valid record`);
+                expect(result.chargingSessions?.map(session => session.verificationResult?.status), name).toEqual([SessionVerificationResult.ValidSignature]);
+            }
+        });
     });
 
 });

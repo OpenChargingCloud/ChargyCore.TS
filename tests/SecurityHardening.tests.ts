@@ -98,6 +98,34 @@ describe("Priority 1 Security & Audit Hardening", () => {
 
         });
 
+        // The signed text was built and signed by hand, its members are in a fixed order.
+        test("the signature of an operator covers the meter key and the place of the meter", async () => {
+
+            const chargy    = createTestChargy(Chargy);
+            const station   = { "@id": "DE*GEF*S1", softwareVersion: "1.0", address: { city: "Jena" }, description: { de: "Säule" },
+                                geoLocation: { lat: 50, lng: 11 }, other: 1 };
+            const evse      = { "@id": "DE*GEF*E1", sockets: [{ type: "2" }] };
+            const meter     = { "@id": "0901454D48", vendor: "EMH", model: "eHZ", firmware: { version: "2.1", x: 1 }, signatureFormat: "f" };
+            const key       = { algorithm: "secp192r1", format: "DER", value: "04AB" };
+            const signature = { signer: "GraphDefined", timestamp: "2019-03-20T00:00:00Z", algorithm: "secp256r1", format: "DER",
+                publicKey: "041e18532fd4754c02f3041d9c75ceb33b83ffd81ac7ce4fe882ccb1c98bc5896ea46c311c4e2ff40dd96a3653e6e45445d32dfe486eced75c7a90c6a18881c0a3",
+                signature: "3045022100a1bf94ef130470df2fbc2c0529171f6e8cc630bc4923a22ac6fa07e5c6da700f02201bb945caaf56ebc9dc6b2ac75ef2413df2f69e2713d3ad67637d21f726ae31d4" };
+            const check = async (change: { station?: object; evse?: object; meter?: object; key?: object; signature?: unknown } = {}): Promise<unknown> =>
+                chargy.CheckMeterPublicKeySignatureResult({ ...station, ...change.station } as never, { ...evse, ...change.evse },
+                                                          { ...meter, ...change.meter } as never, { ...key, ...change.key },
+                                                          "signature" in change ? change.signature : signature);
+
+            expect(await check()).toEqual({ valid: true, signer: "GraphDefined" });
+            expect(await check({ station: { other: 2 } })).toEqual({ valid: true, signer: "GraphDefined" });
+            for (const change of [{ key: { value: "04AC" } }, { meter: { "@id": "1" } }, { meter: { firmware: { version: "2.2" } } },
+                                  { evse: { "@id": "DE*GEF*E2" } }, { station: { address: { city: "Gera" } } },
+                                  { signature: { ...signature, timestamp: "2019-03-21T00:00:00Z" } }])
+                expect(await check(change), JSON.stringify(change)).toEqual({ valid: false, signer: "GraphDefined" });
+            expect(await check({ signature: "x" })).toMatchObject({ valid: false });
+            expect(await check({ signature: null })).toBeNull();
+
+        });
+
         test("OCMFv1_x.BuildMeasurementDetails returns a pure DOM-free model", async () => {
 
             const chargy   = createTestChargy(Chargy);

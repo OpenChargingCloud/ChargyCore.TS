@@ -233,3 +233,19 @@ test("EV history distinguishes failed signatures, unknown keys, missing proofs a
     const invalid = { ...opts.history, ignored: true };
     await expect(verifyLongTermEvidence(ctr, { ...opts, history: invalid })).rejects.toThrow("Missing historical bindings");
 });
+
+// Such messages are reported under another path than the one they have in the record.
+test("the history contains the signatures of the control pilot events", async () => {
+    const vehicle = JSON.parse(readFileSync(new URL("fixtures/CTR-EV/dual-ctr-vehicle.json", import.meta.url), "utf8")) as {
+        chargingSessions: { evConfirmations: { signatures: unknown }[]; legallyRelevantLogMessages: unknown }[] };
+    const session = must(vehicle.chargingSessions[0]);
+    const { signatures } = must(session.evConfirmations[0]);
+    session.legallyRelevantLogMessages = [
+        { code: "OTHER" }, { code: "CP_STATE_CHANGED", data: { issuerRole: "electricVehicle" }, signatures }];
+    const bytes  = await archiveFiles([{ name: "vehicle.json", data: Buffer.from(JSON.stringify(vehicle)) }]);
+    const report = await verifyLongTermEvidence(bytes, { ...base, policy: policy(), history: { bindings: [] } });
+    const row = report.signatures.find(signature => signature.path === "/controlPilotResult/events/0/signatures/0");
+    expect(row).toMatchObject({ role: "electricVehicle" });
+    expect(row?.signature).not.toBe("validSignature");
+    expect(report.signatures.some(signature => signature.path.startsWith("/controlPilotResult/events/1"))).toBe(false);
+});
