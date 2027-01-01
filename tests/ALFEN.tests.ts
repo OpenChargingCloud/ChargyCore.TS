@@ -3,9 +3,10 @@ import { expectBinaryVerificationReport,
          expectVerificationReport,
          expectVerificationReportWithValidationRules }  from './testHelper';
 import { readFileSync }                                 from "node:fs";
-import { Chargy, IsAChargeTransparencyRecord, SessionVerificationResult, VerificationResult, WarningLevel,
+import { Alfen, AlfenCrypt01, Chargy, IsAChargeTransparencyRecord, SessionVerificationResult, VerificationResult, WarningLevel,
          readQRCodeTextFromImage }                      from '@open-charging-cloud/chargy-core';
 import { getSessionCostEvidence, getSessionSourceFile, normalizeXMLText } from '@open-charging-cloud/chargy-core';
+import type { IAlfenMeasurementValue, IChargeTransparencyRecord } from '@open-charging-cloud/chargy-core';
 
 function priceContainer(total: number): { name: string; data: Uint8Array } {
     const readings = readFileSync(new URL("fixtures/ALFEN/signed-negative-scale.alfen", import.meta.url), "utf8");
@@ -165,6 +166,76 @@ describe('ALFEN Tests', () => {
             "ALFEN/ALFEN-Testdata-05_1_9MWh_8Intermediates_SAFEXMLContainer.xml",
             "ALFEN/ALFEN-Testdata-05_1_9MWh_8Intermediates_SAFEXMLContainer.expected.txt"
         );
+    });
+
+    const readings = (): string[] =>
+        readFileSync(new URL("fixtures/ALFEN/signed-negative-scale.alfen", import.meta.url), "utf8").trim().split(/\r?\n/);
+
+    async function verifyText(text: string): Promise<IChargeTransparencyRecord> {
+        const record = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([{ name: "session.alfen", data: new TextEncoder().encode(text) }]);
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Missing Alfen record: " + JSON.stringify(record));
+        return record;
+    }
+
+    // r and s side by side. One signature in 256 begins with 0x30, the byte that also begins every DER SEQUENCE.
+    // Written by the ModbusTLSEnergyMeter simulator.
+    test("an Alfen signature that begins with 0x30 is not read as DER", async () => {
+        const payload = "AP;0;3;AKNLSR2RNJASZAVKXX4RWLWGM4PB5SCEI75NWLVA;" +
+            "BIFQYDIOB4IBCEQTOYYS4MFLZUAQEAYEAUDAOCAJBIAAAAAA5ABQAAGACC2WUAIAAEEAAAA6ABAOEAIAAAAAAACUIVJVIVCBI4YDCAAAAAAAAAAAAAAAAAAHAAAAAAIAAAAA====;" +
+            "GCNYRNJLOZGYGS5WSHKR5RVPECFUQ4LFKRHZQPTO6YPBPQGDXMVELH5ZK3JRXV6GNKADORTPZTN2E===;";
+        const parsed = new Alfen(new Chargy({}, ["en"])).TryToParseALFENFormat(payload, {});
+        if (!IsAChargeTransparencyRecord(parsed)) throw new Error("Missing Alfen record");
+
+        const session     = parsed.chargingSessions?.[0];
+        const measurement = session?.measurements?.[0];
+        const value       = measurement?.values[0];
+        const meter       = parsed.chargingStations?.[0]?.EVSEs?.[0]?.energyMeters?.[0] ??
+                            parsed.chargingPools?.[0]?.chargingStations?.[0]?.EVSEs?.[0]?.energyMeters?.[0] ??
+                            parsed.chargingStationOperators?.[0]?.chargingStations?.[0]?.EVSEs?.[0]?.energyMeters?.[0];
+        if (!session || !measurement || !value || !meter) throw new Error("Missing Alfen reading");
+        Object.defineProperty(measurement, "chargingSession", { value: session });
+        Object.defineProperty(value,       "measurement",     { value: measurement });
+        expect(value.signatures?.[0]).toMatchObject({ r: expect.stringMatching(/^30/u) as unknown });
+
+        const verify = new AlfenCrypt01(new Chargy({}, ["en"]), () => meter);
+        expect((await verify.VerifyMeasurement(value as IAlfenMeasurementValue)).status).toBe(VerificationResult.ValidSignature);
+        value.value = value.value.plus(1);
+        expect((await verify.VerifyMeasurement(value as IAlfenMeasurementValue)).status).toBe(VerificationResult.InvalidSignature);
+    });
+
+    test("a single Alfen reading is no charging session", async () => {
+        const record = await verifyText(readings()[0] ?? "");
+        expect(record.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.AtLeastTwoMeasurementsRequired);
+        expect(record.chargingSessions?.[0]?.measurements?.[0]?.values.map(value => value.result?.status)).not.toContain(VerificationResult.ValidSignature);
+    });
+
+    test.each([
+        ["value",        "9007199254740999"],
+        ["timestamp",    "2020-01-01T00:00:00.000Z"],
+        ["statusMeter",  "0100"],
+        ["secondsIndex", "1"]
+    ])("an exported Alfen record marks only the reading whose %s was changed", async (field, value) => {
+        const record = JSON.parse(JSON.stringify(await verifyText(readings().join("\n")))) as
+            { chargingSessions: { measurements: { values: Record<string, unknown>[] }[] }[] };
+        Object.assign(record.chargingSessions[0]?.measurements[0]?.values[1] ?? {}, { [field]: value });
+        const again = await verifyText(JSON.stringify(record));
+        const session = again.chargingSessions?.[0];
+        expect(session?.measurements?.[0]?.values.map(reading => reading.result?.status)).
+            toEqual([VerificationResult.ValidSignature, VerificationResult.InvalidSignature]);
+        expect(session?.verificationResult?.status).toBe(SessionVerificationResult.InvalidSignature);
+    });
+
+    test("Alfen readings with different keys or a wrong number of parts are refused", () => {
+        const [first] = readings();
+        if (first === undefined) throw new Error("Missing reading");
+        const other = /AP;[^<]+/u.exec(readFileSync(new URL("fixtures/ALFEN/ALFEN-Testdata-03_SAFEXMLContainer.xml", import.meta.url), "utf8"))?.[0].trim() ?? "";
+        const parse = (...lines: string[]): unknown => new Alfen(new Chargy({}, ["en"])).TryToParseALFENFormat(lines, {});
+        const refused = (text: string): object => ({ status: SessionVerificationResult.InvalidSessionFormat, message: { en: text } });
+        expect(IsAChargeTransparencyRecord(parse(...readings()))).toBe(true);
+        expect(parse(first, other)).toMatchObject(refused("Inconsistent public keys!"));
+        expect(parse(first, "AP;1;3")).toMatchObject(refused("Invalid number of signed meter values!"));
+        for (const bad of [first.replace(";3;", ";4;"), first.toLowerCase(), first.replace("AP;", "AP;1;")])
+            expect(parse(bad)).toMatchObject({ status: SessionVerificationResult.InvalidSessionFormat });
     });
 
 });

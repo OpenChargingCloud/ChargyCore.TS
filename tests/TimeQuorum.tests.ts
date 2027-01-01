@@ -264,3 +264,77 @@ test("OCMF document targets retain the historical meter decision through hybrid 
     expect(report.measurements[0]).toMatchObject({ historicalStatus: "supported", atProof: { at: t + 4 } });
     expect(report.timeDecisions.find(d => d.ruleId === "Time.Target")?.result).toBe("supported");
 });
+
+test("RFC 3161 finds every changed byte and every truncation of an answer and refuses a certificate that is cut off", async () => {
+    const certificate = fixture("time/ec-tsa.der"), token = fixture("time/ec-response.tsr");
+    const data = timeRoundBytes(createTimeRoundRequest(fixture("time/alfen.vep"), [], "SHA-512"));
+    const accepted = async (bytes: Uint8Array): Promise<boolean> =>
+        verifyRFC3161Token(bytes, data, certificate, "1.2.3.4.1").then(() => true, () => false);
+    expect(await accepted(token)).toBe(true);
+    const undetected: string[] = [];
+    for (let index = 0; index < token.length; index++) {
+        const damaged = Uint8Array.from(token);
+        damaged[index] = (damaged[index] ?? 0) ^ 1;
+        if (await accepted(damaged)) undetected.push(`byte ${index.toString()}`);
+        if (await accepted(token.subarray(0, index))) undetected.push(`length ${index.toString()}`);
+    }
+    expect(undetected).toEqual([]);
+    expect(rfc3161KeyId(certificate)).toMatch(/^[0-9a-f]{64}$/);
+    for (let length = 0; length < certificate.length; length++)
+        expect(() => rfc3161KeyId(certificate.subarray(0, length)), length.toString()).toThrow();
+});
+
+test("RFC 3161 requests support no hash that is weaker than SHA-384", () => {
+    for (const hash of ["SHA-256", "SHA-1", ""])
+        expect(() => createRFC3161Request(new Uint8Array(1), hash as "SHA-384")).toThrow();
+});
+
+// A date that is read in two ways could move the validity of a certificate.
+test("RFC 3161 reads only exact times", () => {
+    const der = (tag: number, ...content: Uint8Array[]): Uint8Array => {
+        const value = Buffer.concat(content);
+        return Buffer.concat([Buffer.from(value.length < 128 ? [tag, value.length] : [tag, 129, value.length]), value]);
+    };
+    const usage = der(48, Buffer.from("0603551d250101ff", "hex"), der(4, der(48, Buffer.from("06082b06010505070308", "hex"))));
+    const reads = (tag: 23 | 24, text: string): boolean => {
+        const integer = Buffer.from("020102", "hex"), nothing = der(48);
+        const certificate = der(48, der(48, der(160, integer), integer, nothing, nothing,
+            der(48, der(tag, Buffer.from(text)), der(24, Buffer.from("20400101000000Z"))), nothing, nothing, der(163, der(48, usage))),
+            nothing, der(3, Buffer.of(0)));
+        try { rfc3161KeyId(certificate); return true; } catch { return false; }
+    };
+    const generalized = 24, utc = 23;
+    for (const good of ["20240229120000Z", "20240229120000.1Z", "20240229120000.1234567Z", "19700101000000Z"])
+        expect(reads(generalized, good), good).toBe(true);
+    for (const bad of ["20230229120000Z", "20240230120000Z", "20240229240000Z", "20240229126000Z", "20240229120060Z", "20241301000000Z",
+        "20240229120000.10Z", "20240229120000.0Z", "20240229120000.Z", "20240229120000,5Z", "20240229120000", "202402291200Z",
+        "20240229120000+0100", "20240229120000z", " 20240229120000Z", "20240229120000Z\n", "2024\u00e9229120000Z", "", "Z"])
+        expect(reads(generalized, bad), bad).toBe(false);
+    for (const good of ["240229120000Z", "500101000000Z", "490101000000Z"]) expect(reads(utc, good), good).toBe(true);
+    for (const bad of ["230229120000Z", "500101000000.5Z", "2402291200Z", "240229120000", "240229120000+0100", "20240229120000Z"])
+        expect(reads(utc, bad), bad).toBe(false);
+});
+
+test("a holder is a name without blanks around it", async () => {
+    const named = async (holder: string): Promise<ILongTermVerificationReportV3> => verifyLongTermEvidence(first, { ...options,
+        timeQuorum: { ...options.timeQuorum, authorities: options.timeQuorum.authorities.map((v, i) => i === 1 ? { ...v, holder } : v) } });
+    expect((await named("B")).timeRounds[0]?.reason).toBe("QUORUM_MET");
+    for (const holder of [" B", "B ", "", " "]) await expect(named(holder), `'${holder}'`).rejects.toThrow();
+});
+
+test("no file of an archive with time rounds can be removed or changed", async () => {
+    const archive = round(first, [[a, t + 1000, 10], [b, t + 1005, 10]]);
+    expect((await verifyLongTermEvidence(archive, options)).timeRounds).toHaveLength(2);
+    const paths = [...decodeEvidenceArchive(archive).keys()];
+    const last  = paths.filter(path => path.startsWith("rounds/")).sort((x, y) => x < y ? -1 : 1).at(-1);
+    expect(last).toBeDefined();
+    for (const path of paths) {
+        const removed = decodeEvidenceArchive(archive), changed = decodeEvidenceArchive(archive);
+        removed.delete(path);
+        changed.set(path, Buffer.concat([changed.get(path) ?? Buffer.alloc(0), Buffer.from(" ")]));
+        // Without its last round an archive is a valid older one.
+        if (path === last) expect((await verifyLongTermEvidence(encodeEvidenceArchive(removed), options)).timeRounds).toHaveLength(1);
+        else await expect(verifyLongTermEvidence(encodeEvidenceArchive(removed), options), `${path} removed`).rejects.toThrow();
+        await expect(verifyLongTermEvidence(encodeEvidenceArchive(changed), options), `${path} changed`).rejects.toThrow();
+    }
+});

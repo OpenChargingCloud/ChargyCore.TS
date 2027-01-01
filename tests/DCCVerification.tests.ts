@@ -499,6 +499,66 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
         expect(brokenXsdRes.status).toBe("schema-invalid");
     });
 
+    it("covers everything of a certificate by its XML signature except comments", async () => {
+        const xml   = readFixtureText("hpc-connector-degradation/hpc-station-cable-dcc.xml");
+        const trust = readTrustPolicy("hpc-connector-degradation/dcc-trust-policy.json");
+        const check = async (text: string): Promise<string> => {
+            const result = await verifyDigitalCalibrationCertificate(text, trust);
+            expect(result.trusted).toBe(result.status === "verified");
+            return result.status;
+        };
+        const start = xml.indexOf("<Signature "), end = xml.indexOf("</Signature>") + "</Signature>".length;
+        const block = xml.slice(start, end);
+        expect(start).toBeGreaterThan(0);
+        expect(await check(xml)).toBe("verified");
+
+        for (const [from, to, expected] of [
+            ["<dcc:measurementResults>", "<!-- harmless --><dcc:measurementResults>", ["verified"]],
+            ["<si:value>",               "<si:value>1",                               ["signature-invalid"]],
+            ["<dcc:measurementResults>", "<dcc:measurementResults> ",                 ["signature-invalid"]],
+            ["<SignatureValue>",         "<SignatureValue>AAAA",                      ["signature-invalid"]],
+            ["<SignatureValue>",         "<SignatureValue>A",                         ["signature-invalid", "schema-invalid"]],
+            ["Reference URI=\"\"",       "Reference URI=\"#x\"",                      ["signature-invalid"]],
+            ["<dcc:measurementResults>", "<?x?><dcc:measurementResults>",             ["signature-invalid", "schema-invalid"]]
+        ] as const) {
+            expect(xml).toContain(from);
+            expect(expected, to).toContain(await check(xml.replace(from, to)));
+        }
+
+        // A second signature, the same or an empty one, must not hide behind the first.
+        for (const second of [block, block.replace(/<SignatureValue>[^<]*/, "<SignatureValue>AAAA"), block.replace("URI=\"\"", "URI=\"#x\"")]) {
+            expect(["signature-invalid", "schema-invalid"]).toContain(await check(xml.slice(0, end) + second + xml.slice(end)));
+            expect(["signature-invalid", "schema-invalid"]).toContain(await check(xml.slice(0, start) + second + xml.slice(start)));
+        }
+        // A reference to another part of the document beside the one to the whole document.
+        const reference = /<Reference [\s\S]*?<\/Reference>/.exec(block)?.[0] ?? "";
+        expect(reference).not.toBe("");
+        expect(["signature-invalid", "schema-invalid"]).toContain(await check(xml.replace(reference, reference + reference.replace("URI=\"\"", "URI=\"#x\""))));
+        expect(await check(xml.slice(0, start) + xml.slice(end))).toBe("unsigned");
+    });
+
+    it("refuses hostile documents without an exception", async () => {
+        const xml   = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
+        const trust = readTrustPolicy("dc-overbilling-60kwh/dcc-trust-policy.json");
+        const root  = '<dcc:digitalCalibrationCertificate xmlns:dcc="https://ptb.de/dcc" schemaVersion="3.4.0-rc.4">';
+        const close = "</dcc:digitalCalibrationCertificate>";
+        for (const [index, text] of [
+            "", "x", "<", "<a", "<a b='", "</a>", "<a>", "<a></b>", "<a/><b/>", "<a b/>", "<a b=c/>", "<a b='' b=''/>", "<p:a/>", "<a>&x;</a>",
+            root, root + close, root + "&x;" + close, root + "<dcc:a>" + close, root + "]]>" + close, root + "&#0;" + close,
+            root.replace("schemaVersion", "schemaVersion='3.4.0-rc.4' schemaVersion") + close,
+            xml.trimEnd().slice(0, -1), xml.slice(0, xml.length >> 1), xml + "<a/>", xml + xml, xml.replace("https://ptb.de/dcc", "https://ptb.example/dcc"),
+            xml.replace("https://ptb.de/si", "https://ptb.example/si"),
+            xml.replace(/(<si:value[A-Za-z]*>)[^<]*/, "$1a lot"), xml.replace(/(<si:value[A-Za-z]*>)[^<]*/, "$1")
+        ].entries()) {
+            const result = await verifyDigitalCalibrationCertificate(text, trust);
+            expect([result.status, result.trusted], `document ${index.toString()}`).toEqual(["schema-invalid", false]);
+        }
+        for (const depth of [1_000, 100_000]) {
+            const nested = root + "<dcc:a>".repeat(depth) + "</dcc:a>".repeat(depth) + close;
+            expect((await verifyDigitalCalibrationCertificate(nested, trust)).status).toBe("schema-invalid");
+        }
+    });
+
     it("rejects substituted DCCs (serial, manufacturer, model, firmware mismatch), expired/not-yet-valid certificates, out-of-range operation, and understated uncertainty", async () => {
         const stationDccXml = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
         const evDccXml = readFixtureText("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");

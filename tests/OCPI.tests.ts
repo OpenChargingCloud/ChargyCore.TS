@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import './testHelper';   // Mocks 'pdfjs-dist' and stubs 'window' before chargy.ts is imported!
 import { Chargy } from '@open-charging-cloud/chargy-core';
-import { OCPI, IsAChargeTransparencyRecord } from '@open-charging-cloud/chargy-core';
+import { OCPI, IsAChargeTransparencyRecord, SessionVerificationResult } from '@open-charging-cloud/chargy-core';
 import { createTestChargy } from './chargyTestRuntime';
 
 
@@ -80,6 +81,39 @@ describe('OCPI Tests', () => {
         expect(result.chargingSessions?.[0]?.EVSE?.energyMeters?.[0]?.manufacturer?.url).
             toBe("https://www.phoenixcontact.com");
 
+    });
+
+    // A platform states which meter is installed, but only the statement of the meter is signed.
+    test("a container never overrides the signed meter", async () => {
+
+        const key      = readFileSync(new URL("fixtures/OCMF/OCMF-Testdata-01_publicKey.txt", import.meta.url), "utf8").trim();
+        const document = readFileSync(new URL("fixtures/OCMF/OCMF-Testdata-01.ocmf", import.meta.url), "utf8").trim();
+        const payload  = JSON.parse(document.split("|")[1] ?? "") as Record<string, string>;
+        const result   = await new OCPI(createTestChargy(Chargy)).tryToParseOCPIFormat({
+            placeInfo: { evseId: "DE*GEF*EVSE*CI*TESTS*2*B*1", geoLocation: { lat: 50.387945, lon: 10.4304 },
+                         address: { street: "Biberweg 18", zipCode: "53111", town: "Bonn" } },
+            meterInfo: { meterId: "SOMETHING-ELSE", manufacturer: "Another manufacturer", manufacturerURL: "https://example.org",
+                         model: "Another model", firmwareVersion: "9.9", hardwareVersion: "r1.0" },
+            encoding_method: "OCMF", public_key: key, signed_values: [{ signed_data: document }]
+        });
+        if (!IsAChargeTransparencyRecord(result))
+            throw new Error("The OCPI container did not parse into a charge transparency record!");
+
+        const meter = result.chargingSessions?.[0]?.EVSE?.energyMeters?.[0];
+        expect(payload["MS"]).toBeTypeOf("string");
+        expect([ meter?.["@id"], meter?.manufacturer?.name, meter?.model?.name, meter?.firmware?.version ]).
+            toEqual([ payload["MS"], payload["MV"], payload["MM"], payload["MF"] ]);
+        // What the signed data does not state is still the container's to say.
+        expect(meter?.manufacturer?.url).toBe("https://example.org");
+        expect(meter?.hardware?.revision).toBe("r1.0");
+        expect(JSON.stringify(result)).not.toContain("SOMETHING-ELSE");
+
+    });
+
+    test("reports every missing field of an OCPI envelope at once", async () => {
+        const result = await new OCPI(createTestChargy(Chargy)).tryToParseOCPIFormat({});
+        expect(result).toMatchObject({ status: SessionVerificationResult.InvalidSessionFormat });
+        expect((result as { errors?: unknown[] }).errors).toHaveLength(3);
     });
 
 });

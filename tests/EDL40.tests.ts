@@ -7,10 +7,14 @@ import { describe, expect, test, vi } from "vitest";
 import { Chargy } from "@open-charging-cloud/chargy-core";
 import {
     IsAChargeTransparencyRecord,
+    decodeSmlMessages,
     isaListNameContext,
     parseEDL40,
+    readTLV,
     SessionVerificationResult,
+    stripTransport,
     VerificationResult,
+    verifyEDL40Document,
     WarningLevel
 } from "@open-charging-cloud/chargy-core";
 import type {
@@ -204,6 +208,154 @@ describe("EDL40/ISA Chargy integration", () => {
         const session = IsAChargeTransparencyRecord(result) ? result.chargingSessions?.[0]?.verificationResult : undefined;
         expect(session?.status).toBe(SessionVerificationResult.InvalidSignature);
         expect(session?.warnings).toBeUndefined();
+    });
+
+});
+
+describe("EDL40/ISA changed, foreign and malformed documents", () => {
+
+    const keyOf = (xml: string): string => /<publicKey>([\s\S]*?)<\/publicKey>/u.exec(xml)?.[1] ?? "";
+    const edl   = readFixture("EDL40/edl-40-01.xml");
+
+    // These fixtures name no format, so the container cannot tell whose data it carries.
+    const container = (data: string, key = keyOf(edl)): string =>
+        `<values><value><signedData format="EDL_40_P">${data}</signedData><publicKey>${key}</publicKey></value></values>`;
+
+    async function read(xml: string): Promise<{ session: unknown; readings: unknown[]; message: unknown }> {
+        const result = await verifyXML("edl40.xml", xml);
+        if (!IsAChargeTransparencyRecord(result))
+            return { session: (result as { status: unknown }).status, readings: [], message: (result as { message?: unknown }).message };
+        const session = result.chargingSessions?.[0];
+        return { session: session?.verificationResult?.status, message: undefined,
+                 readings: session?.measurements?.[0]?.values.map(value => value.result?.status) ?? [] };
+    }
+
+    test.each(["edl-40-01", "edl-40-02", "edl-40-03"])("%s verifies with its own public key and with no other", async name => {
+
+        const xml      = readFixture(`EDL40/${name}.xml`);
+        const document = parseEDL40(signedData(xml));
+        const chargy   = createTestChargy(Chargy);
+
+        expect(await verifyEDL40Document(document, keyOf(xml), chargy)).toMatchObject({
+            status: VerificationResult.ValidSignature, curve: "secp192r1"
+        });
+        expect((await read(container(signedData(xml)))).readings).toEqual([ VerificationResult.ValidSignature ]);
+
+        const foreign = keyOf(readFixture("EDL40plus/edl40plus-sml-within-safe-xml-container-01.xml"));
+        expect((await verifyEDL40Document(document, foreign, chargy)).status).toBe(VerificationResult.InvalidSignature);
+
+    });
+
+    test.each([
+        ["the value",      "0c cb",       "0c cc"],
+        ["the pagination", "00 00 00 21", "00 00 00 22"],
+        ["the contract",   "36 32 34 38", "36 32 34 39"],
+        ["the scaler",     "62 1e 52 ff", "62 1e 52 fe"],
+        ["the signature",  "3d 22 c9",    "3d 22 c8"]
+    ])("an EDL40 document with a change of %s does not verify", async (_name, from, to) => {
+        expect(signedData(edl)).toContain(from);
+        expect(await read(container(signedData(edl).replace(from, to)))).toMatchObject({
+            session: SessionVerificationResult.InvalidSignature, readings: [ VerificationResult.InvalidSignature ]
+        });
+    });
+
+    test("EDL40 data of another unit and data without a reading are refused", async () => {
+        expect(() => parseEDL40(signedData(edl).replace("62 1e 52", "62 1d 52"))).toThrow(/unit must be 30/u);
+        expect(() => parseEDL40("1b1b1b1b01010101 7605")).toThrow(/No verifiable SML data/u);
+        for (const data of [ signedData(edl).replace("62 1e 52", "62 1d 52"), "1b1b1b1b01010101 7605" ])
+            expect((await read(container(data))).session).toBe(SessionVerificationResult.InvalidSessionFormat);
+    });
+
+    test("the key of somebody else does not verify an ISA document", async () => {
+        const result = await read(readFixture("ISA_EDL40/isa-edl-40p-sign-fail.xml"));
+        expect(result.session).toBe(SessionVerificationResult.InvalidSignature);
+        expect(result.readings).toHaveLength(2);
+        expect(result.readings).not.toContain(VerificationResult.ValidSignature);
+    });
+
+    // The attribute is unsigned text of whoever wrote the file; the signature is a statement of the meter.
+    test("the unsigned context attribute does not overrule the signature", async () => {
+        const [ good, doubted ] = [ "ok", "veri-fail" ].map(name => readFixture(`ISA_EDL40/isa-edl-40p-${name}.xml`));
+        if (good === undefined || doubted === undefined) throw new Error("Missing fixtures");
+        expect(signedData(doubted)).toBe(signedData(good));
+        expect(doubted).toContain("Data not verified");
+        expect(await read(doubted)).toEqual(await read(good));
+        expect((await read(doubted)).session).toBe(SessionVerificationResult.ValidSignature);
+
+        const invalid = readFixture("ISA_EDL40/isa-edl-40p-data-fail.xml").replace(/context="[^"]*"/u, 'context="Transaction.End - valid"');
+        expect((await read(invalid)).session).toBe(SessionVerificationResult.InvalidSignature);
+    });
+
+    test.each([
+        ["the value of the second reading", (values: Record<string, unknown>[]): void => { Object.assign(values[1] ?? {}, { value: "1" }); },
+            [ VerificationResult.ValidSignature, VerificationResult.InvalidMeasurement ]],
+        ["the pagination of the first reading", (values: Record<string, unknown>[]): void => { Object.assign(values[0] ?? {}, { paginationId: 1 }); },
+            [ VerificationResult.InvalidMeasurement, VerificationResult.ValidSignature ]],
+        ["the missing text of the second document", (values: Record<string, unknown>[]): void => { delete (values[1]?.["edl40Document"] as Record<string, unknown>)["raw"]; },
+            [ VerificationResult.ValidSignature, VerificationResult.Unvalidated ]],
+        ["the text of the second document", (values: Record<string, unknown>[]): void => { Object.assign(values[1]?.["edl40Document"] ?? {}, { raw: "1b" }); },
+            [ VerificationResult.ValidSignature, VerificationResult.InvalidSignature ]]
+    ] as const)("an exported ISA record marks only the reading with a change of: %s", async (_name, change, expected) => {
+        const record = JSON.parse(JSON.stringify(await verifyXML("isa.xml", readFixture("ISA_EDL40/isa-edl-40p-ok.xml")))) as {
+            chargingSessions: { measurements: { values: Record<string, unknown>[] }[] }[]
+        };
+        change(record.chargingSessions[0]?.measurements[0]?.values ?? []);
+        const again   = await createTestChargy(Chargy).DetectAndConvertContentFormat([{ name: "isa.json", data: new TextEncoder().encode(JSON.stringify(record)) }]);
+        const session = IsAChargeTransparencyRecord(again) ? again.chargingSessions?.[0] : undefined;
+        expect(session?.measurements?.[0]?.values.map(value => value.result?.status)).toEqual(expected);
+        expect(session?.verificationResult?.status).not.toBe(SessionVerificationResult.ValidSignature);
+    });
+
+});
+
+describe("SML values", () => {
+
+    const value = (...bytes: number[]): unknown => readTLV(Uint8Array.from(bytes), 0);
+
+    test("are read with their sign, their length and their position", () => {
+        expect(value(0x53, 0xff, 0xfe, 9)).toEqual({ value: { kind: "int", value: -2n }, next: 3 });
+        expect(value(0x63, 0xff, 0xfe)).toEqual({ value: { kind: "uint", value: 65534n }, next: 3 });
+        // A length of two bytes: 0x12 bytes in total.
+        expect(value(0x81, 0x02, ...new Array<number>(16).fill(7))).toEqual({ value: { kind: "octet", bytes: new Uint8Array(16).fill(7) }, next: 18 });
+        expect(value(0x72, 0x01, 0x42, 1)).toEqual({ value: { kind: "list", items: [ null, { kind: "bool", value: true } ] }, next: 4 });
+    });
+
+    test.each([
+        ["nothing",                         []],
+        ["an octet string without its end", [0x05, 1]],
+        ["a length without its end",        [0x80]],
+        ["a length below its own header",   [0x80, 0x00]],
+        ["an unknown type",                 [0x22, 1]],
+        ["a list without its entries",      [0x7f, 1]],
+        ["a list of 2^28 - 1 entries",      [0xff, 0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0x0f, 1]]
+    ])("refuse %s", (_name, bytes) => {
+        expect(() => value(...bytes)).toThrow();
+    });
+
+    test("refuse 100,000 nested lists, also as a signed document", async () => {
+        const nested = new Uint8Array(100_000).fill(0x71);
+        expect(() => decodeSmlMessages(nested)).toThrow();
+        const data = Buffer.from(nested).toString("hex");
+        expect(() => parseEDL40(data)).toThrow(/No verifiable SML data/u);
+        const result = await verifyXML("nested.xml", `<values><value><signedData format="EDL_40_P">${data}</signedData><publicKey>${"00".repeat(48)}</publicKey></value></values>`);
+        expect(result).toMatchObject({ status: SessionVerificationResult.InvalidSessionFormat });
+    });
+
+    test("are refused for every truncation of a real document", () => {
+        const bytes = Buffer.from(signedData(readFixture("EDL40/edl-40-01.xml")).replace(/\s/gu, ""), "hex");
+        // The end of the signed message; only the closing message and the frame follow it.
+        const end = bytes.lastIndexOf(Buffer.from("63 1d f7".replace(/ /gu, ""), "hex"));
+        expect(end).toBeGreaterThan(200);
+        for (let length = 0; length < end; length++)
+            expect(() => parseEDL40(bytes.subarray(0, length).toString("hex")), length.toString()).toThrow();
+    });
+
+    test("leave their transport frame with the escaped bytes restored", () => {
+        const frame = (...inner: number[]): Uint8Array =>
+            Uint8Array.from([ 9, 0x1b, 0x1b, 0x1b, 0x1b, 1, 1, 1, 1, ...inner, 0x1b, 0x1b, 0x1b, 0x1b, 0x1a, 0, 1, 2 ]);
+        expect([ ...stripTransport(frame(1, 2, 3)) ]).toEqual([ 1, 2, 3 ]);
+        expect([ ...stripTransport(frame(5, ...new Array<number>(8).fill(0x1b), 6)) ]).toEqual([ 5, 0x1b, 0x1b, 0x1b, 0x1b, 6 ]);
+        expect([ ...stripTransport(Uint8Array.from([ 1, 2 ])) ]).toEqual([ 1, 2 ]);
     });
 
 });

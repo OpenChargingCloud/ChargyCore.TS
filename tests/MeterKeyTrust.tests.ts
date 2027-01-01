@@ -24,9 +24,10 @@ import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import {
     Chargy, IsAChargeTransparencyRecord, createVerificationReport, reproduceVerificationReport,
     serializeVerificationReport, parseVerificationReport, signVerificationReportCose, verifyVerificationReportCose,
-    verificationReportSchemaV2, verificationReportContextV2, type IMeterKeyTrustPolicy,
+    verificationReportSchemaV2, verificationReportContextV2, type IMeterKeyTrustPolicy, type IMeterKeySource,
     type IVerificationReport, type ISessionVerificationDimensions, type IOCMFMeasurementValue
 } from "@open-charging-cloud/chargy-core";
+import { associationFailure } from "../src/MeterKeyTrust";
 import schema from "../schemas/verification-report-v2.schema.json";
 import meta from "./fixtures/POISession/provenance.json";
 import { name, data, raw, at, start, end, spkiSha256, binding, policy } from "./meterTrustFixture";
@@ -141,6 +142,57 @@ describe("Caller-authorized meter keys", () => {
         expect(result.keyTrust).toBe("verified");
         expect(result.keyEvidence?.documents.map(d => d.sources[0]?.spkiSha256)).toEqual([spkiSha256, id]);
     });
+
+    test("refuses a policy that cannot be meant", async () => {
+        const b = binding();
+        const evidence = (change: object): IMeterKeyTrustPolicy => policy({ ...b, evidence: { ...b.evidence, ...change } });
+        expect(dimensions(await report(policy(b))).keyTrust).toBe("verified");
+        for (const wrong of [
+            { ...policy(b), evaluatedAt: -1 }, { ...policy(b), evaluatedAt: at + 0.5 }, { ...policy(b), minimumOperators: 1.5 },
+            evidence({ measurementTimes: [] }), evidence({ measurementTimes: [-1] }), evidence({ revision: -1 }),
+            evidence({ roamingNetworkOperatorId: " RNO-1" }), evidence({ roamingNetworkOperatorId: "" }), evidence({ commitId: "commit " }),
+            policy({ ...b, meterSerialNumber: meta.meterSerial + " " })
+        ]) await expect(report(wrong)).rejects.toThrow(/Invalid meter-key/);
+    });
+
+    test("a binding for another signature method does not apply", async () => {
+        expect(dimensions(await report(policy({ ...binding(), signatureMethod: "OCMF" }))).keyTrust).toBe("verified");
+        expect(dimensions(await report(policy({ ...binding(), signatureMethod: "GDF" }))).keyTrust).toBe("unsupported");
+    });
+});
+
+describe("Coverage of the readings of one document", () => {
+
+    const source = (measurementTimes: number[], operator = "A", change: Partial<IMeterKeySource> = {}): IMeterKeySource => ({
+        roamingNetworkId: "n", roamingNetworkOperatorId: operator, commitId: "c", revision: 1, treeRoot: "r", keyStatementDigest: "d",
+        historicalStatementDigest: null, attestationValidUntil: null, verifiedAt: 5, validUntil: 20, chargingStationId: "s", meterId: "m",
+        keyId: "k", spkiSha256: "a", revokedFrom: null, measurementTimes, ...change
+    });
+    const check = (minimumOperators: number, times: number[], ...sources: IMeterKeySource[]): string | undefined =>
+        associationFailure({ association: "historical-attestation", evaluatedAt: 10, minimumOperators }, times, sources);
+
+    test.each([
+        ["each reading by its own source",       undefined,             check(1, [1, 2], source([1]), source([2]))],
+        ["two operators for both",               undefined,             check(2, [1, 2], source([1, 2]), source([1, 2], "B"))],
+        ["a second operator for one only",       "insufficient-quorum", check(2, [1, 2], source([1, 2]), source([1], "B"))],
+        ["the same operator twice",              "ambiguous",           check(2, [1], source([1]), source([1]))],
+        ["a reading shown twice",                "ambiguous",           check(1, [1, 1], source([1]))],
+        ["a reading without a source",           "missing",             check(1, [1, 2], source([1]))],
+        ["no reading",                           "missing",             check(1, [])],
+        ["a quorum of nobody",                   "missing",             check(0, [1], source([1]))],
+        ["a quorum of a fraction",               "missing",             check(1.5, [1], source([1]), source([1], "B"))],
+        ["a source for an unknown instant",      "record-conflict",     check(1, [1], source([1, 2]))],
+        ["a key that cannot be read",            "unsupported",         check(1, [1], source([1], "A", { spkiSha256: null }))],
+        ["another key",                          "key-conflict",        check(1, [1, 2], source([1]), source([2], "B", { spkiSha256: "b" }))],
+        ["a source from the future",             "evidence-expired",    check(1, [1], source([1], "A", { verifiedAt: 11 }))],
+        ["a source of the past",                 "evidence-expired",    check(1, [1], source([1], "A", { validUntil: 9 }))],
+        ["an attestation that ended before",     "evidence-expired",    check(1, [1, 2], source([1, 2], "A", { attestationValidUntil: 1 }))],
+        ["revoked at the last reading",          "revoked",             check(1, [1, 2], source([1, 2], "A", { revokedFrom: 2 }))],
+        ["revoked after the last reading",       undefined,             check(1, [1, 2], source([1, 2], "A", { revokedFrom: 3 }))],
+        // For a snapshot it counts whether the key is revoked now.
+        ["a snapshot, revoked now",              "revoked",             associationFailure(
+            { association: "current-snapshot", evaluatedAt: 10, minimumOperators: 1 }, [1], [source([1], "A", { revokedFrom: 10 })])]
+    ])("%s", (_, expected, found) => { expect(found).toBe(expected); });
 });
 
 describe("Meter-key evidence on the wire", () => {

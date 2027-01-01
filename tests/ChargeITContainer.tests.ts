@@ -287,4 +287,18 @@ describe("New chargeIT container", () => {
         }
     });
 
+    test("finds a changed Alfen signature inside both chargeIT containers", async () => {
+        const payloads = readFileSync(new URL("fixtures/ALFEN/signed-negative-scale.alfen", import.meta.url), "utf8").trim().split(/\s+/u);
+        const parts    = (payloads[1] ?? "").split(";");
+        parts[5]       = (parts[5]?.startsWith("A") === true ? "B" : "A") + (parts[5] ?? "").slice(1);
+        for (const container of [valid, fixture("chargeIT-Testdata-02.chargy")])
+            for (const [second, status] of [[payloads[1], SessionVerificationResult.ValidSignature], [parts.join(";"), SessionVerificationResult.InvalidSignature]] as const) {
+                const signedMeterValues = [payloads[0], second].map(payload => ({ "@context": "ALFEN", format: "ALFEN", payload }));
+                const record = await createTestChargy(Chargy, { i18n }).DetectAndConvertContentFormat([{
+                    name: "container.chargy", data: new TextEncoder().encode(JSON.stringify({ ...container, signedMeterValues })) }]);
+                if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected a record: " + JSON.stringify(record));
+                expect(record.chargingSessions?.[0]?.verificationResult?.status).toBe(status);
+            }
+    });
+
 });

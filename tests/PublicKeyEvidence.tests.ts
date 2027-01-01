@@ -179,3 +179,91 @@ describe("Embedded CTR and PTB evidence", () => {
         expect(await reproduceVerificationReport(r, [{ name, data }], { meterKeyTrust: policy() })).toBe(false);
     });
 });
+
+describe("Which session an embedded proof belongs to", () => {
+
+    const ocmf = "https://open.charging.cloud/contexts/SessionSignatureFormats/OCMFv1.0+json";
+    const session = (id: string, more: object = {}): object => ({
+        "@id": id, "@context": ocmf, EVSEId: "E",
+        measurements: [{ energyMeterId: "M", values: [{ timestamp: "2026-06-01T10:00:00Z", value: 1 }] }], ...more
+    });
+    const wrapper = (more: object = {}): object => ({ poiEvidence: {
+        "@context": "https://open.charging.cloud/contexts/chargy/poiEvidence/v1", EVSEId: "E",
+        historicalEvidence: { "@context": "example" }, ...more
+    } });
+    const rejecting: IPublicKeyEvidenceVerifier = {
+        policySha256: "1".repeat(64), supportedContexts: ["example"],
+        async verify() { return Promise.resolve({ status: "invalid", reason: "proof-rejected" } as const); }
+    };
+    const rejected  = ["invalid-evidence", "record proof-rejected"];
+    const ambiguous = ["invalid-evidence", "record ambiguous-session"];
+    const mismatch  = ["invalid-evidence", "record wrapper-mismatch"];
+
+    test.each([
+        ["a proof of the only session",           [session("a")],               wrapper(),                                 [rejected]],
+        ["a proof for another session",           [session("a")],               wrapper({ sessionId: "b" }),               [mismatch]],
+        ["a proof for another EVSE",              [session("a")],               wrapper({ EVSEId: "F" }),                  [mismatch]],
+        ["a network that is no text",             [session("a")],               wrapper({ roamingNetworkId: 1 }),          [mismatch]],
+        ["two sessions and no name",              [session("a"), session("b")], wrapper(),                                 [ambiguous, ambiguous]],
+        ["two sessions and the name of one",      [session("a"), session("b")], wrapper({ sessionId: "b" }),               [["unsupported"], rejected]],
+        ["two sessions with the same name",       [session("a"), session("a")], wrapper({ sessionId: "a" }),               [ambiguous, ambiguous]],
+        ["a proof that is not in a list",         [session("a")],               { publicKeyEvidence: {} },                 [ambiguous]],
+        ["a list of proofs for two sessions",     [session("a"), session("b")], { publicKeyEvidence: [] },                 [ambiguous, ambiguous]],
+        ["a proof that is given as a text",       [session("a")],               { publicKeyEvidence: ['{"@context":"example"}'] }, [rejected]],
+        ["a proof of a kind nobody can check",    [session("a")],               { publicKeyEvidence: [{ "@context": "x" }] },
+            [["unsupported", "record unknown-context"]]],
+        ["proofs of a session, one no object",    [session("a", { publicKeyEvidence: [{ "@context": "example" }, 1] })], {},
+            [["invalid-evidence", "session proof-rejected", "session invalid-json"]]]
+    ])("%s", async (_, chargingSessions, more, expected) => {
+        const record = { "@context": "https://open.charging.cloud/contexts/CTR+json", "@id": "r", chargingSessions, ...more };
+        const { sessions } = await report(Buffer.from(JSON.stringify(record)), { ...policy(), verifiers: [rejecting] });
+        expect(sessions.map(({ dimensions: d }) =>
+            [d.keyTrust, ...(d.proofChecks ?? []).map(check => `${check.location} ${check.reason ?? ""}`)])).toEqual(expected);
+    });
+
+    test("one wrong proof takes away the trust that another one gives", async () => {
+        const verified = await verifyPublicKeyEvidence(raw, request, policy({ ...local, keyStatementJSON }).verifiers);
+        if (verified.status !== "verified") throw new Error(verified.reason);
+        const { bindings } = verified.meterKeyTrust;
+        const verifier: IPublicKeyEvidenceVerifier = { ...rejecting, async verify(evidence) {
+            return Promise.resolve(evidence.json.includes("wrong")
+                ? { status: "invalid", reason: "proof-rejected" } as const : { status: "verified", bindings } as const);
+        } };
+        const ctr = await new Chargy({}, ["en"]).DetectAndConvertContentFormat([{ name, data }]);
+        if (!IsAChargeTransparencyRecord(ctr)) throw new Error("Missing session");
+        const trust = async (...proofs: object[]): Promise<unknown> => {
+            const { poiEvidence: _, ...plain } = ctr as unknown as Record<string, unknown>;
+            const d = (await report(Buffer.from(JSON.stringify({ ...plain, publicKeyEvidence: proofs })),
+                                    { ...policy(), verifiers: [verifier] })).sessions[0]?.dimensions;
+            return [d?.keyTrust, ...(d?.proofChecks ?? []).map(check => check.status), d?.keyEvidence?.documents[0]?.status];
+        };
+        const good = { "@context": "example" };
+        expect(await trust(good)).toEqual(["verified", "verified", "verified"]);
+        expect(await trust(good, { ...good, wrong: true })).toEqual(["invalid-evidence", "verified", "invalid", "missing"]);
+    });
+
+    test("evidence for another EVSE is reported, not ignored", async () => {
+        const changed = JSON.parse(current.toString()) as { poiEvidence: { EVSEId: string } };
+        const read = async (): Promise<unknown> => {
+            const d = (await report(Buffer.from(JSON.stringify(changed)))).sessions[0]?.dimensions;
+            return [d?.keyTrust, d?.proofChecks?.map(check => check.reason)];
+        };
+        expect(await read()).toEqual(["missing", []]);
+        changed.poiEvidence.EVSEId = "DE*GEF*E1*2";
+        expect(await read()).toEqual(["invalid-evidence", ["wrapper-mismatch"]]);
+    });
+
+    test("refuses a verifier without a digest of its policy", async () => {
+        await expect(report(data, { ...policy(), verifiers: [{ ...rejecting, policySha256: "not a digest" }] })).rejects.toThrow(/digest/);
+    });
+
+    test("a number of witnesses is a whole number", async () => {
+        const trust = async (historical: object): Promise<unknown> => {
+            try { return (await report(data, policy({ ...local, historical }))).sessions[0]?.dimensions.keyTrust; }
+            catch { return "refused"; }
+        };
+        expect(await trust({ requirePublication: true })).toBe("verified");
+        for (const requiredWitnesses of ["1", 1.5, null, 1, -1])
+            expect(await trust({ requirePublication: true, requiredWitnesses })).not.toBe("verified");
+    });
+});

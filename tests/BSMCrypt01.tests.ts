@@ -234,4 +234,33 @@ describe("BSM numeric units and scale factors", () => {
         snapshot.additionalValues.push(structuredClone(field));
         await expectInvalidNumericInput(input);
     });
+
+    test("does not show a value that only the unsigned part of a snapshot states", async () => {
+        const input = fixture();
+        const last  = input.signedMeterValues.at(-1);
+        if (last === undefined) throw new Error("Missing test snapshot");
+        last.value.measuredValue.value = 4711;
+        const result = await verifyChargeData("bsm.json", JSON.stringify(input));
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a BSM record");
+        const session = result.chargingSessions?.[0];
+        expect(session?.measurements?.[0]?.values.map(value => value.result?.status)).toEqual([
+            VerificationResult.ValidSignature, VerificationResult.ValidationError
+        ]);
+        expect(session?.verificationResult?.status).not.toBe(SessionVerificationResult.ValidSignature);
+    });
+
+    test.each([
+        ["the value",                     { value: "4711" },              VerificationResult.InvalidMeasurement],
+        ["the value and its register",    { value: "4711", RCR: 4711 },   VerificationResult.InvalidSignature],
+        ["a free text that is a number",  { Meta2: 4711 },                VerificationResult.InvalidSignature]
+    ])("an exported BSM record does not verify with a change of: %s", async (_, change, status) => {
+        const exported = JSON.parse(JSON.stringify(await verifyChargeData("bsm.json", JSON.stringify(fixture())))) as {
+            chargingSessions: { measurements: { values: object[] }[] }[]
+        };
+        Object.assign(exported.chargingSessions[0]?.measurements[0]?.values[1] ?? {}, change);
+        const result = await verifyChargeData("exported.json", JSON.stringify(exported));
+        if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected a BSM record");
+        expect(result.chargingSessions?.[0]?.measurements?.[0]?.values[1]?.result?.status).toBe(status);
+    });
+
 });

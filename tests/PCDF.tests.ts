@@ -280,6 +280,18 @@ describe('PCDF Chargy integration', () => {
         }], session, {});
         expect(confirmation?.stationReadingMatched).toBe(true);
 
+        // Session and confirmation agree on another value, but the meter did not sign it.
+        const swapped = (text: string): string => text.replace("0012.345", "0013.345");
+        expect(swapped(original.raw)).not.toBe(original.raw);
+        for (const document of [original, { ...original, raw: swapped(original.raw), signedPayload: swapped(original.signedPayload) }]) {
+            const changed = { ...session, measurements: [{ ...measurement, values: [{ ...value, value: value.value.plus(1), pcdfDocument: document }] }] };
+            const [other] = verifyEVConfirmations([{ "@id": "confirmation", timestamp: value.timestamp, decision: "accepted",
+                stationReadingRef: { energyMeterId: measurement.energyMeterId, timestamp: value.timestamp, obis: measurement.obis,
+                    reading: "13.345 kWh", rawPayloadFormat: "PCDF", rawPayloadHash: "sha256:" + hash }
+            }], changed, {});
+            expect(other?.stationReadingMatched).toBe(false);
+        }
+
         expect(session.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
         expect(session.begin).toBe("2025-04-15T08:30:15.000Z");
         expect(session.end).toBe("2025-04-15T09:17:45.000Z");

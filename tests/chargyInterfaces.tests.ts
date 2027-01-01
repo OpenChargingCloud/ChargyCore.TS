@@ -329,6 +329,24 @@ describe('Merging charge transparency records', () => {
 
     });
 
+
+    // A time without an offset must mean the same on every computer.
+    test('compares the times of merged records as instants in UTC', () => {
+        const merged = (...times: string[]): unknown[] => {
+            const { begin, end } = makeChargy().MergeChargeTransparencyRecords(times.map((time, index) => ({
+                "@id": String(index), "@context": "https://open.charging.cloud/contexts/CTR+json", certainty: 1, begin: time, end: time })));
+            return [begin, end];
+        };
+        for (const [earlier, later] of [
+            ["2026-10-15T12:00:00+02:00", "2026-10-15T10:30:00Z"],
+            ["2026-10-15T12:00:00+02:00", "2026-10-15T11:00:00"],
+            ["2026-10-15T11:00:00",       "2026-10-15T11:00:00,500Z"],
+            ["2026-10-15T11:00:00,500",   "2026-10-15T13:00:01+02:00"]
+        ] as const) {
+            expect(merged(earlier, later)).toEqual([earlier, later]);
+            expect(merged(later, earlier)).toEqual([earlier, later]);
+        }
+    });
 });
 
 

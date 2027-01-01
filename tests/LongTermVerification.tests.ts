@@ -28,6 +28,7 @@ import {
 } from "@open-charging-cloud/chargy-core";
 import bindings from "./fixtures/VerificationReport/historical.key-policy.json";
 import { decodeEvidenceArchive, encodeEvidenceArchive } from "../src/EvidenceArchive";
+import { PolicyTimeline } from "../src/LongTermPolicy";
 import { evidenceTimestampContentType } from "../src/EvidenceTimestamps";
 import { signEvidencePayload } from "../src/VerificationReportCose";
 
@@ -210,5 +211,46 @@ describe("Offline long-term evidence", () => {
             ...options,
             policy: { ...policy, algorithms: [{ algorithm: null as unknown as string, validFrom: 0, deprecatedFrom: null, forbiddenFrom: null }] }
         })).rejects.toThrow(/Invalid or duplicate algorithm timeline/);
+    });
+});
+
+describe("Algorithm and key histories", () => {
+
+    const keyId = "0".repeat(64);
+    const rules = { id: "policy", version: 1,
+        algorithms: [{ algorithm: "ES384", validFrom: 10, deprecatedFrom: 20, forbiddenFrom: 30 }],
+        keys: [{ keyId, validFrom: 10, validUntil: 40, revokedFrom: 35, checkedThrough: 25 }] };
+
+    test("a status changes exactly at its instant", () => {
+        const timeline = new PolicyTimeline(rules);
+        for (const [at, algorithm, keyStatus] of [
+            [ 9, "forbidden",  "notYetValid"], [10, "acceptable", "valid"], [19, "acceptable", "valid"], [20, "deprecated", "valid"],
+            [25, "deprecated", "valid"],       [26, "deprecated", "stale"], [29, "deprecated", "stale"], [30, "forbidden",  "stale"],
+            [34, "forbidden",  "stale"],       [35, "forbidden",  "revoked"], [40, "forbidden", "revoked"]
+        ] as const) expect(timeline.assess("ES384", keyId, at)).toEqual({ at, algorithm, key: keyStatus });
+        const { revokedFrom: _, ...unrevoked } = { ...rules.keys[0], keyId, validFrom: 10, validUntil: 40, checkedThrough: 50 };
+        expect([39, 40].map(at => new PolicyTimeline({ ...rules, keys: [{ ...unrevoked, revokedFrom: null }] }).assess("ES384", keyId, at).key)).
+            toEqual(["valid", "expired"]);
+        expect(timeline.assess("ES256", null, 15)).toEqual({ at: 15, algorithm: "unknown", key: "unknown" });
+        // The evidence itself can revoke a key that the policy does not know.
+        expect([14, 15].map(at => timeline.assess("ES384", null, at, 15).key)).toEqual(["unknown", "revoked"]);
+    });
+
+    test.each([
+        ["a blank id",                                   { id: " " }],
+        ["version 0",                                    { version: 0 }],
+        ["a further member",                             { more: 1 }],
+        ["no keys",                                      { keys: null }],
+        ["an algorithm without a name",                  { algorithms: [{ ...rules.algorithms[0], algorithm: "" }] }],
+        ["an algorithm valid after its deprecation",     { algorithms: [{ ...rules.algorithms[0], validFrom: 21 }] }],
+        ["an algorithm forbidden before its deprecation", { algorithms: [{ ...rules.algorithms[0], forbiddenFrom: 19 }] }],
+        ["a negative instant",                           { algorithms: [{ ...rules.algorithms[0], deprecatedFrom: -1 }] }],
+        ["the same algorithm twice",                     { algorithms: [rules.algorithms[0], rules.algorithms[0]] }],
+        ["a key that is never valid",                    { keys: [{ ...rules.keys[0], validUntil: 10 }] }],
+        ["a key id in upper case",                       { keys: [{ ...rules.keys[0], keyId: "A".repeat(64) }] }],
+        ["a key without a history",                      { keys: [{}] }]
+    ])("refuses %s", (_, change) => {
+        expect(() => new PolicyTimeline(rules)).not.toThrow();
+        expect(() => new PolicyTimeline({ ...rules, ...change } as unknown as ILongTermPolicy)).toThrow();
     });
 });

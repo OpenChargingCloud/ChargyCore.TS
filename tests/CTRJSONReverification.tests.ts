@@ -5,7 +5,7 @@ import {
     SessionVerificationResult,
     VerificationResult
 } from "@open-charging-cloud/chargy-core";
-import type { IChargeTransparencyRecord } from "@open-charging-cloud/chargy-core";
+import type { IChargeTransparencyRecord, IValidationRules } from "@open-charging-cloud/chargy-core";
 import { verifyChargeData } from "./testHelper";
 
 // A record that an application verified, exported as CTR JSON and later reads
@@ -307,6 +307,51 @@ describe("chargeIT EMH records read again as CTR JSON", () => {
         for (const reading of exportedReadings(exported)) delete reading["emhUnit"];
         const again = await importRecord("exported.json", JSON.stringify(exported));
         expect(sessionStatus(again)).toBe(SessionVerificationResult.ValidSignature);
+    });
+
+});
+
+describe("What a file states about an earlier import", () => {
+
+    const example = async (): Promise<JSONObject> =>
+        exportRecord(await importRecord("ptb-ocmf-testdata-01.json", readFixture("PTBContainer/ptb-ocmf-testdata-01.json")));
+
+    test("keeps stored errors and warnings without taking them for a verdict", async () => {
+        const exported = await example();
+        exported["errors"]   = [{ level: "medium", message: { en: "Unreadable", de: "Unlesbar" }, code: "Some_Code", details: "line 4" }];
+        exported["warnings"] = [{ level: "high", message: { en: "Suspicious" } }];
+        const again = await importRecord("exported.json", JSON.stringify(exported));
+        const twice = await importRecord("exported.json", JSON.stringify(exportRecord(again)));
+        for (const record of [again, twice]) {
+            expect(record.errors).toEqual(exported["errors"]);
+            expect(record.warnings).toEqual(exported["warnings"]);
+            expect(sessionStatus(record)).toBe(SessionVerificationResult.ValidSignature);
+        }
+    });
+
+    test("a stored warning does not replace the one of this import", async () => {
+        const rules  = { chargingSession: { totalEnergy: { rule: [">=", "648.4", "Wh"], level: "low" } } } as unknown as IValidationRules;
+        const verify = async (name: string, data: string): Promise<IChargeTransparencyRecord> => {
+            const record = await verifyChargeData(name, data, undefined, rules);
+            if (!IsAChargeTransparencyRecord(record)) throw new Error("Expected a charge transparency record");
+            return record;
+        };
+        const record = await verify("a.chargy", readFixture("chargeIT/chargeIT-Testdata-02.chargy"));
+        const again  = await verify("again.json", JSON.stringify(record));
+        expect(sessionStatus(record)).toBe(SessionVerificationResult.InplausibleMeasurement);
+        expect(record.warnings).toHaveLength(1);
+        expect(again.warnings).toHaveLength(2);
+    });
+
+    test("BSM readings that contradict each other do not become valid by an export", async () => {
+        const original = JSON.parse(readFixture("chargeIT/bsm/bsm-ws36a-good.json")) as { signedMeterValues: unknown[] };
+        original.signedMeterValues.splice(1, 0, structuredClone(original.signedMeterValues[0]));
+        const record = await importRecord("repeated.json", JSON.stringify(original));
+        const again  = await importRecord("exported.json", JSON.stringify(exportRecord(record)));
+        expect(readingStatuses(record)).toContain(VerificationResult.ValidationError);
+        expect(readingStatuses(again)).toEqual(readingStatuses(record));
+        expect(sessionStatus(again)).toBe(sessionStatus(record));
+        expect(sessionStatus(again)).not.toBe(SessionVerificationResult.ValidSignature);
     });
 
 });

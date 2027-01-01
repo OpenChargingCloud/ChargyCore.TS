@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test, vi } from "vitest";
 
-import type {
-    IFileInfo
+import {
+    VerificationResult,
+    type IFileInfo
 } from "../src/interfaces/chargyInterfaces";
 import { Chargy } from "../src/chargy";
 import { IsAChargeTransparencyRecord } from "../src/interfaces/IChargeTransparencyRecord";
@@ -540,6 +541,56 @@ describe("Charge Transparency LiveLink", () => {
         // session keep their own reasons.
         expect(readingsOf(documents[0] ?? "")).toEqual([ "B" ]);
         expect(readingsOf(documents[documents.length - 1] ?? "")).toEqual([ "B", "E" ]);
+
+    });
+
+
+    // The station signs the start and the end, the operator everything in between.
+    test("no single key of a live link verifies the whole session", async () => {
+
+        interface Keys { publicKeys: unknown[] }
+        const count = async (edit: (operator: Keys, meter: Keys) => void): Promise<[number, number]> => {
+            const liveLink = structuredClone(readLiveLink("ChargeTransparencyLive/ChargeTransparencyLiveLink_1.json")) as unknown as
+                { chargingStationOperator: Keys; chargingStation: { EVSE: { energyMeter: Keys } } };
+            edit(liveLink.chargingStationOperator, liveLink.chargingStation.EVSE.energyMeter);
+            const ctr = await createTestChargy(Chargy, { i18n: coreI18n }).TryToParseLiveLinkMeterValues(liveLink as unknown as IChargeTransparencyLiveLink);
+            const values = ctr?.chargingSessions?.[0]?.measurements?.[0]?.values ?? [];
+            return [values.filter(value => value.result?.status === VerificationResult.ValidSignature).length, values.length];
+        };
+
+        const [both, all] = await count(() => undefined);
+        expect(both).toBe(all);
+        // The order in which the keys are given decides nothing.
+        expect(await count((operator, meter) => { [operator.publicKeys, meter.publicKeys] = [meter.publicKeys, operator.publicKeys]; })).toEqual([all, all]);
+        const [byMeter]    = await count(operator => { operator.publicKeys = []; });
+        const [byOperator] = await count((_, meter) => { meter.publicKeys = []; });
+        expect(byMeter).toBe(3);
+        expect(byOperator).toBe(all - byMeter);
+
+    });
+
+    test("meter values in a format nobody reads do not cost the live link", async () => {
+
+        const liveLink = structuredClone(readLiveLink("ChargeTransparencyLive/ChargeTransparencyLiveLink_1.json"));
+        Object.assign(liveLink.signedMeterValues ?? {}, { encodings: ["SomeFutureFormat", "plain"] });
+        const chargy = createTestChargy(Chargy, { i18n: coreI18n });
+        const result = await chargy.DetectAndConvertContentFormat([{ name: "link.json", data: new TextEncoder().encode(JSON.stringify(liveLink)) }]);
+        if (!IsAChargeTransparencyLiveLink(result)) throw new Error("Expected a live link");
+        expect(await chargy.TryToParseLiveLinkMeterValues(result)).toBeUndefined();
+        expect(result.liveTransports).toHaveLength(3);
+
+    });
+
+    // The signatures cover the whole document, also what nobody here models.
+    test("a live link that was read and stored is the same document", async () => {
+
+        const name     = "ChargeTransparencyLive/ChargeTransparencyLiveLink_1.json";
+        const original = { ...parseJSONRecord(readFixture(name)), somethingNew: { a: [1, null] } };
+        const result   = await createTestChargy(Chargy, { i18n: coreI18n }).DetectAndConvertContentFormat([{
+            name: "link.json", data: new TextEncoder().encode(JSON.stringify(original)) }]);
+        expect(IsAChargeTransparencyLiveLink(result)).toBe(true);
+        // Only what the verification found out is added.
+        expect(JSON.parse(JSON.stringify(result))).toMatchObject(original);
 
     });
 

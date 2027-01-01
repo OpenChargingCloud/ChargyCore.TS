@@ -94,6 +94,13 @@ const phenomena: [string, Change][] = [
 ];
 const scaled: [string, Change] =
     ["a flag that drops the scale",  (measurement): void => { measurement["alreadyScaled"] = true; }];
+const noFlag: [string, Change] =
+    ["a flag that is no boolean",    (measurement): void => { measurement["alreadyScaled"] = "true"; }];
+const numbers: [string, Change][] = [
+    ["a scale that is no integer",   (measurement): void => { measurement["scale"] = Number(measurement["scale"] ?? 0) + 0.4; }],
+    ["a scale that is a text",       (measurement): void => { measurement["scale"] = String(Number(measurement["scale"] ?? 0)); }],
+    ["a scale of 2^32",              (measurement): void => { measurement["scale"] = 2 ** 32; }]
+];
 const wraps = (field: string, bits: number): [string, Change] =>
     [`${field} + 2^${String(bits)}`, (_, readings): void => { add(last(readings), field, 2 ** bits); }];
 const wrappedTime: [string, Change] =
@@ -102,7 +109,9 @@ const wrappedTime: [string, Change] =
     }];
 
 const changes: Record<Format, [string, Change][]> = {
-    Alfen: [ ...common, unit, ...phenomena, scaled, wraps("secondsIndex", 32), wraps("paginationId", 32), wrappedTime,
+    Alfen: [ ...common, unit, ...phenomena, scaled, noFlag, ...numbers, wraps("secondsIndex", 32), wraps("paginationId", 32), wrappedTime,
+        ["the unit code + 2^16",     (measurement): void => { add(measurement, "unitEncoded", 65536); }],
+        ["another adapter",          (measurement): void => { measurement["adapterId"] = "00".repeat(10); }],
         ["the unit code + 256",      (measurement): void => { add(measurement, "unitEncoded", 256); }],
         ["a unit code that is a text", (measurement): void => { measurement["unitEncoded"] = "30"; measurement["unit"] = "MW"; }],
         ["the scale + 256",          (measurement): void => { add(measurement, "scale", 256); }],
@@ -113,7 +122,7 @@ const changes: Record<Format, [string, Change][]> = {
         ["a longer meter id",        renameMeter(id => id + "FF")],
         ["a letter after the meter id", renameMeter(id => id + "x")]
     ],
-    BSM: [ ...common, unit, ["a phenomenon in no array", phenomena[1]?.[1] ?? ((): void => undefined)], scaled, wrappedTime,
+    BSM: [ ...common, unit, ["a phenomenon in no array", phenomena[1]?.[1] ?? ((): void => undefined)], scaled, noFlag, ...numbers, wrappedTime,
         ...["Typ", "RCR", "TotWhImp", "RCnt", "OS", "Epoch", "EpochSetCnt", "EpochSetOS", "DI", "DO", "Evt", "W", "TZO"].map(field => wraps(field, 32)),
         ["RCR and the value + 2^32", (_, readings): void => { add(last(readings), "RCR", 2 ** 32); add(last(readings), "value", 2 ** 32); }],
         ["Epoch and the time + 2^32", (_, readings): void => {
@@ -129,6 +138,8 @@ const changes: Record<Format, [string, Change][]> = {
         ["the unit of the total register",  (measurement): void => { phenomenon(measurement, 1)["unit"] = "kWh"; }],
         ["the scale of the total register", (measurement): void => { phenomenon(measurement, 1)["scale"] = 3; }],
         ["the order of the phenomena",      (measurement): void => { (measurement["phenomena"] as unknown[]).reverse(); }],
+        ["an entry that is no phenomenon",  (measurement): void => { (measurement["phenomena"] as unknown[]).push("x"); }],
+        ["the scale factor + 2^32",         (_, readings): void => { add(last(readings), "RCR_SF", 2 ** 32); }],
         ["the scale factor + 256",          (_, readings): void => { add(last(readings), "RCR_SF", 256); }],
         // The signed meter id is MA1. All other places, the key included, can be renamed together.
         ["the meter except its signed id", (measurement, readings, session, record): void => {
@@ -139,34 +150,37 @@ const changes: Record<Format, [string, Change][]> = {
         ["the unit of RCR",                 (_, readings): void => { last(readings)["RCR_Unit"] = "kWh"; }],
         ["the unit of the power",           (_, readings): void => { last(readings)["W_Unit"] = "kW"; }]
     ],
-    ChargePoint: [ ...common, unit, ...phenomena, scaled, wrappedTime,
+    ChargePoint: [ ...common, unit, ...phenomena, scaled, noFlag, ...numbers, wrappedTime,
         ["the first value",          (_, readings): void => { add(readings[0] ?? {}, "value", -10); }],
         ["an additional reading",    (_, readings): void => { readings.push({ ...last(readings) }); }],
         ["the order of the readings", (_, readings): void => { readings.reverse(); }],
         ["no unit",                  (measurement): void => { delete measurement["unit"]; }]
     ],
-    EDL: [ ...common, unit, ...phenomena, scaled, wraps("secondsIndex", 32), wrappedTime ],
-    EDL40: [ ...common, unit, ...phenomena,
+    EDL: [ ...common, unit, ...phenomena, scaled, noFlag, ...numbers, wraps("secondsIndex", 32), wrappedTime ],
+    EDL40: [ ...common, unit, ...phenomena, ...numbers,
+        ["the public key",           (measurement): void => { measurement["publicKey"] = "00"; }],
         ["the unit code",            (measurement): void => { measurement["unitEncoded"] = 22; }],
         ["the server id",            (measurement): void => { measurement["serverId"] = "00".repeat(10); }],
         ["no flag for the scaled value", (measurement): void => { delete measurement["alreadyScaled"]; }]
     ],
-    EMH: [ ...common, unit, ...phenomena, scaled, wraps("secondsIndex", 32), wrappedTime,
+    EMH: [ ...common, unit, ...phenomena, scaled, noFlag, ...numbers, wraps("secondsIndex", 32), wrappedTime,
         ["a unit of no energy",      (measurement): void => { measurement["unit"] = "xyz"; }],
         ["a unit that is no text",   (measurement): void => { measurement["unit"] = 5; }],
+        ["a unit code that is a text", (measurement): void => { measurement["unitEncoded"] = "30"; }],
+        ["another status beside the signed", (_, readings): void => { last(readings)["statusMeter"] = last(readings)["infoStatus"]; last(readings)["infoStatus"] = "00"; }],
         ["the unit of a reading",    (_, readings): void => { (last(readings)["emhUnit"] as JSONObject)["unit"] = "kWh"; }],
         ["text after the OBIS code", (measurement): void => { append(measurement, "obis", "x"); }],
         ["a longer pagination",      (_, readings): void => { append(last(readings), "paginationId", "F"); }],
         ["a longer meter id",        renameMeter(id => id + "FF")]
     ],
-    Mennekes: [ ...common, unit, ...phenomena, scaled, wraps("secondsIndex", 32), wraps("paginationId", 32), wrappedTime,
+    Mennekes: [ ...common, unit, ...phenomena, scaled, noFlag, ...numbers, wraps("secondsIndex", 32), wraps("paginationId", 32), wrappedTime,
         ["the unit code",            (measurement): void => { measurement["unitEncoded"] = 22; }],
         ["the scale + 256",          (measurement): void => { add(measurement, "scale", 256); }],
         ["the meter status shown",   (_, readings): void => { last(readings)["statusMeter"] = "1"; }],
         ["the logbook index shown",  (_, readings): void => { last(readings)["logBookIndex"] = "1"; }],
         ["the event counter + 2^16", (_, readings): void => { for (const reading of readings) { add(reading, "eventCounter", 65536); add(reading, "logBookIndex", 65536); } }]
     ],
-    OCMF: [ ...common, unit, ...phenomena,
+    OCMF: [ ...common, unit, ...phenomena, ...numbers,
         // The last reading had no result, and the session took over that of the reading before.
         ["a value without its signed document", (_, readings): void => { add(last(readings), "value", 500); delete last(readings)["ocmfDocument"]; }],
         ["a value without its signed text",     (_, readings): void => { add(last(readings), "value", 500); delete (last(readings)["ocmfDocument"] as JSONObject)["raw"]; }],
@@ -176,8 +190,7 @@ const changes: Record<Format, [string, Change][]> = {
         }],
         ["a public key that is no text",        (_, readings): void => { ((last(readings)["ocmfDocument"] as JSONObject)["publicKey"] as JSONObject)["value"] = 5; }]
     ],
-    PCDF: [ ...common, unit, ...phenomena
-    ]
+    PCDF: [ ...common, unit, ...phenomena, ...numbers ]
 };
 
 describe.each(Object.keys(formats) as Format[])("A tampered %s record", format => {
@@ -272,11 +285,81 @@ describe("A tampered record", () => {
 
 });
 
+describe("Entries and fields of another type", () => {
+
+    const all = Object.keys(formats) as Format[];
+
+    // The status of the session, or that of the whole file where it is refused as no record.
+    const outcome = async (format: Format, change: Change): Promise<unknown> => {
+        const record      = JSON.parse(await exported(format)) as JSONObject;
+        const session     = (record["chargingSessions"] as JSONObject[])[0] ?? {};
+        const measurement = (session["measurements"] as JSONObject[])[0] ?? {};
+        change(measurement, measurement["values"] as JSONObject[], session, record);
+        const result      = await verifyChargeData("changed.chargy", JSON.stringify(record), "application/json");
+        return IsAChargeTransparencyRecord(result) ? statusOf(result) : (result as { status?: unknown }).status;
+    };
+
+    // They cannot be verified, but a report and the energy calculation would find them in the record all the same.
+    const entries: [string, Change][] = [
+        ["a reading without a timestamp",       (_, readings): void => { readings.push({ value: 999999 }); }],
+        ["a reading without a value",           (_, readings): void => { readings.push({ timestamp: "2030-01-01T00:00:00Z" }); }],
+        ["a reading that is no object",         (_, readings): void => { (readings as unknown[]).push(999999); }],
+        ["a measurement that is no object",     (_measurement, _readings, session): void => { (session["measurements"] as unknown[]).unshift("none"); }]
+    ];
+
+    test.each(all.flatMap(format => entries.map(([name, change]) => [format, name, change] as const)))(
+        "a %s record does not stay valid with %s", async (format, _, change) => {
+            const status = await outcome(format, change);
+            expect(status).toBeTypeOf("string");
+            expect(status).not.toBe(SessionVerificationResult.ValidSignature);
+        });
+
+    const otherTypes = ["{}", "[]", "1e19", "1e300", "true"] as const;
+
+    test.each(all.flatMap(format => (["value", "meterId"] as const).map(field => [format, field] as const)))(
+        "a %s record refuses a %s of another type", async (format, field) => {
+            for (const value of otherTypes)
+                expect(statusOf(await changed(format, (_, readings, session) => {
+                    (field === "value" ? last(readings) : session)[field] = JSON.parse(value) as unknown;
+                })), value).not.toBe(SessionVerificationResult.ValidSignature);
+        });
+
+    test.each((["Alfen", "BSM", "EMH", "Mennekes", "OCMF"] as const).flatMap(format =>
+        (["scale", "unit", "unitEncoded", "obis", "energyMeterId"] as const).map(field => [format, field] as const)))(
+        "a %s record answers a %s of another type with a status", async (format, field) => {
+            for (const value of ["null", "{}", "[]", "1e19", "true"]) {
+                const status = statusOf(await changed(format, measurement => { measurement[field] = JSON.parse(value) as unknown; }));
+                expect(status, value).toBeTypeOf("string");
+                // A missing field is no contradiction, and an OCMF document signs the unit itself and no code.
+                if (value !== "null" && !(format === "OCMF" && field === "unitEncoded"))
+                    expect(status, value).not.toBe(SessionVerificationResult.ValidSignature);
+            }
+        });
+
+    test.each([[null, true], ["Wh", true], ["MW", false], ["xyz", false]] as const)(
+        "compares the unit %s with an Alfen unit code written as a text", async (shown, valid) => {
+            const record = await changed("Alfen", measurement => { measurement["unitEncoded"] = "30"; measurement["unit"] = shown; });
+            expect(statusOf(record) === SessionVerificationResult.ValidSignature).toBe(valid);
+        });
+
+    test("reads the contract of an EDL40 session from the signed data", async () => {
+        const original = JSON.parse(await exported("EDL40")) as IChargeTransparencyRecord;
+        const contract = (record: IChargeTransparencyRecord): unknown[] => (record.chargingSessions?.[0]?.measurements?.[0]?.values ?? []).
+            map(value => (value as unknown as Record<string, JSONObject>)["edl40Document"]?.["contractId"]);
+        const record = await changed("EDL40", (_measurement, readings) => {
+            for (const reading of readings) (reading["edl40Document"] as JSONObject)["contractId"] = "FORGED";
+        });
+        expect(contract(original).every(id => typeof id === "string" && id !== "FORGED")).toBe(true);
+        expect(contract(record)).toEqual(contract(original));
+    });
+
+});
+
 describe("Signed fields", () => {
 
     test("hold a number only within their width", () => {
         expect([0, 255, "255"].every(value => fitsUnsigned(value, 8))).toBe(true);
-        expect([-1, 256, 1.5, NaN, null, undefined, "1x", "-1", ""].some(value => fitsUnsigned(value, 8))).toBe(false);
+        expect([-1, 256, 1.5, NaN, null, undefined, "1x", "-1", "", " 1", "+1", "1.0", true].some(value => fitsUnsigned(value, 8))).toBe(false);
         expect([-128, 0, 127].every(value => fitsSigned(value, 8))).toBe(true);
         expect([-129, 128, 0.5, NaN, "1", null].some(value => fitsSigned(value, 8))).toBe(false);
     });
@@ -295,7 +378,7 @@ describe("Signed fields", () => {
 
     test("hold an OBIS code only as a whole", () => {
         expect(["1-0:1.8.0*255", "1.8.0", "128.8.0"].every(isWholeOBIS)).toBe(true);
-        expect(["1-0:1.8.0*256", "x1-0:1.8.0", "1-0:1.8.0*255x", "", undefined].some(isWholeOBIS)).toBe(false);
+        expect(["1-0:1.8.0*256", "x1-0:1.8.0", "1-0:1.8.0*255x", "1-0:1.8.0\n", "1.8.0*99999999999999999999", "1.8.0*\u0660", "", undefined].some(isWholeOBIS)).toBe(false);
     });
 
     test("name the unit of their code", () => {

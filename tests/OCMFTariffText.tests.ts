@@ -3,6 +3,7 @@ import {
     OCMFBonnTariffParseError,
     ocmfBonnTariffToChargingTariff,
     parseOCMFBonnTariffText,
+    parseOCMFBonnTariffTexts,
     tryParseOCMFBonnTariffText,
     type IOCMFBonnTariff
 } from '../src/OCMF_BET_TariffTextExtension';
@@ -141,6 +142,22 @@ describe("BET OCMF Tariff Text Extension", () => {
         expect(() => parseOCMFBonnTariffText("003;EUR;-1;20")).toThrow(OCMFBonnTariffParseError);
         expect(tryParseOCMFBonnTariffText("ordinary free-form tariff text")).toBeUndefined();
 
+    });
+
+
+    test.each(["+1", "01", ".5", "1.", "1e3", "1,5", " 1", "1 ", "", "0x1", "NaN", "Infinity"])("a price is no number when it is written as '%s'", price => {
+        const text = (fee: string): string => `001;EUR;0;${fee};0;0`;
+        expect(tryParseOCMFBonnTariffText(text("35.5"))).toMatchObject({ energyFeeCentsPerKWh: 35.5 });
+        expect(tryParseOCMFBonnTariffText(text(price))).toBeUndefined();
+    });
+
+    test("reads the tariffs of a session whose tariff changed, in their order", () => {
+        const fees = (text: string): unknown[] => parseOCMFBonnTariffTexts(text).map(tariff =>
+            "energyFeeCentsPerKWh" in tariff ? tariff.energyFeeCentsPerKWh : undefined);
+        expect(fees("001;EUR;0;35;0;0|001;EUR;0;25;0;0|001;EUR;0;35;0;0")).toEqual([35, 25, 35]);
+        expect(fees("002;EUR;0;35;10")).toEqual([35]);
+        for (const text of ["001;EUR;0;35;0;0|", "|001;EUR;0;35;0;0", "001;EUR;0;35;0;0||001;EUR;0;25;0;0", "001;EUR;0;35;0;0|other"])
+            expect(() => parseOCMFBonnTariffTexts(text)).toThrow(OCMFBonnTariffParseError);
     });
 
 });

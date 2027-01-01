@@ -134,6 +134,31 @@ describe("Signatures over a whole document", () => {
 
     });
 
+    test("gives every kind of failure its own status", () => {
+
+        for (const [property, value, expected] of [
+            ["keyId",      "00".repeat(32),                                          "unknownPublicKey"],
+            ["algorithm",  "ECDSA-brainpoolP256r1-SHA256",                           "unsupportedAlgorithm"],
+            ["signedData", { encodings: ["JSON", "UTF-8"] },                         "unsupportedAlgorithm"],
+            ["signedData", { excludedProperties: ["signatures", "description"] },    "invalidSignature"],
+            ["value",      "00".repeat(7),                                           "malformed"],
+            ["encodings",  ["base58"],                                               "malformed"],
+            ["encodings",  [],                                                       "malformed"]
+        ] as const) {
+            const document = readDocument(signedLiveLink);
+            (document["signatures"] as JSONObject[])[0] = { ...(document["signatures"] as JSONObject[])[0], [property]: value };
+            const result = verifyDocumentSignatures(document);
+            expect(result.signatures.map(signature => signature.status), property).toEqual([expected, "validSignature"]);
+            expect(result.status).toBe("someValid");
+        }
+
+        const reversed = readDocument(signedLiveLink);
+        (reversed["signatures"] as unknown[]).reverse();
+        expect(verifyDocumentSignatures(reversed).status).toBe("allValid");
+        expect(verifyDocumentSignatures({ signatures: "none" }).status).toBe("unsigned");
+
+    });
+
     test("mixes outcomes when only one signature is broken", () => {
 
         const document   = readDocument(signedLiveLink);

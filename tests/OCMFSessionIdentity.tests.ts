@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 
-import { verifyChargeData } from "./testHelper";
-import { IsAChargeTransparencyRecord } from "@open-charging-cloud/chargy-core";
+import { verifyChargeData, verifyChargeDataFiles } from "./testHelper";
+import { IsAChargeTransparencyRecord, VerificationResult } from "@open-charging-cloud/chargy-core";
 import type { IChargeTransparencyRecord } from "@open-charging-cloud/chargy-core";
 
 const currentDirectory = fileURLToPath(new URL(".", import.meta.url));
@@ -115,6 +115,30 @@ describe("OCMF session identity", () => {
         expect(ctr.begin).toBe(session?.begin);
         expect(ctr.end).toBe(session?.end);
         expect(ctr.begin).not.toBe("?");
+
+    });
+
+
+    // The signature covers the payload character for character, the id does not.
+    test("keeps the id when the payload is formatted differently, but not the signature", async () => {
+
+        const original    = readFixture("OCMF", "OCMF-Testdata-01.ocmf").trim();
+        const parts       = original.split("|");
+        expect(parts).toHaveLength(3);
+        const reformatted = [parts[0], JSON.stringify(JSON.parse(parts[1] ?? ""), undefined, 4), parts[2]].join("|");
+        expect(reformatted).not.toBe(original);
+
+        const key  = { name: "OCMF-Testdata-01_publicKey.txt", data: new TextEncoder().encode(readFixture("OCMF", "OCMF-Testdata-01_publicKey.txt")) };
+        const read = async (text: string): Promise<[unknown, unknown]> => {
+            const result = await verifyChargeDataFiles([{ name: "OCMF-Testdata-01.ocmf", data: new TextEncoder().encode(text) }, key]);
+            if (!IsAChargeTransparencyRecord(result)) throw new Error("Did not parse into a charge transparency record!");
+            const session = result.chargingSessions?.[0];
+            return [session?.["@id"], session?.measurements?.[0]?.values[0]?.result?.status];
+        };
+
+        const [id, status] = await read(original);
+        expect(status).toBe(VerificationResult.ValidSignature);
+        expect(await read(reformatted)).toEqual([id, VerificationResult.InvalidSignature]);
 
     });
 

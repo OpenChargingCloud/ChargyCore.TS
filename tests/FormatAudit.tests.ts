@@ -258,3 +258,46 @@ test("GDF validates authorization width and the evidence shown for malformed inp
     expect((await method.VerifyChargingSession(session)).status).toBe(S.InvalidSignature);
     expect(first.result?.status).toBe(V.InvalidMeasurement);
 });
+
+test("EDL authorization must be the complete binary field", async () => {
+    const exported = JSON.parse(JSON.stringify(await imported(xml))) as { chargingSessions: { authorizationStart: { "@id": string } }[] };
+    const session  = exported.chargingSessions[0];
+    const signedId = session?.authorizationStart["@id"] ?? "";
+    expect(signedId).toHaveLength(256);
+    const verdict = async (id: string): Promise<(string | undefined)[]> => {
+        Object.assign(session?.authorizationStart ?? {}, { "@id": id });
+        const again = (await imported(JSON.stringify(exported))).chargingSessions?.[0];
+        return [again?.verificationResult?.status, again?.measurements?.[0]?.values[0]?.result?.status];
+    };
+    expect(await verdict(signedId)).toEqual([S.ValidSignature, V.ValidSignature]);
+    // A shorter one is refused instead of being padded.
+    for (const id of ["ab12", signedId.slice(0, -2), signedId + "00"]) {
+        const [status, reading] = await verdict(id);
+        expect(status).not.toBe(S.ValidSignature);
+        expect(reading).toBe(V.InvalidMeasurement);
+    }
+});
+
+test("GDF refuses an authorization 2^32 s later and another meter of the session", async () => {
+    for (const change of [
+        (session: IChargingSession): void => { session.meterId = "METER12346"; },
+        (session: IChargingSession): void => {
+            const start = session.authorizationStart;
+            if (start?.timestamp !== undefined) start.timestamp = new Date(Date.parse(start.timestamp) + 2 ** 32 * 1000).toISOString();
+        }
+    ]) {
+        const { method, session, first } = gdf();
+        expect((await method.VerifyChargingSession(session)).status).toBe(S.ValidSignature);
+        change(session);
+        expect((await method.VerifyChargingSession(session)).status).toBe(S.InvalidSignature);
+        expect(first.result?.status).not.toBe(V.ValidSignature);
+    }
+});
+
+test("OCPI refuses a second document of another user", async () => {
+    const user  = /"ID":"([^"]+)"/u.exec(ptb.ocmfEnd)?.[1] ?? "";
+    const other = ptb.ocmfEnd.replace(`"ID":"${user}"`, `"ID":"${user}X"`);
+    expect(user).not.toBe("");
+    expect(IsAChargeTransparencyRecord(await parse(signed(ptb.ocmfBegin, ptb.ocmfEnd)))).toBe(true);
+    expect(await parse(signed(ptb.ocmfBegin, other))).toMatchObject({ status: S.InvalidSessionFormat });
+});

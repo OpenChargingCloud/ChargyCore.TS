@@ -38,7 +38,9 @@ import {
     verifyEVObjectCose,
     verifySessionEVData,
     type IChargeTransparencyRecord,
-    type IEVConfirmation
+    type IChargingSession,
+    type IEVConfirmation,
+    type JSONObject
 } from "../src/index";
 import coreI18n from "../i18n.json";
 import { createTestChargy } from "./chargyTestRuntime";
@@ -421,6 +423,131 @@ describe("CTR-EV Frozen Golden Fixtures & Targeted Branch Coverage", () => {
             details: "Unsigned interval estimate: estimatedCableLoss" });
         expect(inflated?.findings).toContainEqual(expect.objectContaining({
             code: "RECONCILIATION_STATION_UNCERTAINTY_UNSIGNED", severity: "informational" }));
+
+    });
+
+
+    it("finds every changed byte and every truncation of a countersigned confirmation", () => {
+
+        const message = new Uint8Array(readFileSync(path.join(fixturesDir, "confirmation-countersigned.cose")));
+        const keys    = loadJsonFixture("confirmation-countersigned.keys.json") as { evPublicKeyCborHex: string; stationPublicKeyCborHex: string };
+        const vehicle = CoseKey.parse(hexToBytes(keys.evPublicKeyCborHex));
+        const station = CoseKey.parse(hexToBytes(keys.stationPublicKeyCborHex));
+        const accepts = (bytes: Uint8Array, key: CoseKey, counterKey: CoseKey): boolean => {
+            try {
+                const result = verifyEVObjectCose(bytes, key, counterKey);
+                return result.verified && result.countersignatureVerified === true;
+            } catch { return false; }
+        };
+
+        expect(accepts(message, vehicle, station)).toBe(true);
+        expect(accepts(message, vehicle, vehicle)).toBe(false);
+        expect(accepts(message, station, vehicle)).toBe(false);
+
+        const undetected: string[] = [];
+        for (let index = 0; index < message.length; index++) {
+            const damaged = Uint8Array.from(message);
+            damaged[index] = (damaged[index] ?? 0) ^ 1;
+            if (accepts(damaged, vehicle, station)) undetected.push(`byte ${index.toString()}`);
+            if (accepts(message.subarray(0, index), vehicle, station)) undetected.push(`length ${index.toString()}`);
+        }
+        expect(undetected).toEqual([]);
+
+    });
+
+    // A file may contain anything. Nothing in it may end the import, and a broken part never counts as a checked one.
+    it.each(["evMeasurements", "evMeasurements/0/values", "evMeasurements/0/values/0/value", "evMeasurements/0/values/0/signatures",
+             "clockComparisons/0/evClock", "clockComparisons/0/values/0/offset", "evConfirmations/0/stationReadingRef",
+             "evConfirmations/0/signatures/0", "scheduledReadingRequests/0"])("a broken '%s' of a session is neither an exception nor accepted", async pointer => {
+
+        const read = async (value?: unknown): Promise<unknown> => {
+            const ctr   = loadJsonFixture("full-session-ctr-ev.json") as { chargingSessions: Record<string, unknown>[] };
+            const steps = pointer.split("/"), last = steps.pop() ?? "";
+            let   place = ctr.chargingSessions[0];
+            for (const step of steps) place = place?.[step] as Record<string, unknown> | undefined;
+            if (place?.[last] === undefined) throw new Error(`The fixture has no '${pointer}'`);
+            if (value !== undefined) place[last] = value;
+            const result = await createTestChargy(Chargy, { i18n: coreI18n, uiLanguages: ["en"] }).DetectAndConvertContentFormat([{
+                name: "ev.json", type: "application/json", data: new TextEncoder().encode(JSON.stringify(ctr)) }]);
+            if (!IsAChargeTransparencyRecord(result)) return "no record";
+            return result.chargingSessions?.[0]?.evVerificationResult?.status ?? "no result";
+        };
+
+        expect(await read()).toBe("warning");
+        for (const value of [5, "x", {}, [[null]], [null], "1e999999999999 kWh"])
+            expect(["no record", "invalid"], JSON.stringify(value)).toContain(await read(value));
+        // Without any measurements there is nothing to check.
+        for (const value of [null, []])
+            expect(["no record", pointer.startsWith("evMeasurements") && !pointer.includes("/0/values/0") ? "warning" : "invalid"],
+                   JSON.stringify(value)).toContain(await read(value));
+
+    });
+
+
+    interface FixtureSession { [key: string]: unknown;
+        clockComparisons: { values: Record<string, unknown>[] }[]; evMeasurements: { values: Record<string, unknown>[] }[];
+        evConfirmations: Record<string, unknown>[]; scheduledReadingRequests: Record<string, unknown>[] }
+    const first = <T>(list: readonly T[] | undefined, index = 0): T => {
+        const entry = list?.[index];
+        if (entry === undefined) throw new Error("Missing fixture entry");
+        return entry;
+    };
+
+    // A change breaks the signature as well. Each of these codes says what else is wrong.
+    it.each<[string, (session: FixtureSession) => void]>([
+        ["CLOCK_SIGNATURE_INVALID",                 (s): void => { first(first(s.clockComparisons).values)["roundTripDelay"] = "21 ms"; }],
+        ["CLOCK_TOLERANCE_CLAIM_MISMATCH",          (s): void => { first(first(s.clockComparisons).values)["withinTolerance"] = false; }],
+        ["CLOCK_CHAIN_INVALID_GENESIS",             (s): void => { first(s.clockComparisons).values.shift(); }],
+        ["CLOCK_CHAIN_BROKEN",                      (s): void => { first(first(s.clockComparisons).values, 1)["previousValueHash"] = "sha256:" + "0".repeat(64); }],
+        ["CLOCK_STEP_DETECTED",                     (s): void => { first(first(s.clockComparisons).values, 1)["peerSystemUptime"] = "51805 s"; }],
+        ["CLOCK_COUNTERSIGNATURE_INVALID",          (s): void => { const sample = first(first(s.clockComparisons).values);
+                                                           sample["stationCountersignatures"] = first(s.evConfirmations)["stationCountersignatures"]; }],
+        ["EV_CHAIN_INVALID_GENESIS",                (s): void => { first(s.evMeasurements).values.shift(); }],
+        ["EV_CHAIN_BROKEN",                         (s): void => { first(first(s.evMeasurements).values)["statusMeter"] = "changed"; }],
+        ["EV_CONFIRMATION_SIGNATURE_INVALID",       (s): void => { first(s.evConfirmations)["protocol"] = "changed"; }],
+        ["EV_COUNTERSIGNATURE_PRIMARY_INVALID",     (s): void => { first(s.evConfirmations)["protocol"] = "changed"; }],
+        ["EV_CONFIRMATION_COUNTERSIGNATURE_INVALID", (s): void => { first(s.evConfirmations)["stationCountersignatures"] = first(s.scheduledReadingRequests)["signatures"]; }],
+        ["EV_CONFIRMATION_CHAIN_TRUNCATED_HEAD",    (s): void => { first(s.evConfirmations)["previousConfirmationHash"] = "sha256:" + "0".repeat(64); }],
+        ["EV_CONFIRMATION_CHAIN_BROKEN",            (s): void => { s.evConfirmations.push({ ...first(s.evConfirmations), "@id": "2", sequenceNumber: 2,
+                                                                                    previousConfirmationHash: "sha256:" + "0".repeat(64) }); }],
+        ["EV_CONFIRMATION_SEQUENCE_GAP",            (s): void => { s.evConfirmations.push({ ...first(s.evConfirmations), "@id": "3", sequenceNumber: 3 }); }],
+        ["EV_SIGNATURE_REFERENCE_CONFLICT",         (s): void => { first(s.evConfirmations)["electricVehicleId"] = "urn:ev:other"; }],
+        ["SCHEDULED_READING_SIGNATURE_INVALID",     (s): void => { first(s.scheduledReadingRequests)["reason"] = "changed"; }],
+        ["CP_EVENT_SIGNATURE_INVALID",              (s): void => { s["legallyRelevantLogMessages"] = [{ code: "CP_STATE_CHANGED", timestamp: "2026-12-03T10:00:00.000Z",
+                                                           data: { issuerRole: "electricVehicle" }, signatures: first(s.evConfirmations)["signatures"] }]; }]
+    ])("reports %s, and only for a changed session", (code, change) => {
+
+        const codes = (edit?: (session: FixtureSession) => void): string[] => {
+            const ctr     = loadJsonFixture("full-session-ctr-ev.json") as { chargingSessions: FixtureSession[] };
+            const session = first(ctr.chargingSessions);
+            edit?.(session);
+            const result  = verifySessionEVData(session as unknown as IChargingSession, ctr,
+                                                { publicKeys: collectDocumentPublicKeys(loadJsonFixture("full-session-ctr-ev.json") as JSONObject) });
+            return [...JSON.stringify(result).matchAll(/"code":"([A-Z_]+)"/g)].map(match => match[1] ?? "");
+        };
+
+        expect(codes()).not.toContain(code);
+        expect(codes(change)).toContain(code);
+
+    });
+
+    it("reports a confirmation that the station left out, and two issuers of one name", () => {
+
+        const station = loadJsonFixture("dual-ctr-station.json") as { chargingSessions: FixtureSession[] };
+        const vehicle = loadJsonFixture("dual-ctr-vehicle.json") as { chargingSessions: FixtureSession[]; electricVehicles: object[] };
+        const codes   = (): string[] => {
+            const result = reconcileDualCTRs(station as unknown as IChargeTransparencyRecord, vehicle as unknown as IChargeTransparencyRecord);
+            return result.sessionComparisons.flatMap(comparison => comparison.findings.map(finding => finding.code));
+        };
+        expect(codes()).not.toContain("DUAL_CTR_OMITTED_CONFIRMATION");
+        for (const session of station.chargingSessions) session.evConfirmations = [];
+        expect(codes()).toContain("DUAL_CTR_OMITTED_CONFIRMATION");
+
+        const full = loadJsonFixture("full-session-ctr-ev.json") as { chargingSessions: FixtureSession[]; electricVehicles: object[] };
+        const ev   = (): string => JSON.stringify(verifySessionEVData(first(full.chargingSessions) as unknown as IChargingSession, full));
+        expect(ev()).not.toContain("EV_SIGNATURE_AMBIGUOUS_ISSUER");
+        full.electricVehicles.push(structuredClone(first(full.electricVehicles)));
+        expect(ev()).toContain("EV_SIGNATURE_AMBIGUOUS_ISSUER");
 
     });
 
