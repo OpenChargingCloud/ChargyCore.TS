@@ -28,7 +28,7 @@ import {
     signVerificationReportCose, verificationReportSchema, verifyVerificationReportCose,
     createVerificationEvidencePackage, reproduceEvidencePackage, evidencePolicySha256, createWWCPPOIEvidenceVerifier,
     verifyReportComponents, verificationReportSchemaV7, verificationReportContextV7, verificationDecisionLogContextV3,
-    type IMeterKeyTrustPolicy, type IVerificationInventory, type IVerificationReportOptions,
+    type IDocumentPublicKey, type IMeterKeyTrustPolicy, type IVerificationInventory, type IVerificationReportOptions,
     SessionVerificationResult, WarningLevel
 } from "@open-charging-cloud/chargy-core";
 import poiTrust from "./fixtures/VerificationReport/poi-trust.json";
@@ -282,7 +282,7 @@ describe("Verification report v1 interoperability", () => {
             subject:         undefined,
             source:          undefined,
             certificateRole: undefined
-        } as unknown as Parameters<typeof createVerificationReport>[1] extends { evPublicKeys?: readonly (infer K)[] } ? K : never;
+        } as unknown as IDocumentPublicKey;
 
         const cleanReport = await createVerificationReport([input()], { evPublicKeys: [baseKey] });
         const undefReport = await createVerificationReport([input()], { evPublicKeys: [withUndefined] });

@@ -93,7 +93,7 @@ function worstStatus(current: EVVerificationStatus, next: EVVerificationStatus):
 }
 
 function vehiclesIn(ctr: chargyLib.JSONObject): IElectricVehicle[] {
-    const vehicles: unknown = ctr["electricVehicles"];
+    const vehicles = ctr["electricVehicles"];
     const entries: unknown[] = Array.isArray(vehicles) ? Array.from<unknown>(vehicles) : [];
     if (ctr["electricVehicle"] !== undefined) entries.push(ctr["electricVehicle"]);
     return entries.filter((v): v is IElectricVehicle => typeof v === "object" && v !== null && "@id" in v);

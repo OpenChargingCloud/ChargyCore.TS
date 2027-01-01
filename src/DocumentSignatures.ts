@@ -682,7 +682,7 @@ export function verifyEmbeddedSignaturesWithProperty(Embedded:               cha
         return { status: "unsigned", signatures: [], validCount: 0 };
 
     // A counter-signature may have been contributed by a different original.
-    return summarizeSignatures(signatures.map((signature: unknown, index: number) => {
+    return summarizeSignatures(signatures.map((signature: unknown, index) => {
         const source = sourceDocument(EnclosingDocument, chargyLib.asJSONObject(signature) ?? Embedded);
         return verifyDocumentSignature(Embedded, signature, index,
             PublicKeys !== undefined ? [...PublicKeys] : collectDocumentPublicKeys(source),

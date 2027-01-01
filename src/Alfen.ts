@@ -140,7 +140,7 @@ export class Alfen  {
                 const Type                   = chargyLib.getArrayElement(elements, 1, "Missing Alfen type");            //  1 byte; "0": start meter value | "1": stop meter value | "2": intermediate value
                 const BlobVersion            = chargyLib.getArrayElement(elements, 2, "Missing Alfen blob version");    //  1 byte; "3" (current version)
                 const publicKeyValue         = chargyLib.getArrayElement(elements, 3, "Missing Alfen public key");
-                const PublicKey:ArrayBuffer  = base32Decode(publicKeyValue, 'RFC4648');                     // 25 bytes; base32 encoded; secp192r1
+                const PublicKey              = base32Decode(publicKeyValue, 'RFC4648');                     // 25 bytes; base32 encoded; secp192r1
                 const DataSet:  ArrayBuffer  = base32Decode(chargyLib.getArrayElement(elements, 4, "Missing Alfen data set"), 'RFC4648');    // 82 bytes; base32 encoded
                 const Signature:ArrayBuffer  = base32Decode(chargyLib.getArrayElement(elements, 5, "Missing Alfen signature"), 'RFC4648');  // 48 bytes; base32 encoded; secp192r1
 

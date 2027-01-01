@@ -68,7 +68,7 @@ function fingerprint(value: unknown): string {
 function stripUndefined(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(stripUndefined);
     if (value !== null && typeof value === "object") {
-        const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+        const out = Object.create(null) as Record<string, unknown>;
         for (const [k, v] of Object.entries(value))
             if (v !== undefined) out[k] = stripUndefined(v);
         return out;

@@ -136,7 +136,7 @@ function matchStationReading(confirmation: IEVConfirmation, session: IChargingSe
         if (!checkHash(new TextEncoder().encode(format === "OCMF-PAYLOAD" ? payload : raw))) return false;
         chargyLib.parseJSONWithoutDuplicateKeys(payload);
         // Keep the numeric token from the hashed bytes, including values beyond binary64 precision.
-        const original = chargyLib.asJSONObject(JSON.parse(payload, (key: string, value: unknown, context?: { source?: string }) =>
+        const original = chargyLib.asJSONObject(JSON.parse(payload, (key, value: unknown, context?: { source?: string }) =>
             key === "RV" && typeof value === "number" ? context?.source : value));
         if (!original || (original["MS"] ?? original["GS"]) !== ref.energyMeterId ||
             (ref.paginationId !== undefined && String(original["PG"]) !== String(ref.paginationId)) ||

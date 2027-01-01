@@ -127,6 +127,12 @@ Mennekes meters only the lowest byte of the meter status.
 - Update `@vanaheimr/dcc` to 0.7.0, `@vanaheimr/cose` to 0.21.0 and
   `@vanaheimr/metrological-cbor` to 0.16.0. wwcp-poi 0.10.0 uses the same
   versions, so each is installed once.
+- Update `@noble/post-quantum` to 0.8.2. It computes ML-DSA-44 and SLH-DSA
+  signatures in a different way with the same results, and still requires
+  `@noble/curves` 2.5.2 and `@noble/hashes` 2.5.1.
+- Update the development tools. `rimraf` 6.1.7 brings a `glob` without the
+  advisories GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3, so the override that
+  kept `glob` at 14 is gone. The published package never contained `glob`.
 - `src/OCMF.ts` and `src/DCCVerification.ts` are split into smaller files by task:
   types, reading of documents, records, signatures, calibration, session results
   and summary. The exports of the package and all results are unchanged. A v7

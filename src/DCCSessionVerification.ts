@@ -90,7 +90,7 @@ function collectStationMeters(ctr: IChargeTransparencyRecord): Map<string, charg
             for (const m of evse.energyMeters ?? []) add(m);
         }
     }
-    const topMeters: unknown = ctr["energyMeters"];
+    const topMeters = ctr["energyMeters"];
     if (Array.isArray(topMeters)) {
         for (const raw of Array.from<unknown>(topMeters)) {
             if (isEnergyMeterObject(raw)) {

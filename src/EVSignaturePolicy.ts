@@ -96,7 +96,7 @@ function partyLocations(document: JSONObject, party: Party, id: string | undefin
     const collection = party === "electricVehicle" ? "electricVehicles" : "chargingStations";
     const entities = document[collection];
     if (Array.isArray(entities)) {
-        entities.forEach((entity: unknown, index: number) => {
+        entities.forEach((entity: unknown, index) => {
             if (asJSONObject(entity)?.["@id"] === id) paths.push(collection + "[" + String(index) + "]");
         });
     }
@@ -125,7 +125,7 @@ export function verifyEVSignatures(object: JSONObject, document: JSONObject,
     }
 
     const assessments: IEVSignatureAssessment[] = [];
-    const signatures = entries.map((entry: unknown, index: number) => {
+    const signatures = entries.map((entry: unknown, index) => {
         const signature = asJSONObject(entry);
         const source = sourceDocument(document, signature ?? object);
         const embedded = collectDocumentPublicKeys(source);

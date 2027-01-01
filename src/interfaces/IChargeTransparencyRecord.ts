@@ -239,8 +239,10 @@ export function CloneCTR(CTR: IChargeTransparencyRecord): IChargeTransparencyRec
         for (const session of clonedCTR.chargingSessions) {
             for (const measurement of session.measurements ?? []) {
                 for (const value of measurement.values) {
-                    if (typeof value.value === 'string' || typeof value.value === 'number')
-                        value.value = new Decimal(value.value);
+                    // JSON has no Decimal, so the clone holds its text or number here.
+                    const raw: unknown = value.value;
+                    if (typeof raw === 'string' || typeof raw === 'number')
+                        value.value = new Decimal(raw);
                 }
             }
             // Note: session.evMeasurements[].values[].value is intentionally kept as

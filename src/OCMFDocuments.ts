@@ -42,7 +42,7 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
     const combinedOCMF            = OCMFDocuments.join('\n');
 
     let   ocmfStructure           =  0;
-    let   ocmfRAWPayload:string   = "";
+    let   ocmfRAWPayload          = "";
 
     // The casts are backed by the field-by-field validation
     // within tryToParseOCMFv1_0(...)!
@@ -182,8 +182,8 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
 
                                 //#region Hash the payload
 
-                                let hashAlgorithm:     string                                     = "?";
-                                let hashValue:         string                                     = "?";
+                                let hashAlgorithm                                                 = "?";
+                                let hashValue                                                     = "?";
                                 let validationStatus:  chargyInterfaces.VerificationResult|null   = null;
 
                                 const plaintext = ocmfRAWPayload;
