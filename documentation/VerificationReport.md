@@ -195,7 +195,7 @@ and findings, retain its own producer identity, and reject each wrong key
 and a wrong policy pin. Authenticated application metadata alone cannot
 establish trust in the application.
 
-All eleven cases match at the pinned ChargyCore.NET `bf1f767`, v6 and v7
+All eleven cases match at the pinned ChargyCore.NET `1a97207`, v6 and v7
 included. ChargyCore.NET must be able to create v7 reports, otherwise the
 command refuses it. It produces its own report for every version. A v7 report
 carries [its own inventory](#build-and-dependency-comparison), and the
