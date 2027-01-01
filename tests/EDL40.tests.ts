@@ -327,9 +327,17 @@ describe("SML values", () => {
         ["a length below its own header",   [0x80, 0x00]],
         ["an unknown type",                 [0x22, 1]],
         ["a list without its entries",      [0x7f, 1]],
-        ["a list of 2^28 - 1 entries",      [0xff, 0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0x0f, 1]]
+        ["a list of 2^28 - 1 entries",      [0xff, 0x8f, 0x8f, 0x8f, 0x8f, 0x8f, 0x0f, 1]],
+        ["a list of 2^32 - 1 entries",      [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x0f]],
+        ["a list of 2^32 entries",          [0xf1, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00, 0x52, 0x42]],
+        ["an octet string beyond 2^32",     [0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x0c, 0xaa, 0xbb]]
     ])("refuse %s", (_name, bytes) => {
         expect(() => value(...bytes)).toThrow();
+    });
+
+    test("are read in 64 nested lists and refused in 65", () => {
+        expect(() => value(...new Array<number>(64).fill(0x71), 1)).not.toThrow();
+        expect(() => value(...new Array<number>(65).fill(0x71), 1)).toThrow(/nested too deeply/u);
     });
 
     test("refuse 100,000 nested lists, also as a signed document", async () => {

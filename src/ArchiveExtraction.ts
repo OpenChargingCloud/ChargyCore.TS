@@ -95,12 +95,13 @@ function chargePointDocument(files: readonly chargyInterfaces.TarInfo[]): Uint8A
         if (file.path === "secrrct.sign") signature = file;
     }
     if (!payload || !signature || payload.data.byteLength === 0 || signature.data.byteLength === 0) return undefined;
-    const original = new TextDecoder().decode(payload.data);
-    if (original.length === 0) return undefined;
-    const record: unknown = JSON.parse(original);
+    const original = chargyLib.toUint8Array(payload.data);
+    const text     = new TextDecoder("utf-8", { fatal: true }).decode(original);
+    if (text.length === 0) return undefined;
+    const record: unknown = JSON.parse(text);
     if (!chargyLib.isMandatoryJSONObject(record))
         throw new Error("Invalid chargepoint 'secrrct' JSON file!");
-    record["original"] = btoa(original);
+    record["original"] = chargyLib.bytesToBase64(original);
     record["signature"] = chargyLib.buf2hex(signature.data);
     return new TextEncoder().encode(JSON.stringify(record));
 }

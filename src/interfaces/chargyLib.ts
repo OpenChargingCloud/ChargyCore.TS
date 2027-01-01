@@ -1518,6 +1518,32 @@ export function base64ToBytes(value: string): Uint8Array {
 
 }
 
+/**
+ * The signed text of a record that stores it as base64. The bytes are the
+ * signed ones, in UTF-8. Records written up to 0.27.0 hold the text as Latin-1,
+ * which is no valid UTF-8 as soon as the two differ.
+ */
+export function signedTextFromBase64(value: string): string {
+
+    const binary = atob(value);
+
+    // A damaged text must not count as the original one.
+    if (btoa(binary).replace(/=+$/u, "") !== value.replace(/[\t\n\f\r ]/gu, "").replace(/=+$/u, ""))
+        throw new Error("The signed text is not correctly encoded.");
+
+    const bytes  = Uint8Array.from(binary, character => character.charCodeAt(0));
+
+    try
+    {
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    }
+    catch
+    {
+        return binary;
+    }
+
+}
+
 export function bytesToBase64(bytes: Uint8Array): string {
 
     if (typeof Buffer !== "undefined")

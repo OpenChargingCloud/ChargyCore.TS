@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { ChargePoint, Chargy, IsAChargeTransparencyRecord, SessionVerificationResult, VerificationResult } from '@open-charging-cloud/chargy-core';
 import type { IChargingSession, IFileInfo } from '@open-charging-cloud/chargy-core';
 import { createTestChargy } from './chargyTestRuntime';
+import { archive } from './testArchive';
 import { expectArchiveVerificationReport, expectMultiArchiveVerificationReport } from './testHelper';
 
 
@@ -159,16 +160,62 @@ describe('ChargePoint Tests', () => {
         expect([session?.parking?.[0]?.begin, session?.parking?.[0]?.end].map(time => Date.parse(time ?? ""))).toEqual([10_000, 20_000]);
     });
 
-    // The import stores the text as Latin-1; the signature covers its UTF-8 bytes.
-    test("verifies a signed ChargePoint text with umlauts", async () => {
+    describe("a signed text with characters outside of ASCII", () => {
+
         const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-        const session = await changed((session, keys) => {
-            const text = signedText(session).replace("{", '{ "company_name": "Stadtwerke K\u00f6ln",');
-            Object.assign(keys[0] ?? {}, { algorithm: "secp256r1", value: publicKey.export({ type: "spki", format: "der" }).subarray(-65).toString("hex") });
-            session["original"]  = Buffer.from(text, "latin1").toString("base64");
+        const keyValue = publicKey.export({ type: "spki", format: "der" }).subarray(-65).toString("hex");
+        const names    = ["Stadtwerke K\u00f6ln", "\u0141\u00f3d\u017a \u20ac", "\u{1f50c}"];
+
+        const stored = async (name: string, encode: (text: string) => string): Promise<IChargingSession> => changed((session, keys) => {
+            const text = signedText(session).replace("{", `{ "company_name": "${name}",`);
+            Object.assign(keys[0] ?? {}, { algorithm: "secp256r1", value: keyValue });
+            session["original"]  = encode(text);
             session["signature"] = sign("sha256", Buffer.from(text, "utf8"), privateKey).toString("hex");
         });
-        expect(session.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+        const utf8 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
+
+        test.each(names)("verifies in a record that stores the signed bytes: %s", async name => {
+            const session = await stored(name, utf8);
+            expect(session.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+        });
+
+        // Records written up to 0.27.0. The signature covers the UTF-8 bytes here as well.
+        test("verifies in a record that stores the text as Latin-1", async () => {
+            const session = await stored(names[0] ?? "", text => Buffer.from(text, "latin1").toString("base64"));
+            expect(session.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+        });
+
+        test("does not verify when its base64 is damaged or another character is stored", async () => {
+            for (const encode of [
+                (text: string): string => utf8(text.replace("K\u00f6ln", "K\u00f8ln")),
+                (text: string): string => utf8(text + " ".repeat((4 - Buffer.byteLength(text) % 3) % 3)).replace(/.(=+)$/u, "/$1"),
+            ])
+                expect((await stored(names[0] ?? "", encode)).verificationResult?.status).toBe(SessionVerificationResult.InvalidSignature);
+        });
+
+        const imported = (signed: Uint8Array): { name: string; data: Uint8Array }[] => [
+            { name: "payload.tar.gz", data: archive({ name: "secrrct", data: Buffer.from(signed) },
+                                                    { name: "secrrct.sign", data: sign("sha256", signed, privateKey) }) },
+            { name: "key.chargy", data: new TextEncoder().encode(JSON.stringify({
+                ...JSON.parse(new TextDecoder().decode(fixtureBytes("Testdata-2020-02/0024b1000002e300_2-publicKey_minimal.chargy"))) as JSONObject,
+                algorithm: "secp256r1", value: keyValue })) }
+        ];
+        const textOf = (name: string): string => signedText((JSON.parse(original) as { chargingSessions: JSONObject[] }).chargingSessions[0] ?? {})
+            .replace("{", `{ "company_name": "${name}",`);
+
+        test.each([...names, "a byte order mark"])("is imported from the files of the station as it was signed: %s", async name => {
+            const signed  = new TextEncoder().encode((name.startsWith("a ") ? "\ufeff" : "") + textOf(name));
+            const session = await verifySession(...imported(signed));
+            expect(session.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+            expect(Buffer.from(session.original ?? "", "base64").equals(Buffer.from(signed))).toBe(true);
+        });
+
+        test("is refused when the files of the station are not UTF-8", async () => {
+            const signed = Uint8Array.from(Buffer.from(textOf(names[0] ?? ""), "latin1"));
+            const result = await createTestChargy(Chargy).DetectAndConvertContentFormat(imported(signed));
+            expect(IsAChargeTransparencyRecord(result) ? result.chargingSessions ?? [] : []).toEqual([]);
+        });
+
     });
 
 });

@@ -18,6 +18,7 @@
 import * as chargyInterfaces from "./interfaces/chargyInterfaces";
 import * as chargeTransparencyRecord from "./interfaces/IChargeTransparencyRecord";
 import * as publicKeyInfo from "./interfaces/IPublicKeyInfo";
+import * as chargyLib from "./interfaces/chargyLib";
 import { bindSource } from "./CTRSource";
 import { RecordIndex } from "./RecordIndex";
 import type { Chargy } from "./chargy";
@@ -141,6 +142,15 @@ function mergeRecordInto(merged: chargeTransparencyRecord.IChargeTransparencyRec
         merged.keyIdGeneration = [...source.keyIdGeneration];
     else if (JSON.stringify(merged.keyIdGeneration) !== JSON.stringify(source.keyIdGeneration))
         delete merged.keyIdGeneration;
+    // The same holds for what an OCMF document states beside its sessions, such
+    // as its tariff text. It must not appear to belong to the other sessions.
+    const ocmf = chargyLib.asJSONObject(source["ocmf"]);
+    const kept = first ? ocmf : chargyLib.asJSONObject(merged["ocmf"]);
+    const common = Object.entries(kept ?? {}).filter(([key, value]) => JSON.stringify(ocmf?.[key]) === JSON.stringify(value));
+    if (common.length > 0)
+        merged["ocmf"] = Object.fromEntries(common);
+    else
+        delete merged["ocmf"];
     for (const session of source.chargingSessions ?? [])
         bindSource(merged, session, source);
     if (merged["@id"] === "")

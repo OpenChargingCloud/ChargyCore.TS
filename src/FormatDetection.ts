@@ -33,6 +33,7 @@ import * as simpleURL from "./interfaces/IURL";
 import * as publicKeyInfo from "./interfaces/IPublicKeyInfo";
 import * as chargyLib from "./interfaces/chargyLib";
 import { resolveURL } from "./Network";
+import { checkXMLLimits } from "./ResourceLimits";
 import { indexEmbeddedProofs, type MeterKeyPolicy, type ProofIndex } from "./EmbeddedEvidence";
 import { rememberSourceFile } from "./CTRSource";
 import { isDigitalCalibrationCertificateMcbor, isDigitalCalibrationCertificateXml } from "./DCCDocuments";
@@ -97,6 +98,8 @@ async function parseXML(chargy: Chargy, processedFile: chargeTransparencyRecord.
                         textContent: string): Promise<void> {
     try
     {
+
+        checkXMLLimits(textContent);
 
         const XMLDocument = new DOMParser().parseFromString(textContent, "text/xml");
 

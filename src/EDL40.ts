@@ -437,8 +437,17 @@ export function stripTransport(raw: Uint8Array): Uint8Array {
 
 }
 
+// As deep as ChargyCore.RS. A meter needs about five levels.
+const MAX_SML_LIST_DEPTH = 64;
+
 export function readTLV(buf: Uint8Array,
                         pos: number): { value: SmlValue | null; next: number } {
+    return readNestedTLV(buf, pos, 0);
+}
+
+function readNestedTLV(buf:   Uint8Array,
+                       pos:   number,
+                       depth: number): { value: SmlValue | null; next: number } {
 
     if (pos >= buf.length)
         throw new EDL40ValidationError("SML_INCOMPLETE", "Unexpected end of SML data at " + pos.toString());
@@ -455,13 +464,21 @@ export function readTLV(buf: Uint8Array,
     let len = tl & 0x0f;
     let headerBytes = 1;
 
+    // Every entry of a list and every byte of a value takes at least one byte,
+    // so no valid length exceeds the data. Bit operations would wrap at 2^32.
+    const extendLength = (next: number): void => {
+        len = len * 16 + (next & 0x0f);
+        if (len > buf.length)
+            throw new EDL40ValidationError("SML_TLV_INVALID", "Invalid TLV length at " + pos.toString());
+    };
+
     if (tl & 0x80)
     {
         let p = pos + 1;
 
         while (p < buf.length && (byteAt(buf, p) & 0x80))
         {
-            len = (len << 4) | (byteAt(buf, p) & 0x0f);
+            extendLength(byteAt(buf, p));
             p++;
             headerBytes++;
         }
@@ -469,18 +486,21 @@ export function readTLV(buf: Uint8Array,
         if (p >= buf.length)
             throw new EDL40ValidationError("SML_INCOMPLETE", "Truncated multi-byte length");
 
-        len = (len << 4) | (byteAt(buf, p) & 0x0f);
+        extendLength(byteAt(buf, p));
         headerBytes++;
     }
 
     if (type === 0x07)
     {
+        if (depth >= MAX_SML_LIST_DEPTH)
+            throw new EDL40ValidationError("SML_TLV_INVALID", "SML lists nested too deeply at " + pos.toString());
+
         let p = pos + headerBytes;
         const items: Array<SmlValue | null> = [];
 
         for (let k = 0; k < len; k++)
         {
-            const r = readTLV(buf, p);
+            const r = readNestedTLV(buf, p, depth + 1);
             items.push(r.value);
             p = r.next;
         }

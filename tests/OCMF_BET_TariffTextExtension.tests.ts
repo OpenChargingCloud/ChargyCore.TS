@@ -193,6 +193,15 @@ describe('BET OCMF tariff text file fixtures', () => {
         expect(await read(document, key)).toEqual([VerificationResult.ValidSignature, text, tariff]);
     });
 
+    test("the tariff text of the record remains when the key of the meter is a file of its own", async () => {
+        const key      = { name: "publicKey.pem", data: readFixture("publicKey.pem") };
+        const document = { name: "001-01.ocmf", data: readFixture("001/001-01.ocmf") };
+        const alone    = (await verifyChargeDataFiles([document]) as IOCMFChargeTransparencyRecord).ocmf;
+        expect(alone?.tariffTextInterpretation).toMatchObject({ energyFeeCentsPerKWh: 35 });
+        for (const files of [[document, key], [key, document]])
+            expect((await verifyChargeDataFiles(files) as IOCMFChargeTransparencyRecord).ocmf).toEqual(alone);
+    });
+
     // What the meter signed are these characters. To escape them is the job of
     // whoever shows them, and that only works when they arrive.
     test("markup inside a payload is carried through untouched", async () => {

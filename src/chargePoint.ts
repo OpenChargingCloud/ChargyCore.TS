@@ -762,7 +762,7 @@ export class ChargePointCrypt01 extends ACrypt {
         {
 
             let   sessionResult  = chargyInterfaces.SessionVerificationResult.UnknownSessionFormat;
-            const plainText      = chargingSession.original != null ? atob(chargingSession.original) : "";
+            const plainText      = chargingSession.original != null ? chargyLib.signedTextFromBase64(chargingSession.original) : "";
 
             //#region Convert signature into rs-format...
 
@@ -1095,7 +1095,7 @@ export class ChargePointCrypt01 extends ACrypt {
 
         try
         {
-            const record = new ChargePoint(this.chargy).TryToParseChargepointFormat(JSON.parse(plainText));
+            const record = new ChargePoint(this.chargy).TryToParseChargepointFormat(JSON.parse(plainText.replace(/^\ufeff/u, "")));
             if (IsAChargeTransparencyRecord(record))
                 signed = record.chargingSessions?.[0]?.measurements?.[0];
         }
@@ -1273,7 +1273,7 @@ export class ChargePointCrypt01 extends ACrypt {
             plainText: {
                 kind:   "preformatted",
                 header: "Plain text (secrrct)",
-                text:   atob(chargingSession.original ?? "")
+                text:   chargyLib.signedTextFromBase64(chargingSession.original ?? "")
             },
             hashedPlainText: {
                 header: "Hashed plain text " + hashInfo,

@@ -20,7 +20,7 @@ import { SessionVerificationResult, VerificationResult } from "./interfaces/char
 import type { IEVSignaturesResult } from "./EVSignaturePolicy";
 import type { ICryptoAssessment, PolicyTimeline } from "./LongTermPolicy";
 import { instant } from "./EvidenceTimestamps";
-import { asJSONObject, parseJSONWithoutDuplicateKeys } from "./interfaces/chargyLib";
+import { asJSONObject, parseJSONWithoutDuplicateKeys, signedTextFromBase64 } from "./interfaces/chargyLib";
 import { signedScopes, checkpointReaders, receiptScope, signatureMaterial, type CheckpointCandidate } from "./ReplayFacts";
 
 type Role = "meter" | "stationSession" | "chargingStation" | "electricVehicle" | "stationCountersignature";
@@ -94,7 +94,7 @@ function time(value: unknown): number | null {
 // station or time fields, so only use the signed claims as authorization inputs.
 function sessionScope(source: IChargingSession): { subject: string; at: number } | undefined {
     try {
-        const raw = asJSONObject(parseJSONWithoutDuplicateKeys(atob(source.original ?? "")));
+        const raw = asJSONObject(parseJSONWithoutDuplicateKeys(signedTextFromBase64(source.original ?? "").replace(/^\ufeff/u, "")));
         if (!raw) return undefined;
         const info = asJSONObject(raw["additional_info"]) ?? raw;
         const mac = info["station_mac"], outlet = info["outlet"];

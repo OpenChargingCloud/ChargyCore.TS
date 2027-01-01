@@ -1096,7 +1096,11 @@
     {
       "file": "tests/AdversarialSecurity.tests.ts",
       "cases": [
-        "nested elements end neither the import nor the process"
+        "nested elements end neither the import nor the process",
+        "comments, processing instructions, CDATA and a document type beside the values change nothing",
+        "100 levels and 128 attributes of an XML file are read, one more is refused",
+        "no markup hides the levels of an XML file",
+        "large hostile XML files are refused within seconds"
       ]
     }
   ]
@@ -1417,6 +1421,7 @@
         "003/003-02 matches its expected CTR tariff mapping",
         "003/003-03 matches its expected CTR tariff mapping",
         "a tariff without the key of the meter is shown, but not proven",
+        "the tariff text of the record remains when the key of the meter is a file of its own",
         "markup inside a payload is carried through untouched"
       ]
     }
@@ -2176,7 +2181,16 @@
             "a ChargePoint record with a change of the signed text does not verify",
             "reads a ChargePoint invoice with parking and without energy",
             "two different keys for one ChargePoint EVSE are refused, whatever their order",
-            "verifies a signed ChargePoint text with umlauts",
+            "verifies in a record that stores the signed bytes: Stadtwerke Köln",
+            "verifies in a record that stores the signed bytes: Łódź €",
+            "verifies in a record that stores the signed bytes: 🔌",
+            "verifies in a record that stores the text as Latin-1",
+            "does not verify when its base64 is damaged or another character is stored",
+            "is imported from the files of the station as it was signed: Stadtwerke Köln",
+            "is imported from the files of the station as it was signed: Łódź €",
+            "is imported from the files of the station as it was signed: 🔌",
+            "is imported from the files of the station as it was signed: a byte order mark",
+            "is refused when the files of the station are not UTF-8",
             "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121708795_payload.FLAT_SESSION.tar.bz2",
             "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121708845_payload.Per_Min.tar.bz2",
             "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121709375_payload._Per_KWh.tar.bz2",
@@ -2248,7 +2262,11 @@
             "refuse 100,000 nested lists, also as a signed document",
             "refuse a length below its own header",
             "refuse a length without its end",
+            "are read in 64 nested lists and refused in 65",
             "refuse a list of 2^28 - 1 entries",
+            "refuse a list of 2^32 - 1 entries",
+            "refuse a list of 2^32 entries",
+            "refuse an octet string beyond 2^32",
             "refuse a list without its entries",
             "refuse an octet string without its end",
             "refuse an unknown type",
@@ -2790,6 +2808,7 @@
           "cases": [
             "only advertises an identical explicit pipeline on a combined view, even for partial records",
             "isolates detached OCMF keys between archives and diagnoses duplicate IDs within one scope",
+            "keeps what an OCMF document states beside its sessions only where all records agree, in any order",
             "keeps the original source bytes and scopes direct and repeated verification",
             "resolves derived external IDs exactly and rejects ambiguous bindings regardless of order",
             "uses the vehicle's pipeline for both signatures in a dual CTR",

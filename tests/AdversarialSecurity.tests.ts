@@ -22,6 +22,7 @@ import {
     VerificationResult,
     verifyEVObjectCose
 } from "@open-charging-cloud/chargy-core";
+import { checkXMLLimits } from "../src/ResourceLimits";
 import coreI18n from "../i18n.json";
 import { createTestChargy } from "./chargyTestRuntime";
 
@@ -467,6 +468,44 @@ describe("Adversarial security & parser hardening (EU CRA / PTB)", () => {
                 expect(await importXML("<a>".repeat(depth))).toBe("no record");
                 // Beside readable values they change nothing, or the file is refused.
                 expect([verdict, "no record"]).toContain(await importXML(safe.replace("</values>", nested + "</values>")));
+            }
+        });
+
+        test("comments, processing instructions, CDATA and a document type beside the values change nothing", async () => {
+            const verdict = await importXML(safe);
+            const body    = safe.slice(safe.indexOf("<values"));
+            const beside  = "<!-- <a> \" ' --><?x <a> ' ?><![CDATA[<a \"]]><b c='>' d=\"&lt;/b>\"/><e f = '1' ></e >";
+            for (const prolog of ["<?xml version='1.0' encoding=\"UTF-8\" ?>", "", "<!DOCTYPE values>",
+                                  "<!DOCTYPE values SYSTEM 'a.dtd' [<!-- ]> --><?x ]> ?><!ENTITY e \"]>\">] >"])
+                expect(await importXML(prolog + body.replace("</values>", beside + "</values>"))).toBe(verdict);
+        });
+
+        const nested     = (depth: number): string => "<a>".repeat(depth) + "</a>".repeat(depth);
+        const attributes = (count: number): string => "<a " + Array.from({ length: count }, (_, i) => `x${i.toString()}="1"`).join(" ") + "/>";
+
+        test("100 levels and 128 attributes of an XML file are read, one more is refused", () => {
+            expect(() => { checkXMLLimits(nested(100)); }).not.toThrow();
+            expect(() => { checkXMLLimits(nested(101)); }).toThrow(/nesting depth/u);
+            expect(() => { checkXMLLimits(attributes(128)); }).not.toThrow();
+            expect(() => { checkXMLLimits(attributes(129)); }).toThrow(/attribute count/u);
+        });
+
+        test("no markup hides the levels of an XML file", () => {
+            for (const part of ["<!-- </a> -->", "<?x </a> ?>", "<![CDATA[</a>]]>", "<b c='>' />"])
+                expect(() => { checkXMLLimits(("<a>" + part).repeat(101) + "</a>".repeat(101)); }, part).toThrow(/nesting depth/u);
+            // None of these is well-formed, and two readers could understand them differently.
+            for (const part of ["<b c='</a>'/>", '<?xml version="?><!--"?>', '<!DOCTYPE a">', '<!DOCTYPE a [<!ENTITY e "]><!--">]>', '<?xml\u00a0a="?>',
+                                '<a\u00a0b=">', "<!--", "<![CDATA[", "<a b='", "<?x", "<!DOCTYPE a [", "<!x>", "</>"])
+                expect(() => { checkXMLLimits(part + nested(101)); }, part).toThrow();
+        });
+
+        test("large hostile XML files are refused within seconds", async () => {
+            for (const text of [nested(100_000), "<a>".repeat(1_000_000), attributes(100_000), "<a" + " ".repeat(1_000_000),
+                                "<!DOCTYPE" + " ".repeat(200_000), "<a " + "x".repeat(1_000_000), "<!--".repeat(250_000),
+                                "<a b='" + "<".repeat(1_000_000), "<!DOCTYPE a [" + "'".repeat(1_000_001), "<".repeat(1_000_000)]) {
+                const start = performance.now();
+                expect(await importXML(text)).toBe("no record");
+                expect(performance.now() - start, text.slice(0, 20)).toBeLessThan(5_000);
             }
         });
 

@@ -24,6 +24,7 @@ import { Chargy, IsAChargeTransparencyRecord, createVerificationReport, WarningL
     CloneCTR, getSessionSourceFile, verifyEmbeddedSignatures, canonicalJSONBytes, reconcileDualCTRs,
     type IChargeTransparencyRecord, type IDocumentPublicKey, type IEVMeasurementValueVerificationResult } from "@open-charging-cloud/chargy-core";
 import fixture from "./fixtures/CTR-EV/signed-reading.json";
+import { archive } from "./testArchive";
 
 function source(id: string, encoding?: "hex" | "base64"): typeof fixture {
     const ctr = structuredClone(fixture);
@@ -49,24 +50,6 @@ async function imported(records: typeof fixture[], pins?: IDocumentPublicKey[]):
     const result = await new Chargy({}, ["en"], undefined, false, undefined, pins).DetectAndConvertContentFormat(files(...records));
     if (!IsAChargeTransparencyRecord(result)) throw new Error("Expected CTR");
     return result;
-}
-
-// Minimal USTAR archive with ordinary files. Containers in this test
-// deliberately reuse every filename and carry different companion keys.
-function archive(...entries: { name: string; data: Buffer }[]): Buffer {
-    const blocks: Buffer[] = [];
-    for (const { name, data } of entries) {
-        const header = Buffer.alloc(512);
-        header.write(name);
-        header.write(data.length.toString(8).padStart(11, "0"), 124);
-        header.fill(32, 148, 156);
-        header.write("0", 156);
-        header.write("ustar", 257);
-        const sum = header.reduce((n, byte) => n + byte, 0);
-        header.write(sum.toString(8).padStart(6, "0") + "\0 ", 148);
-        blocks.push(header, data, Buffer.alloc((512 - data.length % 512) % 512));
-    }
-    return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
 }
 
 describe("Source-local CTR verification", () => {
@@ -153,6 +136,22 @@ describe("Source-local CTR verification", () => {
         expect(common.keyIdGeneration).not.toBe(explicit.keyIdGeneration);
         expect(merge([partial, explicit]).keyIdGeneration).toBeUndefined();
         expect(merge([explicit, partial, explicit]).keyIdGeneration).toBeUndefined();
+    });
+
+    test("keeps what an OCMF document states beside its sessions only where all records agree, in any order", () => {
+        const merge = (...inputs: (Record<string, unknown> | undefined)[]): unknown =>
+            new Chargy({}, ["en"]).MergeChargeTransparencyRecords(inputs.map(ocmf =>
+                ({ "@id": "a", "@context": "ctr", certainty: 1, ...(ocmf ? { ocmf } : {}) })))["ocmf"];
+        const a = { formatVersion: "1.0", tariffText: "001;EUR;35", tariffTextInterpretation: { energyFeeCentsPerKWh: 35 } };
+        const b = { formatVersion: "1.0", tariffText: "001;EUR;59" };
+        expect(merge(a)).toEqual(a);
+        expect(merge(a, a)).toEqual(a);
+        for (const inputs of [[a, b], [b, a], [a, b, a], [b, a, a]])
+            expect(merge(...inputs)).toEqual({ formatVersion: "1.0" });
+        // The text of one document does not belong to the session of another format.
+        for (const inputs of [[a, undefined], [undefined, a], [undefined, a, a], [a, undefined, a]])
+            expect(merge(...inputs)).toBeUndefined();
+        expect(merge(undefined, undefined)).toBeUndefined();
     });
 
     test("isolates detached OCMF keys between archives and diagnoses duplicate IDs within one scope", async () => {
