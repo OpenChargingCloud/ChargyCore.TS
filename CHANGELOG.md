@@ -9,6 +9,11 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Changed
+
+- The manual CI job runs the differential test against ChargyCore.NET `c31445a`,
+  which contains the last corrections of 0.28.0. All eleven cases match.
+
 ### Documentation
 
 - The guides for OCMF and ChargePoint and both audit guides describe the changes
