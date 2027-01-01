@@ -89,7 +89,11 @@ describe("Public key evidence dispatch", () => {
     });
 
     test("enforces external witness, revocation, key-statement and publication policies", async () => {
+        // The URL form of the same anchor. A host in front of "@" would only pretend to be the server.
+        const anchorURL = `https://poi.example/RNs/CHARGY-POI-DEMO?keys=${local.trustedIdentityKeyIds.join(",")}&minConsensus=2`;
+        expect((await report(data, policy({ ...local, trustAnchor: anchorURL }))).sessions[0]?.dimensions.keyTrust).toBe("verified");
         for (const options of [
+            { ...local, trustAnchor: anchorURL.replace("//", "//hub.example@") },
             { ...local, trustedIdentityKeyIds: local.trustedIdentityKeyIds.slice(0, 1) },
             { ...local, trustAnchor: "malformed" },
             { ...local, keyStatementJSON: "{}" },

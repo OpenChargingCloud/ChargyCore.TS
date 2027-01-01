@@ -118,10 +118,15 @@ Mennekes meters only the lowest byte of the meter status.
   baseline has no known differences left. A ChargyCore.NET without v7 reports is
   refused.
 
+- **The optional `@open-charging-cloud/wwcp-poi` provider must be `^0.10.0`.** It
+  refuses trust anchors whose URL names user information, an invalid host or
+  port, or a host that is not written in ASCII (`xn--…` for an international
+  one). 0.9.0 accepted them. With such an anchor in the policy, a meter key is
+  no longer confirmed (`trust-rejected`) and reports made earlier no longer
+  reproduce. Check the anchors an application ships or stores before updating.
 - Update `@vanaheimr/dcc` to 0.7.0, `@vanaheimr/cose` to 0.21.0 and
-  `@vanaheimr/metrological-cbor` to 0.16.0. The optional
-  `@open-charging-cloud/wwcp-poi` 0.9.0 still requires the versions before, so
-  npm installs these three packages a second time for it. A v7 report lists both.
+  `@vanaheimr/metrological-cbor` to 0.16.0. wwcp-poi 0.10.0 uses the same
+  versions, so each is installed once.
 - `src/OCMF.ts` and `src/DCCVerification.ts` are split into smaller files by task:
   types, reading of documents, records, signatures, calibration, session results
   and summary. The exports of the package and all results are unchanged. A v7
