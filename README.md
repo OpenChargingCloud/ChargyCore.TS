@@ -140,7 +140,7 @@ matters for legal metrology stays small and can be reviewed on its own.
 ## Release status
 
 The latest release on [npm](https://www.npmjs.com/package/@open-charging-cloud/chargy-core)
-is **0.27.0** of 2026-12-22 ([changes](CHANGELOG.md#0270---2026-12-22)).
+is **0.28.0** of 2027-01-01 ([changes](CHANGELOG.md#0280---2027-01-01)).
 While the version is below 1.0.0, a minor version can contain breaking changes.
 They come first in the [changelog](CHANGELOG.md). The
 [security policy](SECURITY.md#supported-versions) names the supported versions.

@@ -9,6 +9,31 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+
+## [0.28.0] - 2027-01-01
+
+### Breaking changes
+
+- **OCMF files with several charging sessions show all of them.** Documents of
+  the same user at the same meter were merged into one session, which added up
+  their energy and the consumption in between. Of several users or meters only
+  the first was shown, without a notice. Each transaction is now a session of
+  its own, found by its begin and end readings in the order of the signed
+  counter `PG`. When some OCMF records of a file cannot be read, the result
+  states the error `OCMF_RECORDS_UNREADABLE` instead of leaving them out
+  without a notice. An OCPI envelope describes one session, so several
+  transactions in it are refused. Files with one session keep their session id
+  and values. Reports made earlier from files with several sessions can no
+  longer be reproduced with this version.
+- **The optional `@open-charging-cloud/wwcp-poi` provider must be `^0.10.0`.** It
+  refuses trust anchors whose URL names user information, an invalid host or
+  port, or a host that is not written in ASCII (`xn--…` for an international
+  one). 0.9.0 accepted them. With such an anchor in the policy, a meter key is
+  no longer confirmed (`trust-rejected`) and reports made earlier no longer
+  reproduce. Check the anchors an application ships or stores before updating.
+- Reports made earlier with a calibration certificate that states its uncertainty in
+  deprecated D-SI elements no longer reproduce exactly (see Fixed).
+
 ### Security
 
 - **Edited charge transparency records no longer show changed readings as
@@ -40,6 +65,16 @@ versions and are always listed first below.
   uncertainties of a DCC were combined with a precision of tens of thousands of
   digits. A certificate with eight pairs of values took minutes, now it takes
   less than a second. The results are the same.
+- **Deeply nested XML files no longer block the application.** Under Node.js the
+  time to read an XML file grew with the square of its depth, so a file of less
+  than 1 MB could take many minutes. More than 100 nested elements or 128
+  attributes of an element are now refused before the file is parsed. Real files
+  have about ten levels. XML that is not well-formed, such as a `<` in the value
+  of an attribute, is refused as well, as browsers always did.
+- A length in SML data (EDL40, ISA-EDL40) that exceeds the data is refused at
+  once. From 2^32 on it wrapped around, so that a list with an invalid length was
+  read as an empty one. Lists can be nested 64 levels deep. Neither problem made
+  an invalid record valid.
 
 Not compared are the statements of the operator: begin and end of the session,
 EVSE and location, names, tariffs and, in most formats, who authorized the
@@ -72,17 +107,6 @@ Mennekes meters only the lowest byte of the meter status.
 
 ### Changed
 
-- **OCMF files with several charging sessions show all of them.** Documents of
-  the same user at the same meter were merged into one session, which added up
-  their energy and the consumption in between. Of several users or meters only
-  the first was shown, without a notice. Each transaction is now a session of
-  its own, found by its begin and end readings in the order of the signed
-  counter `PG`. When some OCMF records of a file cannot be read, the result
-  states the error `OCMF_RECORDS_UNREADABLE` instead of leaving them out
-  without a notice. An OCPI envelope describes one session, so several
-  transactions in it are refused. Files with one session keep their session id
-  and values. Reports made earlier from files with several sessions can no
-  longer be reproduced with this version.
 - **OCMF signatures on `secp192k1` and `secp192r1` are verified.** They were
   reported as `UnknownSignatureFormat`, although stations in the field use them.
 - A session with valid signatures on a 192 or 224 bit curve gets the warning
@@ -117,13 +141,6 @@ Mennekes meters only the lowest byte of the meter status.
   and now also fetches DCC.NET and TOTP.NET. All eleven cases match, so the
   baseline has no known differences left. A ChargyCore.NET without v7 reports is
   refused.
-
-- **The optional `@open-charging-cloud/wwcp-poi` provider must be `^0.10.0`.** It
-  refuses trust anchors whose URL names user information, an invalid host or
-  port, or a host that is not written in ASCII (`xn--…` for an international
-  one). 0.9.0 accepted them. With such an anchor in the policy, a meter key is
-  no longer confirmed (`trust-rejected`) and reports made earlier no longer
-  reproduce. Check the anchors an application ships or stores before updating.
 - Update `@vanaheimr/dcc` to 0.7.0, `@vanaheimr/cose` to 0.21.0 and
   `@vanaheimr/metrological-cbor` to 0.16.0. wwcp-poi 0.10.0 uses the same
   versions, so each is installed once.
@@ -145,6 +162,17 @@ Mennekes meters only the lowest byte of the meter status.
 
 ### Fixed
 
+- **ChargePoint texts with characters outside of ASCII verify.** A correctly
+  signed text with a character outside of Latin-1, such as `Łódź` or `€`, could
+  not be imported, and a record of another implementation with an umlaut was an
+  `InvalidSignature`. `original` now holds the signed bytes as they are, in
+  UTF-8. Records written by earlier versions still verify. Versions up to 0.27.0
+  refuse a record of this version when its text is not pure ASCII. An `original`
+  that is not correct base64 is an `InvalidSignature`.
+- **The OCMF details of a record remain when the key is a file of its own.**
+  `ocmf`, with the version of the format and the tariff text, was lost as soon as
+  a public key was given as a second file. When several records are combined, only
+  the statements that are the same in all of them remain.
 - **Calibration certificates that state their uncertainty in deprecated D-SI
   elements are read completely.** D-SI 2.3.0 still allows elements such as
   `si:expandedUnc`, but they were skipped. The certificate then seemed to state
