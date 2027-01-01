@@ -546,7 +546,7 @@ Die Beispielschlüssel sind öffentlich, die Fristen und Uhrzeiten simuliert.
    Ohne lokale Vertrauensanker die Abweichung bei `keyTrust` prüfen.
    Auch ein negatives Ergebnis kann reproduzierbar sein.
 4. Die JSON-Pointer aus `reports/decisions.json` im Bericht auflösen.
-   Das [Protokoll](VerificationEvidencePackage.md#decision-log-v1) erklärt
+   Das [Protokoll](VerificationEvidencePackage.md#decision-log-v1-and-v2) erklärt
    die im Bericht sichtbaren Entscheidungen. Bei chargeIT löst die Ausschlussregel
    `>= 648,4 Wh` bei exakt 2.334.240 J aus. Die Signatur bleibt gültig.
    Die Regressionstests laufen mit `npm run test:node -- tests/VerificationEvidencePackage.tests.ts tests/VerificationDecisionLog.tests.ts`.

@@ -72,6 +72,8 @@ function hashDistAndPublishedFiles() {
         "README.md",
         "CHANGELOG.md",
         "documentation/README.md",
+        "documentation/Usage.md",
+        "documentation/Development.md",
         "documentation/AUDIT.md",
         "documentation/AUDIT.de.md",
         "documentation/Traceability.md",

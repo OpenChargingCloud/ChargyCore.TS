@@ -12,7 +12,7 @@ byte-for-byte reproducible via `reproduceVerificationReport` and `reproduceEvide
 
 For offline replay with original files, see the
 [Verification Evidence Package](VerificationEvidencePackage.md). Its
-[decision log](VerificationEvidencePackage.md#decision-log-v1) indexes rules
+[decision log](VerificationEvidencePackage.md#decision-log-v1-and-v2) indexes rules
 and evidence by report digest and JSON Pointer across all seven versions.
 This is a Chargy exchange profile for use with EVQI. The context is an identifier.
 The reader needs no schema server, URL resolution or signing service.
@@ -369,7 +369,7 @@ ensure each operator ID represents a distinct authorized principal. The
 operator quorum here counts those principals. WWCP/POI identity-key and
 witness quorums are separate checks.
 
-Pass the [same policy](../README.md#meter-key-evidence) to
+Pass the [same policy](Usage.md#meter-key-evidence) to
 `createVerificationReport(files, { meterKeyTrust })` and
 `reproduceVerificationReport(report, files, { meterKeyTrust })`.
 `policy.meterKeyTrustSha256` hashes the complete ordered policy as canonical
@@ -443,7 +443,7 @@ These fixtures are for tests only.
 
 The [v3 schema](../schemas/verification-report-v3.schema.json) is exported as
 `verificationReportSchemaV3` and `@open-charging-cloud/chargy-core/verification-report-v3.schema.json`.
-The [example policy](../README.md#meter-key-evidence) works for both report
+The [example policy](Usage.md#meter-key-evidence) works for both report
 creation and `Chargy.DetectAndConvertContentFormat(files, meterKeyTrust)`.
 The document checks and quorum rules above apply after proof verification.
 
@@ -544,7 +544,7 @@ independently authorized policy. The fixture keys are for tests only.
 | `policySha256` | SHA-256 of the UTF-8 RFC 8785 serialization of `policy`. The effective total-energy rule contains operator, threshold, unit and warning level, or is `null` if disabled. |
 | `policy.evPublicKeysSha256` | SHA-256 of the RFC 8785 bytes of the ordered caller-supplied EV key array. Omission gives `null`. An explicit empty list has its own digest. |
 | `importStatus` | `record` for a processed CTR, `unsupported` for other objects such as URLs, or the import error code. Record counts describe the resulting record and can include source diagnostics. |
-| `sessions[]` | Session identifiers, legacy status, [verification dimensions](../README.md#session-verification-dimensions), available error codes, EV finding codes and measurement series in verification order. |
+| `sessions[]` | Session identifiers, legacy status, [verification dimensions](Usage.md#session-verification-dimensions), available error codes, EV finding codes and measurement series in verification order. |
 | `readings[].ocmf` | For verified OCMF readings, SHA-256 of the raw UTF-8 OCMF document, SHA-256 of its raw payload when available, signature algorithm and SHA-256 of the uncompressed EC point (`04 || X || Y`) when available. These evidence digests use SHA-256 independently of the meter's signature algorithm. |
 | `energyDelta`, `readings[].energy` | Decimal text in joules, e.g. `39600000 J` for 11 kWh. Unavailable quantities and non-energy channels yield `null`. The direction distinguishes charge and discharge. |
 

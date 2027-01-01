@@ -10,6 +10,7 @@ Because published SHA-512 build digests, JSON Schemas, and traceability artifact
 - Use **Node.js 24.11.0 or later**. The build tool tsup 9 supports Node 24 from 24.11.0 and Node 26 or later. CI tests the exact minimum on Linux, current Node 24 on Windows and Node 26 on Linux. Use a current patched release for routine work.
 - For a clean checkout, run `npm ci` and `npx playwright install chromium`. On Linux CI use `npx playwright install --with-deps chromium`. Check for a local provider under test before replacing an existing installation. Use an isolated checkout for comparisons.
 - Run `npm run audit:impact -- src/VerificationReport.ts` with the paths you intend to change. Check direct and downstream requirements and manually review unmapped files. Start with a regression case for the observed behavior.
+- Keep `README.md` an overview of what Chargy Core is, what it can do and its ecosystem. API details belong in [Usage.md](documentation/Usage.md), build and release steps in [Development.md](documentation/Development.md), format details in [`documentation/`](documentation/README.md) and release notes in `CHANGELOG.md`.
 - Use [the audit guide](documentation/AUDIT.md), [traceability matrix](documentation/Traceability.md) and [report profiles](documentation/VerificationReport.md) to locate the relevant tests and wire contracts.
 
 ---
@@ -126,7 +127,7 @@ Every code or test change must keep the live traceability system consistent:
   - Keep `@noble/curves` and `@noble/hashes` at the exact versions required by `@noble/post-quantum` (`2.5.2` and `2.5.1` for `0.8.2`). Verify a single installed copy with `npm ls @noble/curves @noble/hashes @noble/post-quantum --all`.
   - Keep the development compiler on TypeScript 6.0.x while `typescript-eslint` requires `<6.1`. Recheck its peer range and the TypeScript compiler API used in `scripts/software-boundaries.mjs` before a major upgrade.
   - For dependency updates, compare `npm outdated`, `npm audit` and `npm audit --omit=dev` before and after. Review lockfile changes, optional platform binaries and overrides. Verify the clean installation with `npm ci --engine-strict` on the minimum Node version.
-  - When changing the Node minimum, synchronize `package.json`, the lockfile, CI, nightly and software-audit workflows, README, architecture notes and both audit guides. Keep historical release entries intact.
+  - When changing the Node minimum, synchronize `package.json`, the lockfile, CI, nightly and software-audit workflows, README, [Development.md](documentation/Development.md), architecture notes and both audit guides. Keep historical release entries intact.
 
 ---
 

@@ -2,7 +2,7 @@
 
 The EVQI `evidence` profile captures one offline Chargy Core run in a ZIP file
 with the suggested extension `.vep`. It includes the original inputs, verification
-policy, [report](VerificationReport.md) and [decision log](#decision-log-v1).
+policy, [report](VerificationReport.md) and [decision log](#decision-log-v1-and-v2).
 An auditor can inspect the contents with a ZIP reader, authenticate the package
 and replay it using a separately installed verifier. Reports v1 through v3 keep
 their existing wire formats. Report [v4](VerificationReport.md#energy-balances-in-v4)

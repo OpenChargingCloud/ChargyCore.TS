@@ -151,5 +151,5 @@ variants, `chargeIT BSM Tests`, and `chargeIT New Container Format Tests`).
 - Implementation: [`src/chargeIT.ts`](../../src/chargeIT.ts)
 - Carried meter formats: [BSM-WS36A](../BSM/README.md),
   [EMHCrypt01](../EMH/README.md), [ALFEN](../Alfen/README.md)
-- The multi-session [Chargy container](../../README.md#supported-data-representations)
+- The multi-session [Chargy container](../README.md#supported-data-representations)
   is a different envelope.

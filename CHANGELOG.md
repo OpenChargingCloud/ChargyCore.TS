@@ -133,6 +133,10 @@ Mennekes meters only the lowest byte of the meter status.
 - Update the development tools. `rimraf` 6.1.7 brings a `glob` without the
   advisories GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3, so the override that
   kept `glob` at 14 is gone. The published package never contained `glob`.
+- The README is an overview of what Chargy Core can do and of the Chargy
+  ecosystem. The API topics moved to `documentation/Usage.md`, building and
+  releasing to `documentation/Development.md`, and the format details to
+  `documentation/README.md`. Both new guides are part of the npm package.
 - `src/OCMF.ts` and `src/DCCVerification.ts` are split into smaller files by task:
   types, reading of documents, records, signatures, calibration, session results
   and summary. The exports of the package and all results are unchanged. A v7
@@ -172,6 +176,9 @@ Mennekes meters only the lowest byte of the meter status.
 
 
 ## [0.27.0] - 2026-12-22
+
+The tag `v0.27.0` was first set on 2026-12-21 without an npm release and has been
+moved to this release.
 
 ### Breaking changes
 

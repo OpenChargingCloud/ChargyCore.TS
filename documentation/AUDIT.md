@@ -477,7 +477,7 @@ renewal covers the full base and every prior round before retirement.
 3. Run `reproduceEvidencePackage` with local settings or an independently approved
    full policy digest. Never approve the digest from the package itself.
    Remove local trust anchors and inspect the `keyTrust` difference. A negative finding can reproduce.
-4. Resolve the [decision log](VerificationEvidencePackage.md#decision-log-v1)
+4. Resolve the [decision log](VerificationEvidencePackage.md#decision-log-v1-and-v2)
    JSON Pointers against the report. Check that the chargeIT exclusion rule
    `>= 648.4 Wh` triggers at exactly 2334240 J while the signature remains valid.
    Run `npm run test:node -- tests/VerificationEvidencePackage.tests.ts tests/VerificationDecisionLog.tests.ts`.
