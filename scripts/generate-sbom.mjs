@@ -293,7 +293,7 @@ const spdxPackages = [
         supplier:         `Organization: ${typeof pkg.author === "string" ? pkg.author : "GraphDefined GmbH"}`,
         licenseConcluded: pkg.license ?? "NOASSERTION",
         licenseDeclared:  pkg.license ?? "NOASSERTION",
-        copyrightText:    "Copyright (c) 2018-2026 GraphDefined GmbH",
+        copyrightText:    "Copyright (c) 2018-2027 GraphDefined GmbH",
         externalRefs: [{
             referenceCategory: "PACKAGE-MANAGER",
             referenceType:     "purl",
