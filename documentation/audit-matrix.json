@@ -652,7 +652,9 @@
         "serializes timestamps as regular JSON string values",
         "rejects values that are not valid JSON values",
         "rejects sparse arrays and non-index array properties",
-        "rejects circular references and unsupported objects"
+        "rejects circular references and unsupported objects",
+        "never writes two texts with a lone surrogate to the same bytes",
+        "orders keys by their UTF-16 code units, neither by locale nor by code points"
       ]
     },
     {
@@ -711,7 +713,37 @@
         "reports invalid public keys per signature",
         "returns false for missing input or non-array signatures",
         "reports failure when no key pair could be used, and keeps the alias matching the C# name",
-        "skips invalid key pairs but still signs with the usable ones"
+        "skips invalid key pairs but still signs with the usable ones",
+        "ECDSA-P256 accepts no zero, no order and no truncated signature",
+        "ECDSA-P256 signatures verify in both encodings without saying which one",
+        "ECDSA-P384 accepts no zero, no order and no truncated signature",
+        "ECDSA-P384 signatures verify in both encodings without saying which one",
+        "ECDSA-P521 accepts no zero, no order and no truncated signature",
+        "ECDSA-P521 signatures verify in both encodings without saying which one",
+        "ECDSA-secp256k1 accepts no zero, no order and no truncated signature",
+        "ECDSA-secp256k1 signatures verify in both encodings without saying which one",
+        "ML-DSA refuses a context longer than the 255 bytes of FIPS 204",
+        "ML-DSA-44 binds the context into the signature",
+        "ML-DSA-65 binds the context into the signature",
+        "ML-DSA-87 binds the context into the signature",
+        "a compact ECDSA-P256 signature that begins with 0x30 is not read as DER",
+        "a compact ECDSA-P384 signature that begins with 0x30 is not read as DER",
+        "a compact ECDSA-P521 signature that begins with 0x30 is not read as DER",
+        "a compact ECDSA-secp256k1 signature that begins with 0x30 is not read as DER",
+        "a hash is not hashed again only when the caller says so",
+        "a pre-hash signature is no signature of the plain algorithm and the other way round",
+        "a signature of one curve does not verify on another",
+        "accepts only points as Ed25519 public keys",
+        "accepts only points as Ed448 public keys",
+        "meter signatures on p384 with r = 0 or s = 0 are refused",
+        "meter signatures on p521 with r = 0 or s = 0 are refused",
+        "meter signatures on secp256k1 with r = 0 or s = 0 are refused",
+        "meter signatures on secp256r1 with r = 0 or s = 0 are refused",
+        "reproduces the RFC 8032 test vector Ed25519, empty message",
+        "reproduces the RFC 8032 test vector Ed25519, one byte",
+        "reproduces the RFC 8032 test vector Ed25519ctx, context foo",
+        "reproduces the RFC 8032 test vector Ed25519ph, abc",
+        "reproduces the RFC 8032 test vector Ed448, empty message"
       ]
     },
     {
@@ -798,6 +830,14 @@
       "cases": [
         "covers remaining secp224k1 boundary branches"
       ]
+    },
+    {
+      "file": "tests/CryptoUtils.test.ts",
+      "cases": [
+        "a secp192r1 signature whose r begins with 0x30 is not read as DER",
+        "meter signatures on secp192k1 with r = 0 or s = 0 are refused",
+        "meter signatures on secp192r1 with r = 0 or s = 0 are refused"
+      ]
     }
   ]
 },
@@ -833,7 +873,8 @@
         "verifies a log message against the keys of the enclosing document",
         "notices a log message that was changed after it was signed",
         "reports a log message without signatures as unsigned",
-        "cannot judge a log message when the enclosing document lists no matching key"
+        "cannot judge a log message when the enclosing document lists no matching key",
+        "gives every kind of failure its own status"
       ]
     },
     {
@@ -905,7 +946,18 @@
         "returns a lookup for one public-key .chargy file",
         "combines multiple PEM files into one lookup",
         "combines multiple public-key .chargy files into one lookup",
-        "combines PEM and public-key .chargy files into one lookup"
+        "combines PEM and public-key .chargy files into one lookup",
+        "refuses a key that is cut off",
+        "refuses a key with data after it",
+        "refuses curves that a key describes itself",
+        "refuses no DER",
+        "refuses nothing",
+        "the file name 0901-Public-Key.x.y names the key '0901'",
+        "the file name a/b\\meter-publicKey.pem names the key 'meter'",
+        "the file name meter.ocmf names the key 'meter'",
+        "the file name my-public-file-public-key names the key 'my-public-file'",
+        "the file name public_key.der names the key ''",
+        "the file name publickeys names the key 's'"
       ]
     },
     {
@@ -998,6 +1050,12 @@
         "allows the complete URL resolution to be replaced",
         "recognizes a URL read from the existing QR code fixture"
       ]
+    },
+    {
+      "file": "tests/AdversarialSecurity.tests.ts",
+      "cases": [
+        "entities are neither expanded nor fetched"
+      ]
     }
   ]
 },
@@ -1033,6 +1091,12 @@
       "cases": [
         "a time round request hashes each earlier round once",
         "an evidence timestamp request hashes each earlier timestamp once"
+      ]
+    },
+    {
+      "file": "tests/AdversarialSecurity.tests.ts",
+      "cases": [
+        "nested elements end neither the import nor the process"
       ]
     }
   ]
@@ -1169,7 +1233,10 @@
         "keeps live-link detection separate from publication of verified meter values",
         "stays a live link, whether it carries meter values or not",
         "reports no meter values for a live link that has none yet",
-        "leaves an https transport without a refresh period pollable"
+        "leaves an https transport without a refresh period pollable",
+        "a live link that was read and stored is the same document",
+        "meter values in a format nobody reads do not cost the live link",
+        "no single key of a live link verifies the whole session"
       ]
     }
   ]
@@ -1200,7 +1267,8 @@
         "gives the same id whatever the line endings are",
         "gives different records different ids",
         "takes the session start and end from the readings",
-        "mirrors the session timespan onto the record"
+        "mirrors the session timespan onto the record",
+        "keeps the id when the payload is formatted differently, but not the signature"
       ]
     },
     {
@@ -1320,7 +1388,20 @@
         "parses profile 001 and creates energy plus delayed blocking prices",
         "parses profile 002 and creates blocking prices after charging",
         "parses profile 003 and creates a time-based price",
-        "rejects malformed or unsupported tariff texts"
+        "rejects malformed or unsupported tariff texts",
+        "a price is no number when it is written as ' 1'",
+        "a price is no number when it is written as ''",
+        "a price is no number when it is written as '+1'",
+        "a price is no number when it is written as '.5'",
+        "a price is no number when it is written as '01'",
+        "a price is no number when it is written as '0x1'",
+        "a price is no number when it is written as '1 '",
+        "a price is no number when it is written as '1,5'",
+        "a price is no number when it is written as '1.'",
+        "a price is no number when it is written as '1e3'",
+        "a price is no number when it is written as 'Infinity'",
+        "a price is no number when it is written as 'NaN'",
+        "reads the tariffs of a session whose tariff changed, in their order"
       ]
     },
     {
@@ -1334,7 +1415,9 @@
         "002/002-03 matches its expected CTR tariff mapping",
         "003/003-01 matches its expected CTR tariff mapping",
         "003/003-02 matches its expected CTR tariff mapping",
-        "003/003-03 matches its expected CTR tariff mapping"
+        "003/003-03 matches its expected CTR tariff mapping",
+        "a tariff without the key of the meter is shown, but not proven",
+        "markup inside a payload is carried through untouched"
       ]
     }
   ]
@@ -1386,6 +1469,19 @@
       "cases": [
         "verifies clock-offset time series: t1..t4 arithmetic, drift, interpolation, stationToMeterOffset, and mid-session clock step detection"
       ]
+    },
+    {
+      "file": "tests/EVGoldenFixturesAndCoverage.tests.ts",
+      "cases": [
+        "a broken 'clockComparisons/0/evClock' of a session is neither an exception nor accepted",
+        "a broken 'clockComparisons/0/values/0/offset' of a session is neither an exception nor accepted",
+        "reports CLOCK_CHAIN_BROKEN, and only for a changed session",
+        "reports CLOCK_CHAIN_INVALID_GENESIS, and only for a changed session",
+        "reports CLOCK_COUNTERSIGNATURE_INVALID, and only for a changed session",
+        "reports CLOCK_SIGNATURE_INVALID, and only for a changed session",
+        "reports CLOCK_STEP_DETECTED, and only for a changed session",
+        "reports CLOCK_TOLERANCE_CLAIM_MISMATCH, and only for a changed session"
+      ]
     }
   ]
 },
@@ -1421,6 +1517,13 @@
         "resolves scheduled reading evidence (overlap)",
         "resolves scheduled reading evidence (anonymous miss)",
         "verifies scheduled signed meter reading requests with clock-offset alignment and missed-reading detection"
+      ]
+    },
+    {
+      "file": "tests/EVGoldenFixturesAndCoverage.tests.ts",
+      "cases": [
+        "a broken 'scheduledReadingRequests/0' of a session is neither an exception nor accepted",
+        "reports SCHEDULED_READING_SIGNATURE_INVALID, and only for a changed session"
       ]
     }
   ]
@@ -1458,7 +1561,8 @@
         "verifies the frozen binary confirmation-countersigned.cose golden fixture and its CBOR Tag 44252 structure",
         "covers EVDualCTRMerge station reading contradiction and empty-CTR warning branches",
         "verifies simulated 40-min DC winter session (18 intermediate readings, tapering power, variable EV heating, 10-min clock sync, 20 signed confirmations)",
-        "verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and an unexplained residual"
+        "verifies simulated 40-min DC anomaly session where station overbilling triggers signed EV rejections and an unexplained residual",
+        "reports CP_EVENT_SIGNATURE_INVALID, and only for a changed session"
       ]
     }
   ]
@@ -1571,7 +1675,9 @@
         "a renewal covers every earlier time round before retirement and detects rollback",
         "legacy timestamp chains can be renewed without treating serial timestamps as a quorum",
         "quorum checks both uncertainty endpoints, effective revocation and incomplete authority history",
-        "time round encoding rejects duplicate tokens, bad pins, changed targets and detached votes"
+        "time round encoding rejects duplicate tokens, bad pins, changed targets and detached votes",
+        "a holder is a name without blanks around it",
+        "no file of an archive with time rounds can be removed or changed"
       ]
     },
     {
@@ -1612,7 +1718,10 @@
       "file": "tests/TimeQuorum.tests.ts",
       "cases": [
         "RFC 3161 OpenSSL response binds the exact round, timestamping certificate, policy and accuracy",
-        "RFC 3161 validates ECDSA and rejects substituted certificates, invalid CMS signatures and trailing data"
+        "RFC 3161 validates ECDSA and rejects substituted certificates, invalid CMS signatures and trailing data",
+        "RFC 3161 finds every changed byte and every truncation of an answer and refuses a certificate that is cut off",
+        "RFC 3161 reads only exact times",
+        "RFC 3161 requests support no hash that is weaker than SHA-384"
       ]
     }
   ]
@@ -1684,7 +1793,8 @@
             "vendor replay distinguishes individual readings from a signed ChargePoint session",
             "event time, exclusive authorization end and archive chronology are evaluated separately",
             "a modified ChargePoint wrapper cannot choose the validity window of a signed session",
-            "EV history distinguishes failed signatures, unknown keys, missing proofs and stale key status"
+            "EV history distinguishes failed signatures, unknown keys, missing proofs and stale key status",
+            "the history contains the signatures of the control pilot events"
           ]
         },
         {
@@ -1749,7 +1859,8 @@
             "GDF reconstructs the independent 320 byte vector without rounding",
             "GDF rejects lossy fields and malformed signatures without breaking detail rendering",
             "GDF reports missing keys and incomplete sessions separately",
-            "GDF validates authorization width and the evidence shown for malformed input"
+            "GDF validates authorization width and the evidence shown for malformed input",
+            "GDF refuses an authorization 2^32 s later and another meter of the session"
           ]
         }
       ]
@@ -1781,7 +1892,8 @@
           "cases": [
             "EDL XML preserves the exact signed bytes and verifies both readings",
             "EDL XML rejects structural ambiguity and invalid binary encodings",
-            "EDL XML detects modified readings and signatures"
+            "EDL XML detects modified readings and signatures",
+            "EDL authorization must be the complete binary field"
           ]
         }
       ]
@@ -1818,13 +1930,16 @@
             "OCPI rejects malformed, mixed and silently truncated envelopes",
             "OCPI routes declared Alfen and BSM profiles through the public importer",
             "OCPI validates nested station, address, meter and cost fields before dispatch",
-            "OCPI validates optional cost components and preserves the absence of an operator"
+            "OCPI validates optional cost components and preserves the absence of an operator",
+            "OCPI refuses a second document of another user"
           ]
         },
         {
           "file": "tests/OCPI.tests.ts",
           "cases": [
-            "Old chargeIT container with OCMF data merges placeInfo and meterInfo into the CTR"
+            "Old chargeIT container with OCMF data merges placeInfo and meterInfo into the CTR",
+            "a container never overrides the signed meter",
+            "reports every missing field of an OCPI envelope at once"
           ]
         }
       ]
@@ -1849,7 +1964,10 @@
             "ALFEN Testdata 03 - SAFE XML-Container",
             "compares the exact signed delta = 0.1 Wh",
             "compares the exact signed delta > 0.1 Wh",
-            "ALFEN Testdata 03 - SAFE XML-Container with Extensions"
+            "ALFEN Testdata 03 - SAFE XML-Container with Extensions",
+            "Alfen readings with different keys or a wrong number of parts are refused",
+            "a single Alfen reading is no charging session",
+            "an Alfen signature that begins with 0x30 is not read as DER"
           ]
         },
         {
@@ -1934,7 +2052,8 @@
             "rejects an invalid power unit code 27.5",
             "rejects an invalid power unit code -229",
             "rejects an invalid power unit code 283",
-            "rejects a unit label contradicting its numeric code"
+            "rejects a unit label contradicting its numeric code",
+            "does not show a value that only the unsigned part of a snapshot states"
           ]
         }
       ],
@@ -2048,7 +2167,28 @@
             "ChargePoint Testdata 2020-02 within BZIP2 container with public key 2",
             "ChargePoint Testdata 2020-02 within BZIP2 container with public key 3",
             "ChargePoint Testdata 2020-02 as .chargy file",
-            "ChargePoint Testdata 2020-02 with public key within ZIP container"
+            "ChargePoint Testdata 2020-02 with public key within ZIP container",
+            "a ChargePoint record with a change of a truncated signature does not verify",
+            "a ChargePoint record with a change of r = 0 does not verify",
+            "a ChargePoint record with a change of s = 0 does not verify",
+            "a ChargePoint record with a change of the base64 of the signed text does not verify",
+            "a ChargePoint record with a change of the signature does not verify",
+            "a ChargePoint record with a change of the signed text does not verify",
+            "reads a ChargePoint invoice with parking and without energy",
+            "two different keys for one ChargePoint EVSE are refused, whatever their order",
+            "verifies a signed ChargePoint text with umlauts",
+            "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121708795_payload.FLAT_SESSION.tar.bz2",
+            "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121708845_payload.Per_Min.tar.bz2",
+            "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121709375_payload._Per_KWh.tar.bz2",
+            "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121709405_payload_Min_Variation_.tar.bz2",
+            "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121709415_payload._TOU_.tar.bz2",
+            "verifies the ChargePoint invoice on secp224k1: 0024b10000027b29_1_121709465_payload_Parking_Tap_ToCharge.tar.bz2",
+            "verifies the ChargePoint invoice on secp256r1: 0024b10000027b29_1_121708795_payload.FLAT_SESSION.tar.bz2",
+            "verifies the ChargePoint invoice on secp256r1: 0024b10000027b29_1_121708845_payload.Per_Min.tar.bz2",
+            "verifies the ChargePoint invoice on secp256r1: 0024b10000027b29_1_121709375_payload._Per_KWh.tar.bz2",
+            "verifies the ChargePoint invoice on secp256r1: 0024b10000027b29_1_121709405_payload_Min_Variation_.tar.bz2",
+            "verifies the ChargePoint invoice on secp256r1: 0024b10000027b29_1_121709415_payload._TOU_.tar.bz2",
+            "verifies the ChargePoint invoice on secp256r1: 0024b10000027b29_1_121709465_payload_Parking_Tap_ToCharge.tar.bz2"
           ]
         },
         {
@@ -2092,7 +2232,29 @@
             "warns about an ISA transaction without its end: begin-fail",
             "warns about an ISA transaction without its end: update-fail",
             "does not warn about an ISA transaction with its end",
-            "does not call an ISA transaction with an invalid signature unfinished"
+            "does not call an ISA transaction with an invalid signature unfinished",
+            "EDL40 data of another unit and data without a reading are refused",
+            "an EDL40 document with a change of the contract does not verify",
+            "an EDL40 document with a change of the pagination does not verify",
+            "an EDL40 document with a change of the scaler does not verify",
+            "an EDL40 document with a change of the signature does not verify",
+            "an EDL40 document with a change of the value does not verify",
+            "are read with their sign, their length and their position",
+            "are refused for every truncation of a real document",
+            "edl-40-01 verifies with its own public key and with no other",
+            "edl-40-02 verifies with its own public key and with no other",
+            "edl-40-03 verifies with its own public key and with no other",
+            "leave their transport frame with the escaped bytes restored",
+            "refuse 100,000 nested lists, also as a signed document",
+            "refuse a length below its own header",
+            "refuse a length without its end",
+            "refuse a list of 2^28 - 1 entries",
+            "refuse a list without its entries",
+            "refuse an octet string without its end",
+            "refuse an unknown type",
+            "refuse nothing",
+            "the key of somebody else does not verify an ISA document",
+            "the unsigned context attribute does not overrule the signature"
           ]
         }
       ]
@@ -2154,7 +2316,23 @@
             "rejects a tampered Mennekes measurement value",
             "converts Mennekes local timestamp like the Java reference",
             "verifies standalone Mennekes XML through Chargy",
-            "verifies Billing wrapped Mennekes XML through Chargy"
+            "verifies Billing wrapped Mennekes XML through Chargy",
+            "checks the scale -1 of a correctly signed last reading",
+            "checks the scale 0 of a correctly signed last reading",
+            "rejects an original document with a change of: a fraction of the value",
+            "rejects an original document with a change of: the customer",
+            "rejects an original document with a change of: the event counter",
+            "rejects an original document with a change of: the meter",
+            "rejects an original document with a change of: the meter status",
+            "rejects an original document with a change of: the pagination",
+            "rejects an original document with a change of: the scaler",
+            "rejects an original document with a change of: the second index",
+            "rejects an original document with a change of: the signature",
+            "rejects an original document with a change of: the time of the customer",
+            "rejects an original document with a change of: the time of the reading",
+            "rejects an original document with a change of: the value",
+            "rejects valid Mennekes signatures in the wrong order",
+            "verifies all charging processes of a Billing"
           ]
         },
         {
@@ -2204,7 +2382,9 @@
             "reports OCMF data that is no complete document beside a readable session",
             "names an invalid counter instead of guessing an order",
             "an OCPI envelope describes one session and refuses two",
-            "verifies every session again after an export as CTR JSON"
+            "verifies every session again after an export as CTR JSON",
+            "a document that is divided between two parts of a container is read",
+            "fields of a wrong type are not read"
           ]
         },
         {
@@ -2493,7 +2673,8 @@
             "names each mandatory member that is missing or has a wrong type",
             "names each optional member and each price with a wrong type",
             "refuses fewer than two readings and mixed formats in the new container",
-            "reads Alfen readings from both containers and refuses unreadable ones"
+            "reads Alfen readings from both containers and refuses unreadable ones",
+            "finds a changed Alfen signature inside both chargeIT containers"
           ]
         }
       ]
@@ -2525,7 +2706,12 @@
             "fails closed on truncated/corrupted ZIP, TAR, PDF, QR PNG, XML, and NUL-byte inputs",
             "decodes a valid small BZIP2 stream cleanly and fails closed on non-CTR payload",
             "never pollutes Object.prototype across JSON entrypoints",
-            "seeded mutations of valid OCMF, Alfen, and PCDF fixtures never verify as ValidSignature"
+            "seeded mutations of valid OCMF, Alfen, and PCDF fixtures never verify as ValidSignature",
+            "a compressed record with 0 further characters is not read as TAR",
+            "a compressed record with 1 further characters is not read as TAR",
+            "a compressed record with 5000 further characters is not read as TAR",
+            "a compressed record with 512 further characters is not read as TAR",
+            "damaged archives beside a valid record cost only themselves"
           ]
         },
         {
@@ -2614,7 +2800,8 @@
             "preserves independent pipelines with undefined",
             "a second record cannot supply the missing issuer or public key",
             "independent documents can reuse the same explicit key ID for different valid keys",
-            "a broken neighboring record cannot suppress a valid session"
+            "a broken neighboring record cannot suppress a valid session",
+            "a conflicting EVSE cannot inherit the signature of the station"
           ]
         },
         {
@@ -2631,7 +2818,8 @@
             "preserves input arrays, embedded keys and the actual time interval in both merge paths",
             "keeps the parties of every record, grid operators included",
             "takes the grid operators of the second record when the first has none",
-            "parallel imports keep each session and its signed readings bound to their own meter"
+            "parallel imports keep each session and its signed readings bound to their own meter",
+            "compares the times of merged records as instants in UTC"
           ]
         },
         {
@@ -2700,6 +2888,28 @@
           "cases": [
             "150 seeded mutations of frozen CTR-EV COSE_Sign1 & mCBOR never crash or falsely verify, and prototype-pollution keys do not pollute Object.prototype"
           ]
+        },
+        {
+          "file": "tests/EVGoldenFixturesAndCoverage.tests.ts",
+          "cases": [
+            "a broken 'evConfirmations/0/signatures/0' of a session is neither an exception nor accepted",
+            "a broken 'evConfirmations/0/stationReadingRef' of a session is neither an exception nor accepted",
+            "a broken 'evMeasurements' of a session is neither an exception nor accepted",
+            "a broken 'evMeasurements/0/values' of a session is neither an exception nor accepted",
+            "a broken 'evMeasurements/0/values/0/signatures' of a session is neither an exception nor accepted",
+            "a broken 'evMeasurements/0/values/0/value' of a session is neither an exception nor accepted",
+            "finds every changed byte and every truncation of a countersigned confirmation",
+            "reports EV_CHAIN_BROKEN, and only for a changed session",
+            "reports EV_CHAIN_INVALID_GENESIS, and only for a changed session",
+            "reports EV_CONFIRMATION_CHAIN_BROKEN, and only for a changed session",
+            "reports EV_CONFIRMATION_CHAIN_TRUNCATED_HEAD, and only for a changed session",
+            "reports EV_CONFIRMATION_COUNTERSIGNATURE_INVALID, and only for a changed session",
+            "reports EV_CONFIRMATION_SEQUENCE_GAP, and only for a changed session",
+            "reports EV_CONFIRMATION_SIGNATURE_INVALID, and only for a changed session",
+            "reports EV_COUNTERSIGNATURE_PRIMARY_INVALID, and only for a changed session",
+            "reports EV_SIGNATURE_REFERENCE_CONFLICT, and only for a changed session",
+            "reports a confirmation that the station left out, and two issuers of one name"
+          ]
         }
       ]
     },
@@ -2729,7 +2939,27 @@
             "allows rotation between signed documents while preserving a global container-key conflict",
             "reproduces the archived WWCP/POI handoff even after the original statement expired",
             "round-trips the v2 schema, COSE signature and replay without deriving authority from the report",
-            "rejects inconsistent success claims, missing sources and substituted evidence"
+            "rejects inconsistent success claims, missing sources and substituted evidence",
+            "a binding for another signature method does not apply",
+            "a key that cannot be read",
+            "a quorum of a fraction",
+            "a quorum of nobody",
+            "a reading shown twice",
+            "a reading without a source",
+            "a second operator for one only",
+            "a snapshot, revoked now",
+            "a source for an unknown instant",
+            "a source from the future",
+            "a source of the past",
+            "an attestation that ended before",
+            "another key",
+            "each reading by its own source",
+            "no reading",
+            "refuses a policy that cannot be meant",
+            "revoked after the last reading",
+            "revoked at the last reading",
+            "the same operator twice",
+            "two operators for both"
           ]
         },
         {
@@ -2745,6 +2975,12 @@
             "checks expired historical documents with today-authorized bindings at exact original reading times",
             "coverage cannot be supplied by an unchecked timestamp or duplicate competing bindings",
             "an invalid original signature never produces a successful historical association result"
+          ]
+        },
+        {
+          "file": "tests/SecurityHardening.tests.ts",
+          "cases": [
+            "the signature of an operator covers the meter key and the place of the meter"
           ]
         }
       ]
@@ -2772,7 +3008,23 @@
             "enforces external witness, revocation, key-statement and publication policies",
             "separates historical and current assignments and never imports the bundle's own anchor",
             "isolates merged files and verifies session-scoped CTR objects and strings with the original JSON",
-            "v3 binds both proof and local policy, rejects inconsistent claims and replays under independent trust"
+            "v3 binds both proof and local policy, rejects inconsistent claims and replays under independent trust",
+            "a list of proofs for two sessions",
+            "a network that is no text",
+            "a number of witnesses is a whole number",
+            "a proof for another EVSE",
+            "a proof for another session",
+            "a proof of a kind nobody can check",
+            "a proof of the only session",
+            "a proof that is given as a text",
+            "a proof that is not in a list",
+            "evidence for another EVSE is reported, not ignored",
+            "one wrong proof takes away the trust that another one gives",
+            "proofs of a session, one no object",
+            "refuses a verifier without a digest of its policy",
+            "two sessions and no name",
+            "two sessions and the name of one",
+            "two sessions with the same name"
           ]
         },
         {
@@ -2820,7 +3072,11 @@
             "validates the genuine cumulative sequence from zero through start/intermediate/end",
             "neither mutated payloads nor imported verification flags can replace original signature checks",
             "a genuine newer document is not a valid update of an unrelated predecessor",
-            "future documents and unsupported reference pipelines fail explicitly"
+            "future documents and unsupported reference pipelines fail explicitly",
+            "an old key has to introduce the new one",
+            "only the key of the operator is authorized",
+            "received readings cannot disappear, change their order or be replaced",
+            "refuses documents of another shape"
           ]
         }
       ]
@@ -3097,7 +3353,9 @@
             "buildDCCSessionDetailSummary returns a pure DOM-free, language-neutral summary and i18n.json maps every DCC finding code",
             "verifies binary mCBOR-DCC v1 (COSE_Sign Tag 98, dual-hybrid co-signatures, preserved XMLDSig Tag 55799) and HashML-DSA / HashSLH-DSA profiles across Chargy, VerificationReport v6, and VEP replay",
             "evaluates declared and companion DCCs without laboratory keys (C1-C7): separates binding/schema/signature/signer, populates unauthenticated contents, detects notCheckable signatures, exposes station declaredMeters, and preserves archived v4 replay",
-            "reports a declared certificate that was not supplied as missing, with fixed placeholders and the declared digest in declaredMeters"
+            "reports a declared certificate that was not supplied as missing, with fixed placeholders and the declared digest in declaredMeters",
+            "covers everything of a certificate by its XML signature except comments",
+            "refuses hostile documents without an exception"
           ]
         }
       ]
@@ -3194,7 +3452,26 @@
             "does not accept an unknown signer or downgrade a rejected signature to unsigned",
             "preserves order, duplicate basenames, byte views, rejected files and optional build evidence",
             "retains a complete source ZIP and never adds a timestamp on replay",
-            "ignores explicit undefined properties in verification policy options"
+            "ignores explicit undefined properties in verification policy options",
+            "an approved digest does not make a policy readable that has a further member",
+            "an approved digest does not make a policy readable that has a verifier nobody knows",
+            "an approved digest does not make a policy readable that has no rules, which would be defaults",
+            "an archive may contain the path '': false",
+            "an archive may contain the path '../a.b': false",
+            "an archive may contain the path '.a': false",
+            "an archive may contain the path '/a.b': false",
+            "an archive may contain the path 'A.b': false",
+            "an archive may contain the path 'a': false",
+            "an archive may contain the path 'a.': false",
+            "an archive may contain the path 'a.b': true",
+            "an archive may contain the path 'a.b/c': false",
+            "an archive may contain the path 'a/./b.c': false",
+            "an archive may contain the path 'a//b.c': false",
+            "an archive may contain the path 'a/b0/c.d.e': true",
+            "an archive may contain the path 'a\\b.c': false",
+            "an archive may contain the path 'ä.b': false",
+            "finds every changed byte and every truncation of an archive",
+            "refuses a policy that was replaced together with a consistent manifest"
           ]
         }
       ]
@@ -3311,7 +3588,20 @@
             "a late renewal cannot repair an expired proof or a retroactive revocation",
             "rejects foreign authorities, a producer acting as its own clock, future and non-increasing time",
             "rejects substitutions, reordered evidence, opaque extra entries and damaged COSE signatures",
-            "supports hybrid renewal and keeps preservation independent of replay and meter authorization"
+            "supports hybrid renewal and keeps preservation independent of replay and meter authorization",
+            "a status changes exactly at its instant",
+            "refuses a blank id",
+            "refuses a further member",
+            "refuses a key id in upper case",
+            "refuses a key that is never valid",
+            "refuses a key without a history",
+            "refuses a negative instant",
+            "refuses an algorithm forbidden before its deprecation",
+            "refuses an algorithm valid after its deprecation",
+            "refuses an algorithm without a name",
+            "refuses no keys",
+            "refuses the same algorithm twice",
+            "refuses version 0"
           ]
         }
       ]
@@ -3535,7 +3825,131 @@
             "hold a text only within their width",
             "hold a time only within 32 bits",
             "hold an OBIS code only as a whole",
-            "name the unit of their code"
+            "name the unit of their code",
+            "a Alfen record answers a energyMeterId of another type with a status",
+            "a Alfen record answers a obis of another type with a status",
+            "a Alfen record answers a scale of another type with a status",
+            "a Alfen record answers a unit of another type with a status",
+            "a Alfen record answers a unitEncoded of another type with a status",
+            "a Alfen record does not stay valid with a measurement that is no object",
+            "a Alfen record does not stay valid with a reading that is no object",
+            "a Alfen record does not stay valid with a reading without a timestamp",
+            "a Alfen record does not stay valid with a reading without a value",
+            "a Alfen record refuses a meterId of another type",
+            "a Alfen record refuses a value of another type",
+            "a BSM record answers a energyMeterId of another type with a status",
+            "a BSM record answers a obis of another type with a status",
+            "a BSM record answers a scale of another type with a status",
+            "a BSM record answers a unit of another type with a status",
+            "a BSM record answers a unitEncoded of another type with a status",
+            "a BSM record does not stay valid with a measurement that is no object",
+            "a BSM record does not stay valid with a reading that is no object",
+            "a BSM record does not stay valid with a reading without a timestamp",
+            "a BSM record does not stay valid with a reading without a value",
+            "a BSM record refuses a meterId of another type",
+            "a BSM record refuses a value of another type",
+            "a ChargePoint record does not stay valid with a measurement that is no object",
+            "a ChargePoint record does not stay valid with a reading that is no object",
+            "a ChargePoint record does not stay valid with a reading without a timestamp",
+            "a ChargePoint record does not stay valid with a reading without a value",
+            "a ChargePoint record refuses a meterId of another type",
+            "a ChargePoint record refuses a value of another type",
+            "a EDL record does not stay valid with a measurement that is no object",
+            "a EDL record does not stay valid with a reading that is no object",
+            "a EDL record does not stay valid with a reading without a timestamp",
+            "a EDL record does not stay valid with a reading without a value",
+            "a EDL record refuses a meterId of another type",
+            "a EDL record refuses a value of another type",
+            "a EDL40 record does not stay valid with a measurement that is no object",
+            "a EDL40 record does not stay valid with a reading that is no object",
+            "a EDL40 record does not stay valid with a reading without a timestamp",
+            "a EDL40 record does not stay valid with a reading without a value",
+            "a EDL40 record refuses a meterId of another type",
+            "a EDL40 record refuses a value of another type",
+            "a EMH record answers a energyMeterId of another type with a status",
+            "a EMH record answers a obis of another type with a status",
+            "a EMH record answers a scale of another type with a status",
+            "a EMH record answers a unit of another type with a status",
+            "a EMH record answers a unitEncoded of another type with a status",
+            "a EMH record does not stay valid with a measurement that is no object",
+            "a EMH record does not stay valid with a reading that is no object",
+            "a EMH record does not stay valid with a reading without a timestamp",
+            "a EMH record does not stay valid with a reading without a value",
+            "a EMH record refuses a meterId of another type",
+            "a EMH record refuses a value of another type",
+            "a Mennekes record answers a energyMeterId of another type with a status",
+            "a Mennekes record answers a obis of another type with a status",
+            "a Mennekes record answers a scale of another type with a status",
+            "a Mennekes record answers a unit of another type with a status",
+            "a Mennekes record answers a unitEncoded of another type with a status",
+            "a Mennekes record does not stay valid with a measurement that is no object",
+            "a Mennekes record does not stay valid with a reading that is no object",
+            "a Mennekes record does not stay valid with a reading without a timestamp",
+            "a Mennekes record does not stay valid with a reading without a value",
+            "a Mennekes record refuses a meterId of another type",
+            "a Mennekes record refuses a value of another type",
+            "a OCMF record answers a energyMeterId of another type with a status",
+            "a OCMF record answers a obis of another type with a status",
+            "a OCMF record answers a scale of another type with a status",
+            "a OCMF record answers a unit of another type with a status",
+            "a OCMF record answers a unitEncoded of another type with a status",
+            "a OCMF record does not stay valid with a measurement that is no object",
+            "a OCMF record does not stay valid with a reading that is no object",
+            "a OCMF record does not stay valid with a reading without a timestamp",
+            "a OCMF record does not stay valid with a reading without a value",
+            "a OCMF record refuses a meterId of another type",
+            "a OCMF record refuses a value of another type",
+            "a PCDF record does not stay valid with a measurement that is no object",
+            "a PCDF record does not stay valid with a reading that is no object",
+            "a PCDF record does not stay valid with a reading without a timestamp",
+            "a PCDF record does not stay valid with a reading without a value",
+            "a PCDF record refuses a meterId of another type",
+            "a PCDF record refuses a value of another type",
+            "compares the unit MW with an Alfen unit code written as a text",
+            "compares the unit Wh with an Alfen unit code written as a text",
+            "compares the unit null with an Alfen unit code written as a text",
+            "compares the unit xyz with an Alfen unit code written as a text",
+            "reads the contract of an EDL40 session from the signed data",
+            "refuses a Alfen record with a change of: a flag that is no boolean",
+            "refuses a Alfen record with a change of: a scale of 2^32",
+            "refuses a Alfen record with a change of: a scale that is a text",
+            "refuses a Alfen record with a change of: a scale that is no integer",
+            "refuses a Alfen record with a change of: another adapter",
+            "refuses a Alfen record with a change of: the unit code + 2^16",
+            "refuses a BSM record with a change of: a flag that is no boolean",
+            "refuses a BSM record with a change of: a scale of 2^32",
+            "refuses a BSM record with a change of: a scale that is a text",
+            "refuses a BSM record with a change of: a scale that is no integer",
+            "refuses a BSM record with a change of: an entry that is no phenomenon",
+            "refuses a BSM record with a change of: the scale factor + 2^32",
+            "refuses a ChargePoint record with a change of: a flag that is no boolean",
+            "refuses a ChargePoint record with a change of: a scale of 2^32",
+            "refuses a ChargePoint record with a change of: a scale that is a text",
+            "refuses a ChargePoint record with a change of: a scale that is no integer",
+            "refuses a EDL record with a change of: a flag that is no boolean",
+            "refuses a EDL record with a change of: a scale of 2^32",
+            "refuses a EDL record with a change of: a scale that is a text",
+            "refuses a EDL record with a change of: a scale that is no integer",
+            "refuses a EDL40 record with a change of: a scale of 2^32",
+            "refuses a EDL40 record with a change of: a scale that is a text",
+            "refuses a EDL40 record with a change of: a scale that is no integer",
+            "refuses a EDL40 record with a change of: the public key",
+            "refuses a EMH record with a change of: a flag that is no boolean",
+            "refuses a EMH record with a change of: a scale of 2^32",
+            "refuses a EMH record with a change of: a scale that is a text",
+            "refuses a EMH record with a change of: a scale that is no integer",
+            "refuses a EMH record with a change of: a unit code that is a text",
+            "refuses a EMH record with a change of: another status beside the signed",
+            "refuses a Mennekes record with a change of: a flag that is no boolean",
+            "refuses a Mennekes record with a change of: a scale of 2^32",
+            "refuses a Mennekes record with a change of: a scale that is a text",
+            "refuses a Mennekes record with a change of: a scale that is no integer",
+            "refuses a OCMF record with a change of: a scale of 2^32",
+            "refuses a OCMF record with a change of: a scale that is a text",
+            "refuses a OCMF record with a change of: a scale that is no integer",
+            "refuses a PCDF record with a change of: a scale of 2^32",
+            "refuses a PCDF record with a change of: a scale that is a text",
+            "refuses a PCDF record with a change of: a scale that is no integer"
           ]
         },
         {
@@ -3579,7 +3993,10 @@
             "refuses a displayed scale that differs from the signed reading",
             "refuses a displayed unit code that differs from the signed reading",
             "refuses a per-reading descriptor that differs from the measurement",
-            "signs the measurement descriptor when no per-reading descriptor is stored"
+            "signs the measurement descriptor when no per-reading descriptor is stored",
+            "BSM readings that contradict each other do not become valid by an export",
+            "a stored warning does not replace the one of this import",
+            "keeps stored errors and warnings without taking them for a verdict"
           ]
         },
         {
@@ -3596,6 +4013,32 @@
             "binds the OCMF reading to its original bytes (wrong meter)",
             "binds the OCMF reading to its original bytes (changed projection)",
             "binds the OCMF reading to its original bytes (duplicate)"
+          ]
+        },
+        {
+          "file": "tests/ALFEN.tests.ts",
+          "cases": [
+            "an exported Alfen record marks only the reading whose secondsIndex was changed",
+            "an exported Alfen record marks only the reading whose statusMeter was changed",
+            "an exported Alfen record marks only the reading whose timestamp was changed",
+            "an exported Alfen record marks only the reading whose value was changed"
+          ]
+        },
+        {
+          "file": "tests/BSMCrypt01.tests.ts",
+          "cases": [
+            "an exported BSM record does not verify with a change of: a free text that is a number",
+            "an exported BSM record does not verify with a change of: the value",
+            "an exported BSM record does not verify with a change of: the value and its register"
+          ]
+        },
+        {
+          "file": "tests/EDL40.tests.ts",
+          "cases": [
+            "an exported ISA record marks only the reading with a change of: the missing text of the second document",
+            "an exported ISA record marks only the reading with a change of: the pagination of the first reading",
+            "an exported ISA record marks only the reading with a change of: the text of the second document",
+            "an exported ISA record marks only the reading with a change of: the value of the second reading"
           ]
         }
       ]
@@ -3645,7 +4088,13 @@
             "does not infer an instant for 2026-01-01T12:00:00",
             "does not infer an instant for 2026-02-30T12:00:00Z",
             "does not infer an instant for invalid",
-            "keeps a failure across other complete and skipped series in either order"
+            "keeps a failure across other complete and skipped series in either order",
+            "orders the spelling 2026-01-01T10:00:00,001+0100 as non-increasing",
+            "orders the spelling 2026-01-01T10:30:00,5+0100 as increasing",
+            "orders the spelling 2026-01-01T12:00:00.1234Z as not-evaluated",
+            "orders the spelling 2026-01-01T24:00:00Z as not-evaluated",
+            "orders the spelling 2026-02-29T12:00:00Z as not-evaluated",
+            "orders the spelling 2028-02-29T12:00:00Z as increasing"
           ]
         }
       ]
@@ -3671,7 +4120,11 @@
         {
           "file": "tests/VerificationReport.tests.ts",
           "cases": [
-            "binds outer costs without promoting them to signed readings in v7"
+            "binds outer costs without promoting them to signed readings in v7",
+            "states a stable digest for the tariff that the tariff text of 001/001-01.ocmf describes",
+            "states a stable digest for the tariff that the tariff text of 001/001-02.ocmf describes",
+            "states a stable digest for the tariff that the tariff text of 002/002-01.ocmf describes",
+            "states a stable digest for the tariff that the tariff text of 003/003-01.ocmf describes"
           ]
         }
       ]
@@ -3699,7 +4152,8 @@
           "cases": [
             "matches verifier source hashes and rejects inconsistent v7 inventories",
             "accepts C# sources and NuGet packages only from ChargyCore.NET in v7",
-            "accepts Rust sources and crates only from ChargyCore.RS in v7"
+            "accepts Rust sources and crates only from ChargyCore.RS in v7",
+            "names every file that decides and lets no record name its verifiers"
           ]
         }
       ]
