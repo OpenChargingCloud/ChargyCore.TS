@@ -118,7 +118,7 @@ Mennekes meters only the lowest byte of the meter status.
   baseline has no known differences left. A ChargyCore.NET without v7 reports is
   refused.
 
-- Update `@vanaheimr/dcc` to 0.6.0, `@vanaheimr/cose` to 0.21.0 and
+- Update `@vanaheimr/dcc` to 0.7.0, `@vanaheimr/cose` to 0.21.0 and
   `@vanaheimr/metrological-cbor` to 0.16.0. The optional
   `@open-charging-cloud/wwcp-poi` 0.9.0 still requires the versions before, so
   npm installs these three packages a second time for it. A v7 report lists both.

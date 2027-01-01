@@ -380,6 +380,47 @@ describe("Digital Calibration Certificate (PTB DCC v3.4.0 / D-SI v2.3.0) Verific
         expect(cable.cableResistance?.displayText).toBe("(1.1 ±0.05) mΩ, k=2");
     });
 
+    // Since @vanaheimr/dcc 0.7.0 a reading of "-0.000" is not converted, nor is the list it is in.
+    it("reads a negative zero in a certificate like a zero", async () => {
+        const read = async (xml: string, meterId: string): Promise<IDCCVerificationResult> => {
+            const result = await verifyDigitalCalibrationCertificate(xml, { trustedKeys: [] }, { meterId });
+            expect(result.schema).toBe("valid");
+            return result;
+        };
+        const uncertainty = "<si:measurementUncertaintyUnivariateXMLList><si:expandedMUXMLList><si:valueExpandedMUXMLList>0.03</si:valueExpandedMUXMLList>" +
+            "<si:coverageFactorXMLList>2</si:coverageFactorXMLList><si:coverageProbabilityXMLList>0.95</si:coverageProbabilityXMLList>" +
+            "</si:expandedMUXMLList></si:measurementUncertaintyUnivariateXMLList>";
+        const v2g = readFixtureText("v2g-asymmetric-bias/v2g-station-meter-dcc.xml");
+        const station = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
+        const cable = readFixtureText("hpc-connector-degradation/hpc-station-cable-dcc.xml");
+
+        for (const zero of ["0.000", "-0.000"]) {
+            // The meter shows nothing at the load point without energy.
+            const list = await read(v2g
+                .replaceAll(">10.000 ", ">0.000 ")
+                .replaceAll(/>(?:10\.140|9\.860) /gu, `>${zero} `)
+                .replaceAll(/(<dcc:quantity refType="basic_(?:reference|measured)Value">.*?<\/si:unitXMLList>)/gu, `$1${uncertainty}`), "DE-V2G-METER-7703");
+            // sqrt(0.03^2 + 0.03^2) kWh at the load point of 25 kWh
+            expect(list.chargeCalibration, zero).toMatchObject({ relativePercent: "0.169706 %", systematicBiasPercent: "1.4 %" });
+            expect(list.dischargeCalibration, zero).toMatchObject({ relativePercent: "0.169706 %", systematicBiasPercent: "-1.4 %" });
+
+            const interval = await read(station.replaceAll(/(<si:valueLowerBoundIncluded>)[^<]*/gu, `$1${zero}`), "DE-DC-METER-8801");
+            expect(interval.calibratedRanges, zero).toEqual([
+                { quantity: "current", min: "0", max: "500", unit: "A" },
+                { quantity: "voltage", min: "0", max: "1000", unit: "V" },
+                { quantity: "temperature", min: "273.15", max: "328.15", unit: "K" }
+            ]);
+
+            const single = cable.replace("<si:value>1.10<", `<si:value>${zero}<`);
+            expect((await read(single, "DE-HPC-METER-9902")).cableResistance?.displayText, zero).toBe("(0 ±0.05) mΩ, k=2");
+
+            const hybrid = single.replace(/<si:real>(?:(?!<\/si:real>).)*\\milli\\ohm.*?<\/si:real>/u, real =>
+                `<si:hybrid>${real}${real.replace("\\milli\\ohm", "\\ohm").replace(">0.05<", ">0.00005<")}</si:hybrid>`);
+            expect(hybrid).toContain("<si:hybrid>");
+            expect((await read(hybrid, "DE-HPC-METER-9902")).cableResistance?.displayText, zero).toBe("(0 ±0.05) mΩ, k=2");
+        }
+    });
+
     it("enforces signature policies, zero-TOFU trust anchors, hash pinning, and XXE/schema rejection", async () => {
         const stationDccXml = readFixtureText("dc-overbilling-60kwh/station-meter-dcc.xml");
         const evDccXml = readFixtureText("dc-overbilling-60kwh/ev-inlet-meter-dcc.xml");
