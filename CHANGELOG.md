@@ -9,6 +9,12 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Documentation
+
+- The guides for OCMF and ChargePoint and both audit guides describe the changes
+  of 0.28.0: files with several sessions, the signed bytes in `original` and the
+  limits for XML and SML.
+
 
 ## [0.28.0] - 2027-01-01
 

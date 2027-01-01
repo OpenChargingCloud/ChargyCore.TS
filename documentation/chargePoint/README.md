@@ -161,6 +161,10 @@ The signed text is the exact original `secrrct` content:
 plainText = original bytes of secrrct
 ```
 
+A converted record keeps these bytes as Base64 in `original`. Up to version
+0.27.0 Chargy stored the characters as Latin-1 instead. Such records still
+verify: bytes that are not valid UTF-8 are read as Latin-1.
+
 The hash and curve depend on the public key:
 
 | Curve | Hash | Verification |

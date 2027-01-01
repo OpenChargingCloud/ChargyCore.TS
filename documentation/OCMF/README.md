@@ -202,12 +202,19 @@ OCMF|
 }
 ```
 
-Multiple OCMF documents within e.g. a single text document are possible, e.g. for individual signed START and STOP meter values of a charging session. But a single OCMF document having a valid START and STOP meter value and just a single signature can already be a valid charge transparency record (_see also:_ [Limitations](Limitations)):
+Multiple OCMF documents within e.g. a single text document are possible, e.g. for individual signed START and STOP meter values of a charging session. But a single OCMF document having a valid START and STOP meter value and just a single signature can already be a valid charge transparency record (_see also:_ [Limitations](#limitations)):
 
 ```
 OCMF|<payload1>|<signature1>
 OCMF|<payload2>|<signature2>
 ```
+
+A file can also hold several charging sessions. Chargy orders the documents by
+their signed counter `PG` and makes each transaction, from its begin to its end
+reading, a session of its own. Documents that cannot be read are not left out
+without a notice: the result has the error `OCMF_RECORDS_UNREADABLE`. When
+several records are combined, `CTR.ocmf` keeps only the statements that are the
+same in all of them.
 
 ```
 OCMF|
