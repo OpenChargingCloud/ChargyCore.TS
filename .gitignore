@@ -9,3 +9,5 @@ npm-debug.log*
 docs/*
 debug.log
 .DS_Store
+tests/differential/bin/
+tests/differential/obj/
