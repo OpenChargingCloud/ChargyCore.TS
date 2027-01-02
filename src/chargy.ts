@@ -372,9 +372,14 @@ export class Chargy {
             if (combined) return this.publish(combined);
         }
 
+        // A key file next to the only refused file must not hide why it was refused.
+        const reasons = processedFiles.flatMap(({ result }) =>
+            chargyInterfaces.isISessionCryptoResult1(result) && result.message !== undefined ? [result.message] : []);
+
         return {
             status:    chargyInterfaces.SessionVerificationResult.InvalidSessionFormat,
-            message:   this.GetMultilanguageText("No charge transparency records found!"),
+            message:   (reasons.length === 1 ? reasons[0] : undefined) ??
+                       this.GetMultilanguageText("No charge transparency records found!"),
             certainty: 0
         }
 

@@ -113,15 +113,18 @@ describe("CanonicalJSON", () => {
 
     });
 
-    test("never writes two texts with a lone surrogate to the same bytes", () => {
+    // RFC 8785 section 3.2.2.2: a lone surrogate must terminate with an error.
+    test("refuses a lone surrogate in texts and names, as RFC 8785 requires", () => {
 
-        const written = (value: unknown): string => {
-            try { return Buffer.from(canonicalJSONBytes(value)).toString("hex"); }
-            catch (exception) { return String(exception); }
-        };
-        // UTF-8 knows no lone surrogate. TextEncoder would make U+FFFD of both.
-        for (const text of ["\ud83d", "\ude00", "a\ud83db"])
-            expect(written(text)).not.toBe(written(text.replace(/[\ud800-\udfff]/u, "\ufffd")));
+        for (const text of ["\ud83d", "\ude00", "a\ud83db", "\ude00\ud83d", "\ud83d\ud83d\ude00"])
+            for (const value of [text, [text], { a: { b: text } }, { [text]: 1 }])
+            {
+                expect(() => canonicalJSONStringify(value)).toThrow(CanonicalJSONError);
+                expect(() => canonicalJSONBytes(value)).toThrow(CanonicalJSONError);
+            }
+
+        expect(() => canonicalJSONStringify({ a: [0, "\ud83d"] })).toThrow(/surrogate at \$\.a\[1\]/u);
+        expect(canonicalJSONStringify({ "\u{1F600}": "\u{1F600}\ufffd\\ud83d" })).toBe('{"\u{1F600}":"\u{1F600}\ufffd\\\\ud83d"}');
 
     });
 

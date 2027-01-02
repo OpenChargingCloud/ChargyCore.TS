@@ -1674,6 +1674,37 @@ export async function sha512____(message: string|DataView|Uint8Array): Promise<U
 
 }
 
+/** Half of a Unicode character: a surrogate without its other half. UTF-8 cannot
+ * represent it, and RFC 8785 and RFC 7493 (I-JSON) do not allow it. */
+export function hasUnpairedSurrogate(text: string): boolean {
+    return /[\uD800-\uDFFF]/u.test(text);
+}
+
+export class UnpairedSurrogateError extends SyntaxError {
+    public constructor() {
+        super("JSON text contains half of a Unicode character (unpaired surrogate)");
+        this.name = "UnpairedSurrogateError";
+    }
+}
+
+/** JSON.parse for data from outside. It refuses unpaired surrogates in texts and
+ * names, which can neither be signed nor be hashed as canonical JSON. */
+export function parseJSONText(rawJSON: string): unknown {
+
+    const parsed: unknown = JSON.parse(rawJSON);
+
+    // Without such an escape or character there is nothing to look for.
+    if (/\\u[dD][89a-fA-F]|[\uD800-\uDFFF]/u.test(rawJSON))
+        JSON.parse(rawJSON, (name, value: unknown) => {
+            if (hasUnpairedSurrogate(name) || (typeof value === "string" && hasUnpairedSurrogate(value)))
+                throw new UnpairedSurrogateError();
+            return value;
+        });
+
+    return parsed;
+
+}
+
 type JSONScanFrame =
     | { readonly kind: "object"; readonly keys: Set<string>; expectKey: boolean; member: string; start: number }
     | { readonly kind: "array"; member: number };
@@ -1682,10 +1713,11 @@ type JSONScanFrame =
  * Parses a JSON document and rejects any object containing duplicate member names
  * (including Unicode-escaped aliases such as `"\\u0052V"` vs. `"RV"`).
  * Prevents parser-differential attacks on signed JSON payloads such as OCMF.
+ * Unpaired surrogates are refused as well.
  */
 export function parseJSONWithoutDuplicateKeys(rawJSON: string, originalObjects?: WeakMap<object, string>): unknown {
 
-    const parsed: unknown = JSON.parse(rawJSON);
+    const parsed = parseJSONText(rawJSON);
 
     const stack: JSONScanFrame[] = [];
     const length = rawJSON.length;

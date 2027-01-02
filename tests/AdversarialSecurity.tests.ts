@@ -7,6 +7,7 @@ import { CoseKey } from "@vanaheimr/cose";
 import {
     Alfen,
     Chargy,
+    createVerificationReport,
     decodeDERECDSASignature,
     decodeDERSubjectPublicKeyInfo,
     decodeMcborToEVObject,
@@ -19,7 +20,10 @@ import {
     parseJSONWithoutDuplicateKeys,
     PCDF,
     SessionVerificationResult,
+    signJSONMessage,
     VerificationResult,
+    verifyJSONMessageSignatureResults,
+    verifyJSONMessageSignatures,
     verifyEVObjectCose
 } from "@open-charging-cloud/chargy-core";
 import { checkXMLLimits } from "../src/ResourceLimits";
@@ -147,6 +151,75 @@ describe("Adversarial security & parser hardening (EU CRA / PTB)", () => {
             }]);
 
             expect(IsAChargeTransparencyRecord(result)).toBe(false);
+        });
+
+    });
+
+    describe("Unpaired surrogates in JSON (RFC 8785, RFC 7493)", () => {
+
+        const files = (name: string, text: string): { name: string; data: Uint8Array }[] =>
+            [{ name, data: new TextEncoder().encode(text) }];
+
+        test("parseJSONWithoutDuplicateKeys rejects unpaired surrogates in texts and names", () => {
+            for (const text of ['"\\ud83d"', '"\\uDE00"', '{"a":["\\ude00\\ud83d"]}', '{"\\uD83D":1}', '{"a":"\\\\\\ud83d"}', '"\ud83d"'])
+                expect(() => parseJSONWithoutDuplicateKeys(text), text).toThrow(/unpaired surrogate/);
+            // A pair, a backslash in front of "ud83d" and the replacement character are ordinary text.
+            expect(parseJSONWithoutDuplicateKeys('{"a":"\\ud83d\\uDE00","b":"\\\\ud83d","c":"\\ufffd"}'))
+                .toEqual({ a: "\u{1F600}", b: "\\ud83d", c: "\ufffd" });
+        });
+
+        test("a signed OCMF document with an unpaired surrogate is refused with the reason", async () => {
+            const suite = getSignatureSuite("Ed25519");
+            const { privateKey, publicKey } = suite.generateKeyPair();
+            if (!publicKey) throw new Error("Missing public key");
+            const read = async (id: string): ReturnType<Chargy["DetectAndConvertContentFormat"]> => {
+                const payload = '{"FV":"1.0","GS":"1","PG":"T1","MS":"M1","IS":true,"IT":"ISO14443","ID":"' + id + '","RD":[' +
+                    '{"TM":"2026-01-01T10:00:00,000+0000 S","TX":"B","RV":1,"RI":"1-0:1.8.0","RU":"kWh","ST":"G"},' +
+                    '{"TM":"2026-01-01T11:00:00,000+0000 S","TX":"E","RV":2,"RI":"1-0:1.8.0","RU":"kWh","ST":"G"}]}';
+                const signature = Buffer.from(suite.sign(new TextEncoder().encode(payload), privateKey)).toString("hex");
+                return makeChargy().DetectAndConvertContentFormat([
+                    ...files("a.ocmf", `OCMF|${payload}|{"SA":"EdDSA-Ed25519","SD":"${signature}"}`),
+                    ...files("publicKey.txt", "302a300506032b6570032100" + Buffer.from(publicKey).toString("hex"))
+                ]);
+            };
+            const pair = await read("\\ud83d\\ude00");
+            if (!IsAChargeTransparencyRecord(pair)) throw new Error("Expected a record");
+            expect(pair.chargingSessions?.[0]?.verificationResult?.status).toBe(SessionVerificationResult.ValidSignature);
+            const refused = await read("\\ud83d");
+            expect(refused).toMatchObject({ status: SessionVerificationResult.InvalidSessionFormat });
+            expect(JSON.stringify(refused)).toContain("unpaired surrogate");
+            // Of two refused files neither reason stands for both.
+            const both = await makeChargy().DetectAndConvertContentFormat([...files("a.json", '{"a":"\\ud83d"}'), ...files("b.json", "{}}")]);
+            expect(both).toMatchObject({ message: { en: "No charge transparency records found!" } });
+        });
+
+        test("a record with an unpaired surrogate is refused with the reason instead of failing later", async () => {
+            const record = JSON.parse(fixtureText("CTR-EV/full-session-ctr-ev.json")) as Record<string, unknown>;
+            for (const [text, accepted] of [["\u{1F600}", true], ["\ud83d", false]] as const) {
+                const input  = files("a.json", JSON.stringify({ ...record, description: { en: text } }));
+                const result = await makeChargy().DetectAndConvertContentFormat(input);
+                expect(IsAChargeTransparencyRecord(result)).toBe(accepted);
+                if (!accepted) expect(JSON.stringify(result)).toContain("Unicode");
+                const { sessions, importStatus } = await createVerificationReport(input);
+                expect([sessions.length, importStatus === "record"]).toEqual(accepted ? [1, true] : [0, false]);
+            }
+        });
+
+        // ChargyCore.TS up to 0.28.0 signed and accepted the lone surrogate.
+        test("a signed message with an unpaired surrogate is not valid", async () => {
+            const key = { algorithm: "Ed25519" as const, privateKey: generateSignatureKeyPair("Ed25519").privateKey };
+            const message = { text: "pair \u{1F600}" };
+            expect(await signJSONMessage(message, [key])).toBe(true);
+            expect(await verifyJSONMessageSignatures(message)).toBe(true);
+            await expect(signJSONMessage({ text: "lone \ud83d" }, [key])).rejects.toThrow(/surrogate/);
+
+            const lone = '{"text":"lone \\ud83d","signatures":[{"algorithm":"Ed25519","publicKeyEncoding":"raw","signatureEncoding":"raw",' +
+                '"publicKey":"hOxeGswEPKhQuNUjc7MaiIcMC33R6NiLvzTelbDzY9w=",' +
+                '"publicKeyHEX":"84ec5e1acc043ca850b8d52373b31a88870c0b7dd1e8d88bbf34de95b0f363dc",' +
+                '"signature":"ogGtaarrMLyeTuON/UJ5awmSc+PgLBrkCez4q6xK+Lmlmedl/rO/5zij1HkKl8+gEhZ+bMIYidoj0CaRAO9fCA==",' +
+                '"signatureHEX":"a201ad69aaeb30bc9e4ee38dfd42796b099273e3e02c1ae409ecf8abac4af8b9a599e765feb3bfe738a3d4790a97cfa012167e6cc21889da23d0269100ef5f08"}]}';
+            expect(await verifyJSONMessageSignatures(lone)).toBe(false);
+            expect(await verifyJSONMessageSignatureResults(JSON.parse(lone))).toMatchObject({ signatures: { 0: { status: "InvalidCanonicalJSON" } } });
         });
 
     });

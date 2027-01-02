@@ -162,7 +162,7 @@ async function parseJSON(chargy: Chargy, processedFile: chargeTransparencyRecord
         const originals = new WeakMap<object, string>();
         const JSONContent: unknown = embedded
             ? chargyLib.parseJSONWithoutDuplicateKeys(new TextDecoder("utf-8", { fatal: true }).decode(processedFile.data).trim(), originals)
-            : JSON.parse(textContent);
+            : chargyLib.parseJSONText(textContent);
 
         if (JSONContent === null || typeof JSONContent !== "object" || !chargyLib.isMandatoryJSONObject(JSONContent))
             throw new Error("Parsed JSON content is not a JSON object!");
@@ -240,7 +240,8 @@ async function parseJSON(chargy: Chargy, processedFile: chargeTransparencyRecord
     catch (exception) {
         processedFile.result = {
             status:     chargyInterfaces.SessionVerificationResult.InvalidSessionFormat,
-            message:    chargy.GetMultilanguageText("UnknownOrInvalidJSONChargeTransparencyFormat"),
+            message:    chargy.GetMultilanguageText(exception instanceof chargyLib.UnpairedSurrogateError
+                            ? "JSONWithUnpairedSurrogate" : "UnknownOrInvalidJSONChargeTransparencyFormat"),
             exception:  exception,
             certainty:  0
         }

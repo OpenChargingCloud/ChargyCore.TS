@@ -653,7 +653,7 @@
         "rejects values that are not valid JSON values",
         "rejects sparse arrays and non-index array properties",
         "rejects circular references and unsupported objects",
-        "never writes two texts with a lone surrogate to the same bytes",
+        "refuses a lone surrogate in texts and names, as RFC 8785 requires",
         "orders keys by their UTF-16 code units, neither by locale nor by code points"
       ]
     },
@@ -2817,6 +2817,10 @@
             "aborts a 51 MiB BZIP2 bomb during streaming decompression without OOM",
             "rejects STORED ZIP entries that lie about uncompressedSize=0 while exceeding MAX_DECOMPRESSED_BYTES",
             "parseJSONWithoutDuplicateKeys rejects plain, nested, and Unicode-escaped duplicate keys",
+            "parseJSONWithoutDuplicateKeys rejects unpaired surrogates in texts and names",
+            "a signed OCMF document with an unpaired surrogate is refused with the reason",
+            "a record with an unpaired surrogate is refused with the reason instead of failing later",
+            "a signed message with an unpaired surrogate is not valid",
             "fails closed on truncated/corrupted ZIP, TAR, PDF, QR PNG, XML, and NUL-byte inputs",
             "decodes a valid small BZIP2 stream cleanly and fails closed on non-CTR payload",
             "never pollutes Object.prototype across JSON entrypoints",

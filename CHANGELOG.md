@@ -48,6 +48,18 @@ versions and are always listed first below.
   identity key must not name `usages` either. With such data a meter key is no longer
   confirmed (`trust-rejected` or `proof-rejected`), and reports made earlier no longer
   reproduce. Check the key statements an application ships or stores before updating.
+- **JSON with half of a Unicode character is refused.** An unpaired surrogate such as
+  `"\ud83d"` is not allowed in canonical JSON (RFC 8785), but was signed, hashed and
+  accepted. `canonicalJSONStringify`, `canonicalJSONBytes` and `signJSONMessage` now
+  throw a `CanonicalJSONError`, and a signature over such a text is not valid. A JSON
+  file or an OCMF document that contains one is refused when it is read, and the
+  message states the reason. Reports made earlier from such data no longer reproduce.
+  Complete characters such as emojis are not affected.
+
+### Added
+
+- `parseJSONText` reads JSON like `JSON.parse`, but refuses unpaired surrogates with an
+  `UnpairedSurrogateError`. `hasUnpairedSurrogate` checks a single text.
 
 ### Changed
 
@@ -59,6 +71,9 @@ versions and are always listed first below.
 
 ### Fixed
 
+- **A refused file states its reason even with a key file next to it.** The message was
+  only "No charge transparency records found!" as soon as more than one file was
+  loaded. When exactly one of them was refused, its own message is now given.
 - **A refused OCMF key stays in the record.** When an EdDSA, ML-DSA or composite
   key could not be used, or the signature algorithm is unknown, the document was
   stored without the key. An exported record was then `Unvalidated` without a reason

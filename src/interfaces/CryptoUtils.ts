@@ -526,7 +526,7 @@ function serializeJSONValue(value: unknown,
     {
 
         case "string":
-            return JSON.stringify(value);
+            return serializeJSONString(value, path);
 
         case "number":
             if (!Number.isFinite(value))
@@ -558,6 +558,17 @@ function serializeJSONValue(value: unknown,
             throw new CanonicalJSONError(`Symbol at ${path} is not valid JSON.`);
 
     }
+
+}
+
+// RFC 8785 section 3.2.2.2: a lone surrogate must terminate with an error.
+function serializeJSONString(value: string,
+                             path:  string): string {
+
+    if (chargyLib.hasUnpairedSurrogate(value))
+        throw new CanonicalJSONError(`Unpaired surrogate at ${path} is not valid in canonical JSON.`);
+
+    return JSON.stringify(value);
 
 }
 
@@ -614,7 +625,7 @@ function serializeJSONObject(value: object,
     const serializedProperties = Object.keys(value)
                                        .sort(compareOrdinal)
                                        .map(key => {
-                                           const serializedKey   = JSON.stringify(key);
+                                           const serializedKey   = serializeJSONString(key, path);
                                            const serializedValue = serializeJSONValue(
                                                (value as Record<string, unknown>)[key],
                                                `${path}${formatPathProperty(key)}`,

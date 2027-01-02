@@ -61,6 +61,11 @@
         "en": "Unknown or invalid JSON charge transparency format!"
     },
 
+    "JSONWithUnpairedSurrogate": {
+        "de": "Die JSON-Daten enthalten ein halbes Unicode-Zeichen (einzelnes Surrogat) und sind deshalb ungültig!",
+        "en": "The JSON data contains half of a Unicode character (unpaired surrogate) and is therefore invalid!"
+    },
+
     "UnknownOrInvalidPublicKeyFormat": {
         "de": "Unbekanntes oder ungültiges PublicKey-Format!",
         "en": "Unknown or invalid public key format!"

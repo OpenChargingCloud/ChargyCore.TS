@@ -26,6 +26,11 @@ import { compositePrehash, isOCMFComposite } from './OCMFKeyProfiles';
 import { addValidationError, validateOCMFSignatureWithAnyOf } from './OCMFSignatureValidation';
 import type { IOCMFJSONDocument, IOCMFPayload, IOCMFSignature, OCMFPublicKeys } from './OCMFTypes';
 
+function invalidJSON(number: number, part: "payload" | "signature", exception: unknown): string {
+    return `The ${String(number)}. OCMF ${part} is not a valid JSON document!` +
+           (exception instanceof chargyLib.UnpairedSurrogateError ? ` ${exception.message}!` : "");
+}
+
 export async function parseOCMFJSONDocuments(chargy: Chargy,
                                              OCMFDocuments:       string[],
                                              PublicKey?:          OCMFPublicKeys,
@@ -153,9 +158,9 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
                                     ocmfRAWPayload  = combinedOCMF.substring(startIndex, endIndex + 1);
                                     ocmfPayload     = chargyLib.parseJSONWithoutDuplicateKeys(ocmfRAWPayload) as IOCMFPayload;
                                 }
-                                catch
+                                catch (exception)
                                 {
-                                    return "The " + (ocmfJSONDocuments.length + 1).toString() + ". OCMF payload is not a valid JSON document!";
+                                    return invalidJSON(ocmfJSONDocuments.length + 1, "payload", exception);
                                 }
                             }
 
@@ -172,9 +177,9 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
                                 {
                                     ocmfSignature = chargyLib.parseJSONWithoutDuplicateKeys(combinedOCMF.substring(startIndex, endIndex + 1)) as IOCMFSignature;
                                 }
-                                catch
+                                catch (exception)
                                 {
-                                    return "The " + (ocmfJSONDocuments.length + 1).toString() + ". OCMF signature is not a valid JSON document!";
+                                    return invalidJSON(ocmfJSONDocuments.length + 1, "signature", exception);
                                 }
 
                                 //#endregion
