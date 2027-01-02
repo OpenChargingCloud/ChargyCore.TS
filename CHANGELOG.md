@@ -53,8 +53,9 @@ versions and are always listed first below.
 
 - The text for `Verification_SignatureMismatch` names both possible reasons: the data
   was changed, or the public key is not the right one.
-- The manual CI job runs the differential test against ChargyCore.NET `c31445a`,
-  which contains the last corrections of 0.28.0. All eleven cases match.
+- The manual CI job runs the differential test against ChargyCore.NET `2efb2de`,
+  which follows the changes to OCMF keys and signatures listed here. All eleven cases
+  match.
 
 ### Fixed
 
