@@ -17,7 +17,7 @@
 
 
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey, sign } from "node:crypto";
 import Ajv from "ajv";
 import { CoseAlgorithms, CoseCurves, CoseKey } from "@vanaheimr/cose";
 import { describe, test, expect } from "vitest";
@@ -29,6 +29,7 @@ import {
     type IEmbeddedEvidencePolicy, type IPublicKeyEvidenceRequest, type IPublicKeyEvidenceVerifier,
     type IWWCPPOIEvidencePolicy, type IVerificationReport
 } from "@open-charging-cloud/chargy-core";
+import { canonicalJSONBytes } from "../src/interfaces/CryptoUtils";
 import local from "./fixtures/VerificationReport/poi-trust.json";
 import reference from "./fixtures/VerificationReport/historical.embedded.report.json";
 import schema from "../schemas/verification-report-v3.schema.json";
@@ -107,6 +108,35 @@ describe("Public key evidence dispatch", () => {
             expect(d?.keyEvidence?.documents.every(item => !item.sources.length)).toBe(true);
         }
         expect(() => policy({ ...local, trustedIdentityKeyIds: [] })).toThrow();
+    });
+
+    test("refuses a signed key statement that says more than the specification allows", async () => {
+        // The identity keys of the demo network, from the public seeds in its provenance.json.
+        const signers = [41, 43].map(seed => createPrivateKey({
+            key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, seed)]), format: "der", type: "pkcs8"
+        }));
+        const { signatures, ...content } = JSON.parse(keyStatementJSON) as {
+            signatures: { algorithm: string; keyId: string }[]; identityKeys: object[];
+        };
+        const trust = async (statement: string): Promise<unknown> => {
+            const result = await verifyPublicKeyEvidence(raw, request, policy({ ...local, keyStatementJSON: statement }).verifiers);
+            return result.status === "verified" ? result.status : result.reason;
+        };
+        const keysWith = (more: object): string => {
+            const identityKeys = content.identityKeys.map(key => ({ ...key, ...more }));
+            const changed = { "@context": "https://open.charging.cloud/contexts/wwcp/roamingNetwork/keyStatement/v3", ...content, identityKeys };
+            return JSON.stringify({ ...changed, signatures: signatures.map(({ algorithm, keyId }, i) => {
+                const signer = signers[i];
+                if (!signer) throw new Error("Missing signer");
+                return { algorithm, keyId, value: sign(null, canonicalJSONBytes({ ...changed, algorithm, keyId }), signer).toString("base64") };
+            }) });
+        };
+        expect(await trust(keysWith({}))).toBe("verified");
+        expect({
+            unknownProperty:  await trust(keysWith({ note: "unknown" })),
+            usages:           await trust(keysWith({ usages: ["infrastructure"] })),
+            networkWithSpace: await trust(keyStatementJSON.replace('"CHARGY-POI-DEMO"', '"CHARGY-POI-DEMO "'))
+        }).toEqual({ unknownProperty: "trust-rejected", usages: "trust-rejected", networkWithSpace: "trust-rejected" });
     });
 });
 

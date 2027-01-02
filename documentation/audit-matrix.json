@@ -3121,6 +3121,7 @@
           "cases": [
             "requires one exact provider, a local quorum and complete measurement coverage",
             "enforces external witness, revocation, key-statement and publication policies",
+            "refuses a signed key statement that says more than the specification allows",
             "separates historical and current assignments and never imports the bundle's own anchor",
             "isolates merged files and verifies session-scoped CTR objects and strings with the original JSON",
             "v3 binds both proof and local policy, rejects inconsistent claims and replays under independent trust",

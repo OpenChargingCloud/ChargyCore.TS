@@ -40,6 +40,14 @@ versions and are always listed first below.
   with the error `Verification_SignatureMalformed`, and so is Base64 without its
   padding or with the characters `-` and `_`. White space around the data is still
   allowed, in Base64 also within it. No edited reading could become valid this way.
+- **The optional `@open-charging-cloud/wwcp-poi` provider must be `^0.11.0`.** It
+  reads meter-key proofs and key statements more strictly than 0.10.0. A proof is
+  refused when an identity key of the roaming network operator or the signing key of a
+  certificate has an unknown property, when the operator names `signingKeys`, or when
+  an identification is empty or has white space around it. In a key statement, an
+  identity key must not name `usages` either. With such data a meter key is no longer
+  confirmed (`trust-rejected` or `proof-rejected`), and reports made earlier no longer
+  reproduce. Check the key statements an application ships or stores before updating.
 
 ### Changed
 
