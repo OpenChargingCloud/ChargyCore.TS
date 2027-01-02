@@ -28,7 +28,6 @@ import { OCMFv1_x } from "./OCMFSessionVerification";
 import { PCDFCrypt01 } from "./PCDF";
 import * as chargyInterfaces from "./interfaces/chargyInterfaces";
 import * as chargeTransparencyRecord from "./interfaces/IChargeTransparencyRecord";
-import type * as publicKeyInfo from "./interfaces/IPublicKeyInfo";
 import * as chargyLib from "./interfaces/chargyLib";
 import type * as documentSignatures from "./DocumentSignatures";
 import { verifySessionEVData } from "./EVMeasurementVerification";
@@ -118,13 +117,7 @@ export class RecordVerifier {
                     // and the one the record brought along is not its own.
                     for (const measurement of chargingSession.measurements ?? [])
                         delete measurement.verificationResult;
-                    const station = await this.processChargingSession(chargingSession, getMeter, companions?.detachedKeys);
-                    if (companions?.ambiguous === true) {
-                        station.errors ??= [];
-                        station.errors.push(chargyInterfaces.CreateError(
-                            this.chargy.GetMultilanguageText("Conflicting detached public keys"),
-                            chargyInterfaces.ErrorLevel.high, "AMBIGUOUS_EXTERNAL_KEY"));
-                    }
+                    const station = await this.processChargingSession(chargingSession, getMeter, companions);
                     // On the session, not the record: the result of the check is the same.
                     for (const [code, details] of [
                         ["Verification_OutdatedCryptography",    outdatedSignatureAlgorithms(chargingSession).join(", ")],
@@ -292,7 +285,7 @@ export class RecordVerifier {
 
     private async processChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession,
                                          getMeter: chargyInterfaces.GetMeterFunc,
-                                         detachedKeys?: publicKeyInfo.IPublicKey[]): Promise<chargyInterfaces.ISessionCryptoResult>
+                                         companions?: DetachedKeys): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
         //ToDo: Verify @id exists
@@ -344,7 +337,7 @@ export class RecordVerifier {
                     track(chargingSession, "src/chargePoint.ts");
                     const method = new ChargePointCrypt01(this.chargy);
                     chargyLib.setInternalReference(chargingSession, "method", method);
-                    verificationResult = await method.VerifyChargingSession(chargingSession, detachedKeys);
+                    verificationResult = await method.VerifyChargingSession(chargingSession, companions?.detachedKeys, companions?.tryAll);
                 }
                 break;
 

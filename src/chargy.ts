@@ -22,7 +22,7 @@ import type * as simpleURL from "./interfaces/IURL";
 import type * as publicKeyInfo from "./interfaces/IPublicKeyInfo";
 import * as chargyLib from "./interfaces/chargyLib";
 import defaultValidationRules from "../validationRules.json";
-export { MAX_ARCHIVE_NESTING_DEPTH, MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES } from "./ResourceLimits";
+export { MAX_ARCHIVE_NESTING_DEPTH, MAX_ARCHIVE_ENTRIES, MAX_DECOMPRESSED_BYTES, MAX_KEY_ATTEMPTS } from "./ResourceLimits";
 import type * as documentSignatures from "./DocumentSignatures";
 import { snapshotKeyPolicy, type MeterKeyPolicy, type ProofIndex } from "./EmbeddedEvidence";
 import type { IDCCTrustPolicy } from "./DCCTypes";
@@ -333,7 +333,7 @@ export class Chargy {
         const attachments = await expandPdfAttachments(FileInfos, scopes);
         const files = await decompressFiles(attachments, scopes);
         const expanded = await expandQRCodeImageFiles(files, scopes);
-        const { processedFiles, companionDCCs, ambiguousKeys } =
+        const { processedFiles, companionDCCs } =
             await detectInputs(this, expanded, scopes, keyPolicy, proofIndex);
 
         const publicKeyLookup = tryToCreatePublicKeyLookup(processedFiles);
@@ -367,7 +367,7 @@ export class Chargy {
         }
 
         if (processedFiles.length > 1) {
-            const combined = await mergeImports(this, processedFiles, scopes, ambiguousKeys,
+            const combined = await mergeImports(this, processedFiles, scopes,
                                                 async (record, keys) => verifier.verify(record, keys));
             if (combined) return this.publish(combined);
         }

@@ -23,6 +23,7 @@ import { bindSource } from "./CTRSource";
 import { RecordIndex } from "./RecordIndex";
 import type { Chargy } from "./chargy";
 import type { CompanionScopes } from "./ImportScopes";
+import { MAX_KEY_ATTEMPTS } from "./ResourceLimits";
 
 export interface VerifiedRecord {
     readonly original: chargeTransparencyRecord.IChargeTransparencyRecord;
@@ -32,14 +33,14 @@ export interface VerifiedRecord {
 
 export interface DetachedKeys {
     readonly detachedKeys: publicKeyInfo.IPublicKey[];
-    readonly ambiguous:    boolean;
+    /** Whether all of them are tried, or only those for the EVSE of a session. */
+    readonly tryAll:       boolean;
 }
 
 export async function mergeImports(
     chargy: Chargy,
     processedFiles: readonly chargeTransparencyRecord.IExtendedFileInfo[],
     scopes: CompanionScopes,
-    ambiguousKeys: WeakSet<object>,
     verify: (record: chargeTransparencyRecord.IChargeTransparencyRecord, keys: DetachedKeys) =>
         Promise<VerifiedRecord | chargyInterfaces.ISessionCryptoResult>
 ): Promise<VerifiedRecord | undefined> {
@@ -51,6 +52,9 @@ export async function mergeImports(
         certainty:   0
     };
 
+    const sessions = processedFiles.reduce((count, { result }) =>
+        count + (chargeTransparencyRecord.IsAChargeTransparencyRecord(result) ? result.chargingSessions?.length ?? 0 : 0), 0);
+
     for (const processedFile of processedFiles)
     {
 
@@ -61,9 +65,10 @@ export async function mergeImports(
 
             // Finish each verification against its own index, issuers, proofs
             // and key ID pipeline before combining any presentation data.
+            const detachedKeys = scopes.of(processedFile).chargePoint;
             const checked = await verify(processedFileResult, {
-                detachedKeys: scopes.of(processedFile).chargePoint,
-                ambiguous:    ambiguousKeys.has(processedFileResult)
+                detachedKeys,
+                tryAll: detachedKeys.length * sessions <= MAX_KEY_ATTEMPTS
             });
             if ("status" in checked) {
                 mergedCTR.invalidDataSets ??= [];

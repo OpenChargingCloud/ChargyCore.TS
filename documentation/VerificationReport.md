@@ -341,7 +341,7 @@ the ordered inputs and retain both reports and their software versions.
 
 | Location | Interpretation |
 |---|---|
-| `sessions[].errorCodes` | Import-register diagnostics from `verificationResult.energyIssues`, including `ENERGY_INSUFFICIENT_READINGS` and `ENERGY_RULE_UNAVAILABLE`. Conflicting external keys give `AMBIGUOUS_EXTERNAL_KEY`. |
+| `sessions[].errorCodes` | Import-register diagnostics from `verificationResult.energyIssues`, including `ENERGY_INSUFFICIENT_READINGS` and `ENERGY_RULE_UNAVAILABLE`. Two different keys for the same EVSE within one ChargePoint record give `AMBIGUOUS_EXTERNAL_KEY`. Separate key files are tried instead. |
 | `readings[].errorCodes` | `ENERGY_UNIT_MISSING`, `ENERGY_UNIT_UNKNOWN`, `ENERGY_UNIT_CONFLICT`, `ENERGY_UNIT_AMBIGUOUS`, `ENERGY_INVALID_SCALE`, `ENERGY_INVALID_VALUE` or `ENERGY_OUT_OF_RANGE`. Unavailable energy is `null`. |
 | `sessions[].evFindingCodes` | EV authorization findings, including `EV_SIGNATURE_AMBIGUOUS_KEY` for conflicting key claims. |
 | `recordErrorCount` | Includes unscoped meter conflicts. Inspect the live CTR's `errors` for `AMBIGUOUS_METER_KEY`. |

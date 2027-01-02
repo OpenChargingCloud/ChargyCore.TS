@@ -1,6 +1,6 @@
 # Work plan for signed verification reports in the Chargy apps, and the white paper on them
 
-Status: 1 January 2027. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 (application identity and endorsements), 0.24.1 (build digest), 0.25.0 (the name `ChargyCore.NET` for reports of the .NET port, and the decisions on G22, G23, G26 and G27), 0.25.1 (19 December, clean LF checkout again) and 0.26.0 (21 December: offline PTB DCC v3.4.0 XML & binary `mCBOR-DCC` verification via `@vanaheimr/dcc@^0.3.0`, Verification Report v5 with VEP policy binding & replay, DOM-free `IDCCSessionDetailSummary`, localized `DCC_*` finding codes and `CHARGY-INV-013`/`014`) are published on npm, as are 0.27.0 (22 December: Verification Reports v6 and v7 and Verification Decision Logs v2 and v3) and 0.28.0 (1 January 2027: shown readings are compared with the signed ones, reports of ChargyCore.NET in v7 and of ChargyCore.RS are accepted). chargy-gui 0.9.0 (22 December) is published on npm with `^0.27.0`. ChargyWebApp, ChargyDesktopApp and ChargyMobileApp use it and can create, open and save verification reports. ChargyCore.NET follows on `master` and creates reports v7 itself. ChargyCore.RS, an independent port in Rust, writes reports v1 to v7 as well; Core accepts its name since 0.28.0. Building the GUI turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
+Status: 2 January 2027. Started on 16 December, based on ChargyCore.TS 0.23.0, chargy-gui 0.8.1 and ChargyWebApp 1.6.0. ChargyCore.TS 0.24.0 (application identity and endorsements), 0.24.1 (build digest), 0.25.0 (the name `ChargyCore.NET` for reports of the .NET port, and the decisions on G22, G23, G26 and G27), 0.25.1 (19 December, clean LF checkout again) and 0.26.0 (21 December: offline PTB DCC v3.4.0 XML & binary `mCBOR-DCC` verification via `@vanaheimr/dcc@^0.3.0`, Verification Report v5 with VEP policy binding & replay, DOM-free `IDCCSessionDetailSummary`, localized `DCC_*` finding codes and `CHARGY-INV-013`/`014`) are published on npm, as are 0.27.0 (22 December: Verification Reports v6 and v7 and Verification Decision Logs v2 and v3) and 0.28.0 (1 January 2027: shown readings are compared with the signed ones, reports of ChargyCore.NET in v7 and of ChargyCore.RS are accepted). chargy-gui 0.9.0 (22 December) is published on npm with `^0.27.0`. ChargyWebApp, ChargyDesktopApp and ChargyMobileApp use it and can create, open and save verification reports. ChargyCore.NET follows on `master` and creates reports v7 itself. ChargyCore.RS, an independent port in Rust, writes reports v1 to v7 as well; Core accepts its name since 0.28.0. Building the GUI turned up 27 questions this plan did not answer. They are entered below as G1 to G27, each in the package it belongs to.
 
 **Goal:** Instead of a green tick, a Chargy app produces a verification report that anyone can trace. It contains the original data that was checked, the verification policy, the result, and the identity of the checking software with its hashes. It also carries the signature of a verification service that replayed the package with an independent implementation, and an independently signed time stamp. An officer of a calibration authority can add their own signature. The use case is described first in an English white paper.
 
@@ -208,8 +208,12 @@ Proposed on 18 December after reviewing the identity in the GUI:
   - The notice before the upload (G17) should name it.
   - This helps to explain a differing replay caused by a browser. It stays a claim of the application.
 - [ ] **A digest per component.** Components carry only name and version. For an npm package the `integrity` value of the lockfile pins exactly what was installed, so the build could record it.
-  - This changes the format: an optional digest per component, a new identity context and manifest handling. With 0.24.0 published, it comes with 0.25.0 at the earliest.
-  - ChargyCore.NET would record a digest of its assembly or NuGet package in the same field.
+  - *Format decided on 29 December:* each component carries `package` with `purl` and `integrity`, or null, the same pair as in report v7. The values can then be compared directly with the report and the lockfiles. ChargyCore.NET and ChargyCore.RS record their NuGet and Cargo packages in the same field.
+  - This needs an application identity v2. The manifest of the package stays v2, because it does not name the context of the identity. Without a package the identity stays v1, byte for byte.
+  - The digest is a claim of the application, like every field of the identity.
+  - *Still open:* endorsements stay v1 and reject a v2 identity of the verification service. This is a proposal, not a decision.
+  - *Order:* Core, then ChargyCore.NET, ChargyCore.RS and the GUI, then the apps. Older versions cannot open a package with a v2 identity, so the apps write it only once every reader is released.
+  - *Status on 2 January 2027:* a draft with schema and example exists, nothing is built. The start is postponed.
 
 ## 4. Core: additional signatures over a finished package
 
@@ -433,6 +437,13 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 
   *Done, checked on 29 December:* 13 changed reports that break the rules of the first list are refused by both implementations. ChargyCore.NET has its own tests for the application identity and the endorsements. The changed reports are not shared vectors yet (see below).
 - [x] Produce endorsements in format v1 (COSE_Sign1, canonical Metrological CBOR) and append them to the chain. *Done:* `EvidenceEndorsements.Create` and `Append`. A shared vector signed by ChargyCore.NET is still missing (see below).
+- [ ] **The reason for a refused reading.** Since 2 January 2027 Core names an error code when an edited OCMF, EDL40 or PCDF record shows a reading that is not the signed one (`759c444`, not yet released). Reports list these codes, so ChargyCore.NET and ChargyCore.RS must name the same ones. Requested on 2 January, on their `master` since then (ChargyCore.NET `db3ad66`, ChargyCore.RS `5979262`).
+  - None of the eleven cases of `npm run test:differential` contains such a record. Vectors with edited records that also compare the error codes would show a difference.
+  - Afterwards move the ChargyCore.NET commit in `ci.yml` forward.
+- [ ] **Separate public key files.** *Decided and built in Core on 2 January 2027, not yet released:* every key file is tried and the signature decides, instead of a rule on file names that differed between the implementations. The rules are in the [OCMF guide](OCMF/README.md#separate-public-key-files).
+  - ChargyCore.NET and ChargyCore.RS have to follow, including `Verification_NoSuppliedKeyFits` and the limit.
+  - The same goes for the status and error of an unusable OCMF key, which all three reported differently.
+  - Add vectors: several documents and keys in any order, a changed document beside its key, a foreign key, unusable keys.
 - [ ] Shared test vectors in ChargyConformanceTests:
   - replay the same packages in TS and .NET,
   - compare the canonical reports without `software`,
@@ -495,7 +506,7 @@ The WebApp does not use them yet.
 
   The flow of the verification service is already described in [EvidenceEndorsements.md](EvidenceEndorsements.md#service-flow).
 - [ ] Bring the white paper up to what is built, and raise its status and version.
-- [ ] Releases in the order Core → GUI → ChargyCore.NET → verification service → WebApp → Desktop → Mobile. Core 0.24.0 is tagged.
+- [ ] Releases in the order Core → GUI → ChargyCore.NET → verification service → WebApp → Desktop → Mobile. Core 0.28.0 is published, chargy-gui 0.10.0 is next.
 - [ ] Ask a calibration authority and the PTB for feedback on:
   - the flow,
   - the verification service,
@@ -524,9 +535,13 @@ Done:
 
 Next:
 
-1. Release chargy-gui and then the three apps with Core 0.28.0. They still use 0.27.0, which does not compare every shown reading with the signed one. Follow the order of [SECURITY.md](../SECURITY.md#how-a-fix-is-released).
+1. Release chargy-gui 0.10.0 and then the three apps with Core 0.28.0. They still use 0.27.0, which does not compare every shown reading with the signed one. Follow the order of [SECURITY.md](../SECURITY.md#how-a-fix-is-released), including its last step, the advisories. The apps also have to:
+   - move to wwcp-poi 0.10.0 and check their bundled and stored trust anchors, because it refuses some that 0.9.0 accepted,
+   - show the errors of a record, such as `OCMF_RECORDS_UNREADABLE`,
+   - show every session of a record, because an OCMF file with several sessions no longer becomes one.
 2. Specify the service API, G7 and G9 to G12, before package 6 starts. G22, G23, G26 and G27 were decided and built in Core on 18 December and released in 0.25.0. G4, G6 and G8 were settled before publishing 0.24.0. G1, G2/G3 and G5 were settled on 17 December as well, also in 0.24.0.
 3. In parallel: ask the PTB about the time stamp service and settle the open points of D6. White paper 0.2 lists both as open questions (sections 13 and 16).
-4. Then the rest of package 7 (ChargyCore.NET), then 6 (verification service), then the rest of 8 (WebApp).
+4. The digest per component (package 3), in the order given there. It does not depend on the other steps.
+5. Then the rest of package 7 (ChargyCore.NET), then 6 (verification service), then the rest of 8 (WebApp).
 
 Package 9 depends on D3 and can start at any time.

@@ -141,13 +141,21 @@ When reading DER/SPKI keys, Chargy extracts:
 | `1.3.132.0.34` | secp384r1 |
 | `1.3.132.0.35` | secp521r1 |
 
-The public key id is derived from the file name by removing common
-`publicKey`, `public-key` or `public_key` suffixes. For a payload with EVSE id
-`0024b1000002e300-2`, the matching public key file normally starts with the
-same base identifier.
+Chargy tries all separate key files that were loaded with the payload. The
+signature decides which one belongs to it, so the file names and the order of the
+files do not matter. A key that states another EVSE in its own `subject` is not
+used. When no key fits, the session is refused with
+`Verification_NoSuppliedKeyFits`: either the right key is missing or the data was
+changed.
 
-If no exact id match exists and exactly one public key is available, Chargy tries
-that key as a fallback.
+The public key id is derived from the file name by removing common
+`publicKey`, `public-key` or `public_key` suffixes. A key whose id is the EVSE id
+of the session, such as `0024b1000002e300_2`, is tried first. When the number of
+keys times the number of sessions is above 2,000 (`MAX_KEY_ATTEMPTS`), only such
+a key is used.
+
+A record that contains two different keys for the same EVSE contradicts itself
+and is refused with `AMBIGUOUS_EXTERNAL_KEY`.
 
 ## Signature Verification
 

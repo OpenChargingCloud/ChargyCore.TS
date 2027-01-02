@@ -93,10 +93,16 @@ export function addValidationError(chargy: Chargy,
 
 }
 
+// A key that could be read and was refused says more than one that could not.
+function isMoreInformative(result: chargyInterfaces.VerificationResult, than: chargyInterfaces.VerificationResult): boolean {
+    return result === chargyInterfaces.VerificationResult.InvalidSignature && than !== result;
+}
+
 // Tries the document against every candidate key and keeps the first
 // signature that verifies. Without this a session whose start and end
 // values are signed by a different key than its intermediate values could
-// never validate as a whole.
+// never validate as a whole. When no key fits, the result of the first one
+// that could be used is kept.
 export async function validateOCMFSignatureWithAnyOf(chargy: Chargy,
                                                      OCMFJSONDocument:    IOCMFJSONDocument,
                                                      PublicKeys:          OCMFPublicKeys,
@@ -108,7 +114,7 @@ export async function validateOCMFSignatureWithAnyOf(chargy: Chargy,
 
     const candidates  = Array.isArray(PublicKeys) ? PublicKeys : [ PublicKeys ];
 
-    let   lastResult  = chargyInterfaces.VerificationResult.Unvalidated;
+    let   best:       Pick<IOCMFJSONDocument, "validationErrors" | "publicKey"> & { status: chargyInterfaces.VerificationResult } | undefined;
 
     for (const publicKey of candidates)
     {
@@ -118,14 +124,29 @@ export async function validateOCMFSignatureWithAnyOf(chargy: Chargy,
         OCMFJSONDocument.validationErrors  = undefined;
         OCMFJSONDocument.publicKey         = undefined;
 
-        lastResult = await validateOCMFSignature(chargy, OCMFJSONDocument, publicKey, PublicKeyEncoding);
+        const status = await validateOCMFSignature(chargy, OCMFJSONDocument, publicKey, PublicKeyEncoding);
 
-        if (lastResult === chargyInterfaces.VerificationResult.ValidSignature)
-            return lastResult;
+        if (status === chargyInterfaces.VerificationResult.ValidSignature)
+            return status;
+
+        if (best === undefined || isMoreInformative(status, best.status))
+            best = { status, validationErrors: OCMFJSONDocument.validationErrors, publicKey: OCMFJSONDocument.publicKey };
 
     }
 
-    return lastResult;
+    if (best === undefined)
+        return chargyInterfaces.VerificationResult.Unvalidated;
+
+    OCMFJSONDocument.validationStatus = best.status;
+    OCMFJSONDocument.validationErrors = best.validationErrors;
+    OCMFJSONDocument.publicKey        = best.publicKey;
+
+    // Nobody can tell a missing key from changed data.
+    if (Array.isArray(PublicKeys) &&
+        [ "Verification_SignatureMismatch", "Verification_PublicKeyDecodingFailed" ].includes(best.validationErrors?.[0]?.code ?? ""))
+        addValidationError(chargy, OCMFJSONDocument, "Verification_NoSuppliedKeyFits", String(candidates.length));
+
+    return best.status;
 
 }
 
@@ -148,7 +169,7 @@ export async function validateOCMFSignature(chargy: Chargy,
         let curve:                   CompatibleCurve     | null = null;
         let expectedCurveOID:        string              | null = null;
         let expectedCoordinateBytes: number              | null = null;
-        let publicKey:               CompatiblePublicKey | null = null;
+        let publicKey:               CompatiblePublicKey;
         let signatureSuite: Pick<SignatureSuite, "verify" | "isValidPublicKey"> | null = null;
 
         try
@@ -243,24 +264,68 @@ export async function validateOCMFSignature(chargy: Chargy,
 
         //#endregion
 
+        // Without a key nothing was verified.
+        const stated: unknown = PublicKey;
+        const keyText = typeof stated === "string"
+                            ? stated
+                            : publicKeyInfo.IsAPublicKeyXY(stated) ? undefined : chargyLib.asJSONObject(stated)?.["value"];
+        if (typeof keyText === "string" && keyText.trim() === "")
+        {
+            OCMFJSONDocument.validationStatus = chargyInterfaces.VerificationResult.PublicKeyNotFound;
+            return OCMFJSONDocument.validationStatus;
+        }
+
+        const unusableKey = (status: chargyInterfaces.VerificationResult, detail?: unknown): chargyInterfaces.VerificationResult => {
+            addValidationError(chargy, OCMFJSONDocument, "Verification_PublicKeyDecodingFailed", detail);
+            OCMFJSONDocument.validationStatus = status;
+            return status;
+        };
+
         if (signatureSuite !== null)
         {
+
+            //#region Parse the public key
+
+            let encodedKey:     Uint8Array;
+            let publicKeyBytes: Uint8Array;
+
             try
             {
                 if (typeof PublicKey !== "string")
                     throw new TypeError("EdDSA and ML-DSA public keys must use a raw string encoding.");
 
-                const encodedKey = decodeRawOCMFBytes(PublicKey, PublicKeyEncoding);
+                try
+                {
+                    encodedKey = decodeRawOCMFBytes(PublicKey, PublicKeyEncoding);
+                    if (encodedKey.length === 0)
+                        throw new TypeError("The public key is neither hexadecimal nor base64.");
+                }
+                catch (exception)
+                {
+                    return unusableKey(chargyInterfaces.VerificationResult.UnknownPublicKeyFormat, exception);
+                }
+
                 if (isOCMFComposite(OCMFJSONDocument.signature.SA) &&
                     (PublicKeyEncoding?.toLowerCase() === "base64" || (PublicKeyEncoding == null && !/^[0-9a-f]+$/iu.test(PublicKey))) &&
                     Buffer.from(encodedKey).toString("base64") !== PublicKey)
                     throw new TypeError("Non-canonical composite public key encoding");
-                const publicKeyBytes = rawOCMFKey(OCMFJSONDocument.signature.SA ?? "", encodedKey);
-                const signatureBytes = OCMFJSONDocument.signatureBytes;
-                const rawPayload     = OCMFJSONDocument.rawPayload;
+                publicKeyBytes = rawOCMFKey(OCMFJSONDocument.signature.SA ?? "", encodedKey);
 
                 if (!signatureSuite.isValidPublicKey(publicKeyBytes))
                     throw new TypeError("Public key is invalid for the selected signature algorithm.");
+            }
+            catch (exception)
+            {
+                return unusableKey(chargyInterfaces.VerificationResult.InvalidPublicKey, exception);
+            }
+
+            //#endregion
+
+            try
+            {
+                const signatureBytes = OCMFJSONDocument.signatureBytes;
+                const rawPayload     = OCMFJSONDocument.rawPayload;
+
                 if (signatureBytes == null)
                     throw new TypeError("Missing raw signature bytes.");
                 if (rawPayload == null)
@@ -317,11 +382,20 @@ export async function validateOCMFSignature(chargy: Chargy,
                     {
 
                         case 'hex':
+                            if (/[^0-9a-f]/iu.test(OCMFJSONDocument.publicKey))
+                                return unusableKey(chargyInterfaces.VerificationResult.UnknownPublicKeyFormat);
                             publicKeyBytes = Buffer.from(OCMFJSONDocument.publicKey, 'hex');
                             break;
 
                         case "base32":
-                            publicKeyBytes = Buffer.from(base32Decode(OCMFJSONDocument.publicKey, 'RFC4648'));
+                            try
+                            {
+                                publicKeyBytes = Buffer.from(base32Decode(OCMFJSONDocument.publicKey, 'RFC4648'));
+                            }
+                            catch (exception)
+                            {
+                                return unusableKey(chargyInterfaces.VerificationResult.UnknownPublicKeyFormat, exception);
+                            }
                             break;
 
                         case 'base64':
@@ -360,11 +434,8 @@ export async function validateOCMFSignature(chargy: Chargy,
                 }
 
                 // Or fail...
-                if (publicKeyBytes == null)
-                {
-                    OCMFJSONDocument.validationStatus = chargyInterfaces.VerificationResult.UnknownPublicKeyFormat;
-                    return OCMFJSONDocument.validationStatus;
-                }
+                if (publicKeyBytes == null || publicKeyBytes.length === 0)
+                    return unusableKey(chargyInterfaces.VerificationResult.UnknownPublicKeyFormat);
 
                 //#endregion
 
@@ -436,16 +507,17 @@ export async function validateOCMFSignature(chargy: Chargy,
 
             //#endregion
 
+            else
+                throw new Error("The public key has no coordinates.");
+
             // Not every curve checks this while it reads the key.
-            if (publicKey?.validate().result === false)
+            if (!publicKey.validate().result)
                 throw new Error("Public key is not a valid point on the selected curve.");
 
         }
         catch (exception)
         {
-            addValidationError(chargy, OCMFJSONDocument, "Verification_PublicKeyDecodingFailed", exception);
-            OCMFJSONDocument.validationStatus = chargyInterfaces.VerificationResult.InvalidPublicKey;
-            return OCMFJSONDocument.validationStatus;
+            return unusableKey(chargyInterfaces.VerificationResult.InvalidPublicKey, exception);
         }
 
         //#endregion
@@ -454,11 +526,6 @@ export async function validateOCMFSignature(chargy: Chargy,
 
         try
         {
-
-            // A missing public key is detected here, so that the
-            // 'catch' below returns an 'InvalidSignature' result!
-            if (publicKey === null)
-                throw new Error("Missing public key!");
 
             const signatureValid = publicKey.verify(OCMFJSONDocument.hashValue, OCMFJSONDocument.signatureRS);
 

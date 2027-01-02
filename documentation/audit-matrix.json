@@ -1078,6 +1078,12 @@
     "src/ArchiveExtraction.ts"
   ],
   "tests": [
+        {
+          "file": "tests/CompanionKeys.tests.ts",
+          "cases": [
+            "with too many combinations only the key with the name of the document is used"
+          ]
+        },
     {
       "file": "tests/SecurityHardening.tests.ts",
       "cases": [
@@ -2165,6 +2171,16 @@
       ],
       "tests": [
         {
+          "file": "tests/CompanionKeys.tests.ts",
+          "cases": [
+            "finds the key by the signature, whatever the files are called and in any order",
+            "a broken key does not prevent the right one from being used",
+            "a key that does not fit is refused and names both possible reasons",
+            "a key that states another EVSE itself is not tried",
+            "keys for other algorithms only mean that the key is missing"
+          ]
+        },
+        {
           "file": "tests/ChargePoint.tests.ts",
           "cases": [
             "ChargePoint Testdata 2020-02 within BZIP2 container",
@@ -2382,6 +2398,20 @@
         "src/SignatureCrypto.ts"
       ],
       "tests": [
+        {
+          "file": "tests/CompanionKeys.tests.ts",
+          "cases": [
+            "of the wrong length is named as such for every algorithm",
+            "that is no hex is named as such for every algorithm",
+            "that is no base64 is named as such for every algorithm",
+            "in no known form is named as such for every algorithm",
+            "that is empty is named as such for every algorithm",
+            "that is blank is named as such for every algorithm",
+            "without coordinates is not reported as a malformed signature",
+            "made of 00 bytes is never a valid one",
+            "made of ff bytes is never a valid one"
+          ]
+        },
         {
           "file": "tests/OCMFTransactions.tests.ts",
           "cases": [
@@ -2716,6 +2746,21 @@
       ],
       "tests": [
         {
+          "file": "tests/CompanionKeys.tests.ts",
+          "cases": [
+            "every OCMF document finds its key by the signature, whatever the files are called and in any order",
+            "one key named publicKey.txt verifies all documents of its meter",
+            "one key named a_publicKey.txt verifies all documents of its meter",
+            "one key named meter_publicKey.txt verifies all documents of its meter",
+            "a changed document stays invalid beside its key and names both possible reasons",
+            "a key for another algorithm does not hide that a fitting one was refused",
+            "a document without any key reports the missing key",
+            "keys are only tried within their own archive",
+            "with too many combinations only the key with the name of the document is used",
+            "foreign keys do not disturb a PCDF document, its own key is still compared"
+          ]
+        },
+        {
           "file": "tests/AdversarialSecurity.tests.ts",
           "cases": [
             "aborts a 51 MiB BZIP2 bomb during streaming decompression without OOM",
@@ -2807,7 +2852,7 @@
           "file": "tests/ImportIsolation.tests.ts",
           "cases": [
             "only advertises an identical explicit pipeline on a combined view, even for partial records",
-            "isolates detached OCMF keys between archives and diagnoses duplicate IDs within one scope",
+            "isolates detached OCMF keys between archives and takes the fitting one of two with the same name",
             "keeps what an OCMF document states beside its sessions only where all records agree, in any order",
             "keeps the original source bytes and scopes direct and repeated verification",
             "resolves derived external IDs exactly and rejects ambiguous bindings regardless of order",

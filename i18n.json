@@ -101,6 +101,11 @@
         "en": "The signature does not match the signed data!"
     },
 
+    "Verification_NoSuppliedKeyFits": {
+        "de": "Keiner der mitgelieferten öffentlichen Schlüssel passt zu dieser Signatur. Entweder fehlt der richtige Schlüssel, oder die Daten wurden verändert!",
+        "en": "None of the supplied public keys fits this signature. Either the right key is missing, or the data was changed!"
+    },
+
     "Verification_UnexpectedError": {
         "de": "Bei der Signaturprüfung ist ein unerwarteter Fehler aufgetreten!",
         "en": "An unexpected error occurred during signature verification!"
@@ -1988,11 +1993,6 @@
     "Conflicting ChargePoint keys": {
         "de": "Widersprüchliche ChargePoint-Schlüssel",
         "en": "Conflicting ChargePoint keys"
-    },
-
-    "Conflicting detached public keys": {
-        "de": "Widersprüchliche separate Public-Keys",
-        "en": "Conflicting detached public keys"
     },
 
     "Public key notFound": {

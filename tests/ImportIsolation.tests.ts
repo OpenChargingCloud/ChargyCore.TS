@@ -154,7 +154,7 @@ describe("Source-local CTR verification", () => {
         expect(merge(undefined, undefined)).toBeUndefined();
     });
 
-    test("isolates detached OCMF keys between archives and diagnoses duplicate IDs within one scope", async () => {
+    test("isolates detached OCMF keys between archives and takes the fitting one of two with the same name", async () => {
         const doc = { name: "meter.ocmf", data: readFileSync(new URL("./fixtures/OCMF/OCMF-Testdata-01.ocmf", import.meta.url)) };
         const key = { name: "meter_publicKey.txt", data: readFileSync(new URL("./fixtures/OCMF/OCMF-Testdata-01_publicKey.txt", import.meta.url)) };
         const wrong = { name: key.name, data: Buffer.from(generateKeyPairSync("ec", { namedCurve: "prime256v1" })
@@ -169,8 +169,7 @@ describe("Source-local CTR verification", () => {
         expect((await createVerificationReport([b, a])).sessions).toEqual([bad, good]);
         for (const pair of [[key, wrong], [wrong, key]]) {
             const report = await createVerificationReport([doc, ...pair]);
-            expect(report.sessions[0]?.errorCodes).toContain("AMBIGUOUS_EXTERNAL_KEY");
-            expect(report.sessions[0]?.dimensions.signature).not.toBe("valid");
+            expect(report.sessions[0]?.dimensions.signature).toBe("valid");
         }
     });
 

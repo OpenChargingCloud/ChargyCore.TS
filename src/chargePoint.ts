@@ -27,6 +27,7 @@ import type { IMeasurementDetailModel,
               IMeasurementVerificationBadge } from './MeasurementDetails'
 import * as chargyInterfaces          from './interfaces/chargyInterfaces'
 import type * as chargeTransparencyRecord  from './interfaces/IChargeTransparencyRecord'
+import type * as publicKeyInfo        from './interfaces/IPublicKeyInfo'
 import * as chargyLib                 from './interfaces/chargyLib'
 import { IsAChargeTransparencyRecord } from './interfaces/IChargeTransparencyRecord'
 import { isSignedMeter, replacesSignedUnit } from './SignedReadings'
@@ -729,6 +730,12 @@ function sameInstant(left: string, right: string): boolean {
 }
 
 
+const sessionAlgorithms: ReadonlySet<string> = new Set(["secp224k1", "secp256r1", "secp384r1", "secp521r1"]);
+
+function algorithmOf(publicKey: publicKeyInfo.IPublicKey): string {
+    return typeof publicKey.algorithm === "object" ? publicKey.algorithm.name : publicKey.algorithm;
+}
+
 export class ChargePointCrypt01 extends ACrypt {
 
     // For older chargepoint charging station firmwares
@@ -745,8 +752,30 @@ export class ChargePointCrypt01 extends ACrypt {
     }
 
 
+    /** Whether the key can be read, which says nothing about a signature yet. */
+    private isUsable(publicKey: publicKeyInfo.IPublicKey): boolean
+    {
+        try
+        {
+            switch (algorithmOf(publicKey))
+            {
+                case "secp224k1": return /^04[0-9a-f]{112}$/iu.test(publicKey.value);
+                case "secp256r1": this.curve256r1.keyFromPublic(publicKey.value, 'hex'); return true;
+                case "secp384r1": this.curve384r1.keyFromPublic(publicKey.value, 'hex'); return true;
+                case "secp521r1": this.curve521r1.keyFromPublic(publicKey.value, 'hex'); return true;
+                default:          return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+
     async VerifyChargingSession(chargingSession: chargeTransparencyRecord.IChargingSession,
-                                detachedKeys: chargeTransparencyRecord.IChargeTransparencyRecord["publicKeys"] = []): Promise<chargyInterfaces.ISessionCryptoResult>
+                                detachedKeys: chargeTransparencyRecord.IChargeTransparencyRecord["publicKeys"] = [],
+                                tryAllKeys = true): Promise<chargyInterfaces.ISessionCryptoResult>
     {
 
         if (chargingSession.ctr === undefined)
@@ -784,12 +813,19 @@ export class ChargePointCrypt01 extends ACrypt {
 
             const publicKeyId  = chargingSession.EVSEId?.replace(/:/g, "").replace(/-/g, "_");
             const embedded = chargingSession.ctr.publicKeys ?? [];
-            const matches = [...embedded, ...detachedKeys].filter(key => {
-                const subject = chargyLib.asJSONObject(key.subject)?.["EVSEId"];
-                return publicKeyId !== undefined && (subject === undefined
-                    ? key["@id"] === publicKeyId : subject === publicKeyId);
-            });
-            const publicKeys = matches.length > 0 ? matches : embedded;
+            const statedEVSE = (key: publicKeyInfo.IPublicKey): unknown => chargyLib.asJSONObject(key.subject)?.["EVSEId"];
+            const isForEVSE  = (key: publicKeyInfo.IPublicKey): boolean => publicKeyId !== undefined && (statedEVSE(key) ?? key["@id"]) === publicKeyId;
+            const matches    = embedded.filter(isForEVSE);
+
+            // Separate key files are tried, the signature decides. Those for this
+            // EVSE come first. A key that states another EVSE itself is not used.
+            const separate   = detachedKeys.filter(key => sessionAlgorithms.has(algorithmOf(key)) && (isForEVSE(key) || (tryAllKeys && statedEVSE(key) === undefined))).
+                                            sort((a, b) => Number(isForEVSE(b)) - Number(isForEVSE(a)));
+            const candidates = [...(matches.length > 0 || separate.some(isForEVSE) ? matches : embedded), ...separate];
+            // A broken key must not prevent the next one from being tried.
+            const usable     = candidates.filter(key => this.isUsable(key));
+            const publicKeys = usable.length > 0 ? usable : candidates;
+            // A record must not contradict itself.
             if (new Set(matches.map(key => key.value.toLowerCase())).size > 1)
                 return {
                     status: chargyInterfaces.SessionVerificationResult.InvalidPublicKey,
@@ -822,9 +858,7 @@ export class ChargePointCrypt01 extends ACrypt {
                 for (const publicKey of publicKeys)
                 {
 
-                    const algorithm = (typeof publicKey.algorithm === "object")
-                                        ? publicKey.algorithm.name
-                                        : publicKey.algorithm;
+                    const algorithm = algorithmOf(publicKey);
 
                     switch (algorithm)
                     {
@@ -910,6 +944,12 @@ export class ChargePointCrypt01 extends ACrypt {
 
             //#endregion
 
+            // With separate key files nobody can tell a missing key from changed data.
+            const noKeyFits = separate.length > 0 && sessionResult === chargyInterfaces.SessionVerificationResult.InvalidSignature
+                                  ? { errors: [chargyInterfaces.CreateError(this.chargy.GetMultilanguageText("Verification_NoSuppliedKeyFits"),
+                                          chargyInterfaces.ErrorLevel.high, "Verification_NoSuppliedKeyFits", String(publicKeys.length))] }
+                                  : {};
+
             //#region Validate measurements
 
             for (const measurement of chargingSession.measurements ?? [])
@@ -941,6 +981,7 @@ export class ChargePointCrypt01 extends ACrypt {
                             return {
                                 status:    chargyInterfaces.SessionVerificationResult.InvalidSignature,
                                 message:   this.chargy.GetMultilanguageText("InvalidSignature"),
+                                ...noKeyFits,
                                 certainty: 0
                             }
                         }
@@ -1070,6 +1111,7 @@ export class ChargePointCrypt01 extends ACrypt {
 
             return {
                 status:    sessionResult,
+                ...noKeyFits,
                 certainty: .5
             }
 

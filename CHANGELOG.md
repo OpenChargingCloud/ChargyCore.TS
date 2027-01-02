@@ -9,6 +9,28 @@ versions and are always listed first below.
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **Separate public key files are tried, not assigned by their names.** An OCMF
+  document or a ChargePoint payload is checked with every key file that was loaded
+  with it, and the signature decides. Before, the file name had to match, or a
+  single document had to come with a key file without a name of its own, otherwise
+  the key was reported as missing. Several documents can now share one key.
+  - Keys from an archive are still only used within this archive.
+  - When no key fits, the error is `Verification_NoSuppliedKeyFits`: either the
+    right key is missing or the data was changed. Signed readings of a live link
+    have the same error when none of the keys in the document fits.
+  - Two different key files with the same name are no longer refused with
+    `AMBIGUOUS_EXTERNAL_KEY`. The fitting one is used.
+  - Above 2,000 combinations of keys and documents (`MAX_KEY_ATTEMPTS`) only the
+    key with the name of the document is used.
+  - Reports on such files can differ from those of 0.28.0.
+- **An unusable OCMF key is no longer reported as an invalid signature.** For
+  Ed25519, Ed448, ML-DSA and the composite algorithms, and for a key without
+  coordinates, the reading is now `InvalidPublicKey`, as it was for ECDSA. A text in
+  no known encoding is `UnknownPublicKeyFormat`. Both have the error
+  `Verification_PublicKeyDecodingFailed`. An empty key is `PublicKeyNotFound`.
+
 ### Changed
 
 - The manual CI job runs the differential test against ChargyCore.NET `c31445a`,

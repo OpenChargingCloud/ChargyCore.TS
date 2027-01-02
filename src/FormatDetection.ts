@@ -82,7 +82,6 @@ function withoutStoredReadingResults(CTR: chargeTransparencyRecord.IChargeTransp
 export interface DetectedInputs {
     readonly processedFiles: chargeTransparencyRecord.IExtendedFileInfo[];
     readonly companionDCCs:  IDCCDocumentInput[];
-    readonly ambiguousKeys:  WeakSet<object>;
 }
 
 function decodeText(file: chargyInterfaces.IFileInfo): string {
@@ -248,12 +247,17 @@ async function parseJSON(chargy: Chargy, processedFile: chargeTransparencyRecord
     }
 }
 
+async function parseOCMF(chargy: Chargy, text: string, keys: string[]): ReturnType<OCMF["TryToParseOCMFDocument"]> {
+    return keys.length > 0
+               ? new OCMF(chargy).TryToParseOCMFDocument(text, keys, "hex")
+               : new OCMF(chargy).TryToParseOCMFDocument(text);
+}
+
 export async function detectInputs(chargy: Chargy, expandedFiles: readonly chargyInterfaces.IFileInfo[],
                                    scopes: CompanionScopes, keyPolicy: MeterKeyPolicy | undefined,
                                    proofIndex: ProofIndex): Promise<DetectedInputs> {
     const processedFiles = new Array<chargeTransparencyRecord.IExtendedFileInfo>();
     const companionDCCs  = new Array<IDCCDocumentInput>();
-    const ambiguousKeys  = new WeakSet();
     const inputs = new WeakMap<chargyInterfaces.IFileInfo, KeyInput>();
 
     // Collect all companion keys first, independent of the order of the files.
@@ -271,8 +275,12 @@ export async function detectInputs(chargy: Chargy, expandedFiles: readonly charg
             keys.add(publicKeyHEX.toLowerCase());
             scope.raw.set(id, keys);
         }
-        else if (/^"?OCMF/.test(textContent) || isPCDFText(textContent))
+        else if (isPCDFText(textContent))
             scope.documents++;
+        else if (/^"?OCMF/.test(textContent)) {
+            scope.documents++;
+            scope.ocmfDocuments += textContent.split("OCMF").length - 1;
+        }
 
     }
 
@@ -281,9 +289,7 @@ export async function detectInputs(chargy: Chargy, expandedFiles: readonly charg
 
         const processedFile  = { ...expandedFile } as chargeTransparencyRecord.IExtendedFileInfo;
         const scope = scopes.of(expandedFile);
-        const candidates = scope.raw.get(publicKeyIdFromFileName(processedFile.name))
-            ?? (scope.documents === 1 && scope.raw.size === 1 ? scope.raw.get("") : undefined);
-        const publicKeyHEX = candidates?.size === 1 ? candidates.values().next().value : undefined;
+        const publicKeyId = publicKeyIdFromFileName(processedFile.name);
         const textContent = decodeText(expandedFile);
         const input = inputs.get(expandedFile);
         const rawBytes = expandedFile.data !== undefined ? chargyLib.toUint8Array(expandedFile.data) : undefined;
@@ -312,31 +318,26 @@ export async function detectInputs(chargy: Chargy, expandedFiles: readonly charg
         else if (textContent.startsWith("OCMF"))
         {
 
-            processedFile.result = await new OCMF(chargy).TryToParseOCMFDocument(
-                                             textContent,
-                                             publicKeyHEX,
-                                             publicKeyHEX != null ? "hex" : undefined
-                                         );
+            processedFile.result = await parseOCMF(chargy, textContent, scope.ocmfKeys(publicKeyId));
 
         }
 
         else if (textContent.startsWith("\"OCMF") && textContent.endsWith("\""))
         {
 
-            processedFile.result = await new OCMF(chargy).TryToParseOCMFDocument(
-                                             textContent.substring(1, textContent.length - 1),
-                                             publicKeyHEX,
-                                             publicKeyHEX != null ? "hex" : undefined
-                                         );
+            processedFile.result = await parseOCMF(chargy, textContent.substring(1, textContent.length - 1), scope.ocmfKeys(publicKeyId));
 
         }
 
         else if (isPCDFText(textContent))
         {
 
+            // The document contains its key. A key file for it must not contradict.
             processedFile.result = await new PCDF(chargy).TryToParsePCDFDocument(
                                              textContent,
-                                             publicKeyHEX
+                                             [...(scope.raw.get(publicKeyId)
+                                                      ?? (scope.documents === 1 && scope.raw.size === 1 ? scope.raw.get("") : undefined)
+                                                      ?? [])]
                                          );
 
         }
@@ -369,11 +370,8 @@ export async function detectInputs(chargy: Chargy, expandedFiles: readonly charg
                 }
             );
 
-        if (chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFile.result)) {
+        if (chargeTransparencyRecord.IsAChargeTransparencyRecord(processedFile.result))
             rememberSourceFile(processedFile.result, expandedFile);
-            if ((candidates?.size ?? 0) > 1 && (/^"?OCMF/.test(textContent) || isPCDFText(textContent)))
-                ambiguousKeys.add(processedFile.result);
-        }
         else if (publicKeyInfo.IsAPublicKey(processedFile.result))
             scope.chargePoint.push(processedFile.result);
         else if (publicKeyInfo.IsAPublicKeyLookup(processedFile.result))
@@ -382,5 +380,5 @@ export async function detectInputs(chargy: Chargy, expandedFiles: readonly charg
 
     }
 
-    return { processedFiles, companionDCCs, ambiguousKeys };
+    return { processedFiles, companionDCCs };
 }

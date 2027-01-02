@@ -57,7 +57,9 @@ raw uncompressed EC point:
 
 This is 65 bytes, encoded as 130 hexadecimal characters. For public key files,
 Chargy can also normalize a DER/SPKI encoded P-256 public key to the raw point
-before comparing it to the embedded key.
+before comparing it to the embedded key. Only a key file with the name of the
+document is compared, or one without a name of its own beside a single document.
+Other key files belong to other documents and are ignored.
 
 ## Fields
 

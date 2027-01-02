@@ -374,6 +374,16 @@ export function normalizePCDFPublicKeyHex(publicKeyHex: string): string {
 
 }
 
+/** Whether an external key, which can be one of any kind, is the given PCDF key. */
+function isPCDFPublicKey(external: string, publicKey: string): boolean {
+    try {
+        return normalizePCDFPublicKeyHex(external) === publicKey;
+    }
+    catch {
+        return false;
+    }
+}
+
 export function parsePCDFPublicKey(publicKeyHex: string): publicKeyInfo.IPublicKeyXY {
 
     const normalized = normalizePCDFPublicKeyHex(publicKeyHex);
@@ -623,7 +633,7 @@ export class PCDF {
     }
 
     public async TryToParsePCDFDocument(PCDFDocument:       string,
-                                        externalPublicKey?: string): Promise<IPCDFChargeTransparencyRecord|chargyInterfaces.ISessionCryptoResult>
+                                        externalPublicKey?: string | readonly string[]): Promise<IPCDFChargeTransparencyRecord|chargyInterfaces.ISessionCryptoResult>
     {
 
         try
@@ -632,8 +642,9 @@ export class PCDF {
             const validated = validatePCDFFields(parsed.fields);
             const publicKey = normalizePCDFPublicKeyHex(parsed.fields.PK);
 
-            if (externalPublicKey != null &&
-                normalizePCDFPublicKeyHex(externalPublicKey) !== publicKey)
+            const external  = typeof externalPublicKey === "string" ? [externalPublicKey] : externalPublicKey ?? [];
+
+            if (external.length > 0 && !external.some(key => isPCDFPublicKey(key, publicKey)))
             {
                 return {
                     status:    chargyInterfaces.SessionVerificationResult.InvalidPublicKey,

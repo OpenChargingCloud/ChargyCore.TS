@@ -18,6 +18,8 @@
 export const MAX_ARCHIVE_NESTING_DEPTH: number = 5;
 export const MAX_ARCHIVE_ENTRIES:       number = 1000;
 export const MAX_DECOMPRESSED_BYTES:    number = 50 * 1024 * 1024; // 50 MiB
+/** Signature checks with separate key files: the keys times the documents they are tried on. */
+export const MAX_KEY_ATTEMPTS:          number = 2_000;
 export const MAX_XML_NESTING_DEPTH:     number = 100;
 export const MAX_XML_ATTRIBUTES:        number = 128;
 

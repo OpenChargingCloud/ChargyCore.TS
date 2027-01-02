@@ -225,6 +225,35 @@ OCMF|
 <signature2>
 ```
 
+### Separate public key files
+
+An OCMF document does not contain the public key of its meter. Load the key files
+together with the documents, as PEM, as DER or, with `publicKey` in the file name,
+in hexadecimal form. Any number of documents and keys can be loaded at once.
+
+- **The signature decides which key belongs to a document.** Chargy tries every
+  key. The file names and the order of the files do not matter.
+- **One key can serve several documents** of the same meter.
+- **When no key fits,** the reading is refused with
+  `Verification_NoSuppliedKeyFits`. Either the right key is missing or the data was
+  changed. Nobody can tell the two apart without the right key.
+- **Keys from an archive** are only tried on the documents in the same archive.
+- **A fitting key is not a trusted one.** It proves that the data was not changed
+  since it was signed with this key, not that the key belongs to the meter. See
+  [Meter-key evidence](../Usage.md#meter-key-evidence).
+
+The effort is limited: when the number of keys times the number of documents is
+above 2,000 (`MAX_KEY_ATTEMPTS`), only the key with the name of the document is
+used, such as `a_publicKey.txt` for `a.ocmf`.
+
+An unusable key is not reported as an invalid signature:
+
+| Key | Status | Error |
+|-----|--------|-------|
+| can be read, but not used for this algorithm | `InvalidPublicKey` | `Verification_PublicKeyDecodingFailed` |
+| text in no known encoding | `UnknownPublicKeyFormat` | `Verification_PublicKeyDecodingFailed` |
+| empty or missing | `PublicKeyNotFound` | none |
+
 
 ## Differences to the Specification
 
