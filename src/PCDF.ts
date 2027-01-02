@@ -548,11 +548,12 @@ export class PCDFCrypt01 extends ACrypt {
                                 ? this.getMeter(measurement.energyMeterId)?.publicKeys ?? []
                                 : [];
 
-        const sameReading = measurement?.obis         === PCDF_PREFIX                            &&
-                            measurement.unit          === document.data.readingUnit              &&
+        const sameUnit    = measurement?.unit         === document.data.readingUnit              &&
                             measurement.alreadyScaled === true                                   &&
                             (measurement.scale as unknown ?? PCDF_SCALE) === PCDF_SCALE           &&
-                            !statesPhenomena(measurement)                                        &&
+                            !statesPhenomena(measurement);
+
+        const sameReading = measurement?.obis         === PCDF_PREFIX                            &&
                             isSignedMeter(measurement, document.data.hardwareSerial)             &&
                             measurementValue.timestamp === document.data.stopTime                &&
                             measurementValue.statusMeter === (document.data.stopPresent ? "G" : "E") &&
@@ -560,9 +561,9 @@ export class PCDFCrypt01 extends ACrypt {
                             meterKeys.every(key => typeof key.value !== "string" ||
                                                    normalizePCDFPublicKeyHex(key.value) === document.publicKeyHex);
 
-        result.status      = document.validationStatus === chargyInterfaces.VerificationResult.ValidSignature && !sameReading
-                                 ? chargyInterfaces.VerificationResult.InvalidMeasurement
-                                 : document.validationStatus;
+        result.status      = document.validationStatus;
+        if (result.status === chargyInterfaces.VerificationResult.ValidSignature && !(sameUnit && sameReading))
+            Object.assign(result, this.notTheSignedReading(sameUnit));
         result.hashValue   = document.hashValue;
         result.publicKey   = document.publicKeyHex;
         if (result.status === chargyInterfaces.VerificationResult.ValidSignature)

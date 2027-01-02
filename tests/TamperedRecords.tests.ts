@@ -217,6 +217,36 @@ describe("A tampered record", () => {
         expect(result?.errors?.map(error => error.code)).toEqual(["Verification_UnitDescriptorMismatch"]);
     });
 
+    const codesOf = (record: IChargeTransparencyRecord): unknown[] =>
+        record.chargingSessions?.[0]?.measurements?.[0]?.values.at(-1)?.result?.errors?.map(error => error.code) ?? [];
+
+    test.each(Object.keys(formats) as Format[])("names the reason when the value of a %s record was changed", async format => {
+        expect(codesOf(await changed(format, (_, readings) => { add(last(readings), "value", 100); }))).toEqual(["Verification_SignatureMismatch"]);
+    });
+
+    test.each([
+        ["the unit",        "Verification_UnitDescriptorMismatch", unit[1]],
+        ["the scale",       "Verification_UnitDescriptorMismatch", (measurement): void => { measurement["scale"] = 5; }],
+        ["a phenomenon",    "Verification_UnitDescriptorMismatch", phenomena[0]?.[1] ?? ((): void => undefined)],
+        ["the unit and the value", "Verification_UnitDescriptorMismatch", (measurement, readings, session, record): void => {
+            unit[1](measurement, readings, session, record);
+            add(last(readings), "value", 100);
+        }],
+        ["the timestamp",   "Verification_SignatureMismatch",      (_, readings): void => { last(readings)["timestamp"] = "2035-01-01T00:00:00Z"; }],
+        ["the OBIS code",   "Verification_SignatureMismatch",      (measurement): void => { measurement["obis"] = "1-0:2.8.0*255"; }],
+        ["the meter",       "Verification_SignatureMismatch",      (_measurement, _readings, session): void => { session["meterId"] = "00".repeat(10); }]
+    ] as [string, string, Change][])("names the reason in OCMF, EDL40 and PCDF records with a change of: %s", async (_, code, change) => {
+        for (const format of ["OCMF", "EDL40", "PCDF"] as const) {
+            const record = await changed(format, change);
+            expect(record.chargingSessions?.[0]?.measurements?.[0]?.values.at(-1)?.result?.status, format).toBe(VerificationResult.InvalidMeasurement);
+            expect(codesOf(record), format).toEqual([code]);
+        }
+    });
+
+    test.each(["OCMF", "EDL40", "PCDF"] as const)("states no reason in an unchanged %s record", async format => {
+        expect(codesOf(await changed(format, () => undefined))).toEqual([]);
+    });
+
     test.each(Object.keys(formats) as Format[])("does not keep the result a %s record claims for the series", async format => {
         const record = await changed(format, (measurement, readings) => {
             measurement["verificationResult"] = { status: VerificationResult.ValidSignature };

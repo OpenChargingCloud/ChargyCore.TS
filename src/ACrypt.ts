@@ -165,6 +165,15 @@ export abstract class ACrypt {
 
     }
 
+    /** The result when the signature is valid, but does not cover the reading shown:
+      * its unit and scale are named first, then any other signed field. */
+    protected notTheSignedReading(sameUnit: boolean): chargyInterfaces.ICryptoResult
+    {
+        const result: chargyInterfaces.ICryptoResult = { status: chargyInterfaces.VerificationResult.InvalidMeasurement };
+        this.AddVerificationError(result, sameUnit ? "Verification_SignatureMismatch" : "Verification_UnitDescriptorMismatch");
+        return result;
+    }
+
     // Records why a verification step failed as structured data: a stable reason
     // key (localized via i18n.json and machine-switchable by the GUI) plus an
     // optional, language-neutral technical detail. Presentation is left to the GUI.

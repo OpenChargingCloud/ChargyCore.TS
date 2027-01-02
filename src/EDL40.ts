@@ -981,10 +981,10 @@ export class EDL40Crypt01 extends ACrypt {
         chargyLib.setInternalReference(measurementValue, "method", this);
 
         const document = measurementValue.edl40Document;
-        const status   = await this.verifyAgainstSignedData(measurementValue, document);
+        const verified = await this.verifyAgainstSignedData(measurementValue, document);
 
         const result: IEDL40Crypt01Result = {
-            status,
+            ...verified,
             hashValue:        document.hashValue,
             signedData:       document.signedData,
             publicKey:        document.publicKey,
@@ -1000,7 +1000,7 @@ export class EDL40Crypt01 extends ACrypt {
             value:            measurementValue.value.toString()
         };
 
-        if (status === chargyInterfaces.VerificationResult.ValidSignature)
+        if (verified.status === chargyInterfaces.VerificationResult.ValidSignature)
             rememberSignature(result, document.variant, ecdsaProfile(document.curve),
                               "04" + chargyLib.cleanHex(document.publicKey), hexToBytes(document.signedData),
                               { subject: document.serverId });
@@ -1018,14 +1018,14 @@ export class EDL40Crypt01 extends ACrypt {
      * signature fields, and they are replaced by what is found here.
      */
     private async verifyAgainstSignedData(measurementValue:  IEDL40MeasurementValue,
-                                          document:          IEDL40Document | undefined): Promise<chargyInterfaces.VerificationResult> {
+                                          document:          IEDL40Document | undefined): Promise<chargyInterfaces.ICryptoResult> {
 
         if (document == null || typeof document.raw !== "string" || document.raw === "" || typeof document.publicKey !== "string")
         {
             // Nothing was verified, whatever the record states about its document.
             if (document != null)
                 document.validationStatus = chargyInterfaces.VerificationResult.Unvalidated;
-            return chargyInterfaces.VerificationResult.Unvalidated;
+            return { status: chargyInterfaces.VerificationResult.Unvalidated };
         }
 
         let parsed: ParsedEDL40Document;
@@ -1035,7 +1035,7 @@ export class EDL40Crypt01 extends ACrypt {
         }
         catch {
             document.validationStatus = chargyInterfaces.VerificationResult.InvalidSignature;
-            return document.validationStatus;
+            return { status: chargyInterfaces.VerificationResult.InvalidSignature };
         }
 
         const verification = await verifyEDL40Document(parsed, document.publicKey, this.chargy);
@@ -1053,20 +1053,21 @@ export class EDL40Crypt01 extends ACrypt {
         document.listNameContext  = parsed.variant === "ISA_EDL_40_P" ? isaListNameContext(parsed.listName) : undefined;
 
         if (verification.status !== chargyInterfaces.VerificationResult.ValidSignature)
-            return verification.status;
+            return { status: verification.status };
 
         // A record read as JSON may lack the measurement's key or state another.
         const measurement = measurementValue.measurement as (chargeTransparencyRecord.IMeasurement & { publicKey?: unknown; serverId?: unknown }) | undefined;
         const shownKey    = measurement?.publicKey;
         const shownServer = measurement?.serverId;
 
-        const sameMeasurement = measurement?.obis          === EDL40_OBIS  &&
-                                measurement.unit           === "kWh"       &&
+        const sameUnit        = measurement?.unit          === "kWh"       &&
                                 measurement.alreadyScaled  === true        &&
                                 // The value is given in kWh; these state the signed scale.
                                 (measurement.unitEncoded ?? 30) === 30     &&
                                 (measurement.scale as unknown ?? EDL40_SCALE) === EDL40_SCALE &&
-                                !statesPhenomena(measurement)              &&
+                                !statesPhenomena(measurement);
+
+        const sameMeasurement = measurement?.obis          === EDL40_OBIS  &&
                                 isSignedMeter(measurement, document.serverId) &&
                                 (shownServer === undefined || shownServer === document.serverId) &&
                                 (shownKey === undefined ||
@@ -1078,9 +1079,9 @@ export class EDL40Crypt01 extends ACrypt {
                                     measurementValue.paginationId === reading.pagination  &&
                                     chargyLib.sameDecimalValue(measurementValue.value, reading.value));
 
-        return sameMeasurement && signedReading
-                   ? chargyInterfaces.VerificationResult.ValidSignature
-                   : chargyInterfaces.VerificationResult.InvalidMeasurement;
+        return sameUnit && sameMeasurement && signedReading
+                   ? { status: chargyInterfaces.VerificationResult.ValidSignature }
+                   : this.notTheSignedReading(sameUnit);
 
     }
 

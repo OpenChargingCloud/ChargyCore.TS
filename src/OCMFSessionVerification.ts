@@ -274,6 +274,8 @@ export class OCMFv1_x extends ACrypt {
         }
 
         const measurement = measurementValue.measurement;
+        // The value is given in the signed unit.
+        const scaled      = measurement !== undefined && ((measurement.scale as unknown ?? 0) !== 0 || statesPhenomena(measurement));
         const candidates  = (record.chargingSessions ?? []).flatMap(session => session.measurements ?? []) as IOCMFMeasurement[];
 
         for (const signedMeasurement of candidates)
@@ -284,9 +286,7 @@ export class OCMFv1_x extends ACrypt {
                 measurement.currentType !== signedMeasurement.currentType ||
                 measurement.energyMeterId !== signedMeasurement.energyMeterId ||
                 !isSignedMeter(measurement, signedMeasurement.energyMeterId) ||
-                // The value is given in the signed unit.
-                (measurement.scale as unknown ?? 0) !== 0 ||
-                statesPhenomena(measurement))
+                scaled)
                 continue;
 
             for (const signed of signedMeasurement.values)
@@ -311,12 +311,12 @@ export class OCMFv1_x extends ACrypt {
         else
             document.validationStatus = chargyInterfaces.VerificationResult.Unvalidated;
 
+        if (documentStatus !== undefined && documentStatus !== chargyInterfaces.VerificationResult.ValidSignature)
+            return { status: documentStatus };
+
         // A document that verifies, but does not sign the reading shown.
-        return {
-            status: documentStatus === undefined || documentStatus === chargyInterfaces.VerificationResult.ValidSignature
-                        ? chargyInterfaces.VerificationResult.InvalidMeasurement
-                        : documentStatus
-        };
+        const sameRegister = candidates.filter(signed => signed.obis === measurement?.obis);
+        return this.notTheSignedReading(!scaled && (sameRegister.length === 0 || sameRegister.some(signed => signed.unit === measurement?.unit)));
 
     }
 

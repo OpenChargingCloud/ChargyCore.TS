@@ -14,6 +14,16 @@ versions and are always listed first below.
 - The manual CI job runs the differential test against ChargyCore.NET `c31445a`,
   which contains the last corrections of 0.28.0. All eleven cases match.
 
+### Fixed
+
+- **An edited OCMF, EDL40 or PCDF record states why its reading is refused.** The
+  reading was `InvalidMeasurement` without an error, although the notes of 0.28.0
+  promised one. It now has `Verification_UnitDescriptorMismatch` when the unit or
+  scale shown is not the signed one, otherwise `Verification_SignatureMismatch`,
+  as in the other formats. The verification results do not change. Reports made
+  with 0.28.0 from such an edited record no longer reproduce exactly, since they
+  list these codes.
+
 ### Documentation
 
 - The guides for OCMF and ChargePoint and both audit guides describe the changes
