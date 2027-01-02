@@ -24,7 +24,7 @@ import * as chargyInterfaces from './interfaces/chargyInterfaces';
 import * as chargyLib from './interfaces/chargyLib';
 import { nobleAlgorithmForOCMF } from './OCMFAlgorithms';
 import { compositePrehash, isOCMFComposite } from './OCMFKeyProfiles';
-import { validateOCMFSignatureWithAnyOf } from './OCMFSignatureValidation';
+import { addValidationError, validateOCMFSignatureWithAnyOf } from './OCMFSignatureValidation';
 import type { IOCMFJSONDocument, IOCMFPayload, IOCMFSignature, OCMFPublicKeys } from './OCMFTypes';
 
 export async function parseOCMFJSONDocuments(chargy: Chargy,
@@ -286,9 +286,9 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
                                     signature:          ocmfSignature,
                                     hashAlgorithm:      hashAlgorithm,
                                     hashValue:          hashValue,
-                                    // With several candidates the key is only known once one of
-                                    // them has verified, so it is left to the validation step.
-                                    publicKey:          Array.isArray(PublicKey) ? undefined : PublicKey,
+                                    // With several candidates the validation step decides which one
+                                    // is kept. A document it never sees keeps the first.
+                                    publicKey:          Array.isArray(PublicKey) ? PublicKey[0] : PublicKey,
                                     publicKeyEncoding:  PublicKeyEncoding,
                                     validationStatus:   validationStatus ?? (PublicKey != null
                                                                                  ? chargyInterfaces.VerificationResult.Unvalidated
@@ -297,7 +297,15 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
 
                                 //#region Parse the signature
 
-                                try
+                                const unknownFormat = (detail: string): void => {
+                                    addValidationError(chargy, ocmfJSONDocument, "Verification_UnknownSignatureFormat", detail);
+                                    ocmfJSONDocument.validationStatus = chargyInterfaces.VerificationResult.UnknownSignatureFormat;
+                                };
+
+                                if (validationStatus === chargyInterfaces.VerificationResult.UnknownSignatureFormat)
+                                    unknownFormat(`Unsupported signature algorithm '${String(ocmfJSONDocument.signature.SA)}'.`);
+
+                                else try
                                 {
 
                                     let bufferEncoding: BufferEncoding = 'hex';
@@ -319,7 +327,7 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
                                         default:
                                             if (isOCMFComposite(ocmfJSONDocument.signature.SA))
                                                 throw new TypeError("Unsupported composite signature encoding");
-                                            ocmfJSONDocument.validationStatus = chargyInterfaces.VerificationResult.UnknownSignatureFormat;
+                                            unknownFormat(`Unsupported signature encoding '${String(ocmfJSONDocument.signature.SE)}'.`);
 
                                     }
 
@@ -347,9 +355,14 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
                                     }
 
                                 }
-                                catch
+                                catch (exception)
                                 {
-                                    ocmfJSONDocument.validationStatus = chargyInterfaces.VerificationResult.InvalidSignature;
+                                    // What cannot be checked here is not an invalid signature.
+                                    if (ocmfJSONDocument.validationStatus !== chargyInterfaces.VerificationResult.UnknownSignatureFormat)
+                                    {
+                                        addValidationError(chargy, ocmfJSONDocument, "Verification_SignatureMalformed", exception);
+                                        ocmfJSONDocument.validationStatus = chargyInterfaces.VerificationResult.InvalidSignature;
+                                    }
                                 }
 
                                 //#endregion

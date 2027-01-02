@@ -2409,7 +2409,15 @@
             "that is blank is named as such for every algorithm",
             "without coordinates is not reported as a malformed signature",
             "made of 00 bytes is never a valid one",
-            "made of ff bytes is never a valid one"
+            "made of ff bytes is never a valid one",
+            "is kept with a EdDSA-Ed25519 document, so that an exported record gives the same reason again",
+            "is kept with a ML-DSA-44 document, so that an exported record gives the same reason again",
+            "is kept with a ECDSA-secp256r1-SHA256 document, so that an exported record gives the same reason again",
+            "is kept with a ECDSA-brainpool256r1-SHA256 document, so that an exported record gives the same reason again",
+            "is kept with a RSA-PSS-2048 document, so that an exported record gives the same reason again",
+            "by an unknown algorithm is named as such, whatever the signature aabb looks like",
+            "by an unknown algorithm is named as such, whatever the signature 3006020101020101 looks like",
+            "because it cannot be read names this reason"
           ]
         },
         {

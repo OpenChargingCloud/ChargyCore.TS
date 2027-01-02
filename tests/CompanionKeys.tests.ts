@@ -20,7 +20,7 @@
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { Chargy, IsAChargeTransparencyRecord, MAX_KEY_ATTEMPTS, OCMF, SessionVerificationResult, VerificationResult, createVerificationReport,
+import { Chargy, CloneCTR, IsAChargeTransparencyRecord, MAX_KEY_ATTEMPTS, OCMF, SessionVerificationResult, VerificationResult, createVerificationReport,
     type IChargingSession, type IFileInfo, type OCMFPublicKeys } from "@open-charging-cloud/chargy-core";
 import { createTestChargy } from "./chargyTestRuntime";
 import { archive } from "./testArchive";
@@ -52,6 +52,12 @@ function meter(serial: string, type: "prime256v1" | "secp384r1" | "ed25519" = "p
         file: (name: string, stop?: number, signedStop?: number): File => ({ name, data: Buffer.from(document(stop, signedStop)) }),
         key:  (name: string): File => ({ name, data: Buffer.from(spki(publicKey).toString("hex")) })
     };
+}
+
+/** A document with a signature that nobody made. */
+function signedBy(SA: string, SD: string, SE?: string): string {
+    const [, payload] = meter("A").document().split("|");
+    return `OCMF|${payload ?? ""}|${JSON.stringify({ SA, SD, ...(SE !== undefined ? { SE } : {}) })}`;
 }
 
 /** What a report says about the sessions, in the order of the files. */
@@ -212,6 +218,44 @@ describe("An unusable OCMF key", () => {
         expect(result).toEqual(byte === "ff"
             ? { status: VerificationResult.InvalidPublicKey, codes: ["Verification_PublicKeyDecodingFailed"] }
             : { status: VerificationResult.InvalidSignature, codes: ["Verification_SignatureMismatch"] });
+    });
+
+    test.each([
+        ["EdDSA-Ed25519",               VerificationResult.InvalidPublicKey,       "Verification_PublicKeyDecodingFailed"],
+        ["ML-DSA-44",                   VerificationResult.InvalidPublicKey,       "Verification_PublicKeyDecodingFailed"],
+        ["ECDSA-secp256r1-SHA256",      VerificationResult.InvalidPublicKey,       "Verification_PublicKeyDecodingFailed"],
+        ["ECDSA-brainpool256r1-SHA256", VerificationResult.UnknownSignatureFormat, "Verification_UnknownSignatureFormat"],
+        ["RSA-PSS-2048",                VerificationResult.UnknownSignatureFormat, "Verification_UnknownSignatureFormat"]
+    ] as const)("is kept with a %s document, so that an exported record gives the same reason again", async (algorithm, status, code) => {
+        const document = { name: "a.ocmf", data: Buffer.from(signedBy(algorithm, "3006020101020101")) };
+        const [session] = await sessions(document, meter("B", "secp384r1").key("publicKey.txt"));
+        expect(readingOf(session)).toMatchObject({ status, codes: expect.arrayContaining([code]) as unknown });
+
+        const record = await createTestChargy(Chargy).DetectAndConvertContentFormat([document, meter("B", "secp384r1").key("publicKey.txt")]);
+        if (!IsAChargeTransparencyRecord(record)) throw new Error("Missing record");
+        const [again] = await sessions({ name: "a.chargy", data: Buffer.from(JSON.stringify(CloneCTR(record))) });
+        expect(readingOf(again)).toEqual({ status, codes: [code] });
+    });
+
+});
+
+describe("An OCMF signature that cannot be checked", () => {
+
+    const key = meter("A").key("publicKey.txt");
+    const read = async (document: string, ...keys: File[]): Promise<ReturnType<typeof readingOf>> =>
+        readingOf((await sessions({ name: "a.ocmf", data: Buffer.from(document) }, ...keys))[0]);
+
+    test.each(["aabb", "3006020101020101"])("by an unknown algorithm is named as such, whatever the signature %s looks like", async signature => {
+        const expected = { status: VerificationResult.UnknownSignatureFormat, codes: ["Verification_UnknownSignatureFormat"] };
+        expect(await read(signedBy("RSA-PSS-2048", signature))).     toEqual(expected);
+        expect(await read(signedBy("RSA-PSS-2048", signature), key)).toEqual(expected);
+        expect(await read(signedBy("ECDSA-secp256r1-SHA256", signature, "rot13"), key)).toEqual(expected);
+    });
+
+    test("because it cannot be read names this reason", async () => {
+        const expected = { status: VerificationResult.InvalidSignature, codes: ["Verification_SignatureMalformed"] };
+        expect(await read(signedBy("ECDSA-secp256r1-SHA256", "aabb"))).     toEqual(expected);
+        expect(await read(signedBy("ECDSA-secp256r1-SHA256", "aabb"), key)).toEqual(expected);
     });
 
 });

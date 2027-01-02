@@ -38,6 +38,15 @@ versions and are always listed first below.
 
 ### Fixed
 
+- **A refused OCMF key stays in the record.** When an EdDSA, ML-DSA or composite
+  key could not be used, or the signature algorithm is unknown, the document was
+  stored without the key. An exported record was then `Unvalidated` without a reason
+  when it was read again. It now gives the same result as the original file.
+- **An OCMF signature that cannot be checked states why.** An unknown signature
+  algorithm or encoding is always `UnknownSignatureFormat`. It was
+  `InvalidSignature` when the signature was not DER either. The reading now has
+  the error `Verification_UnknownSignatureFormat`, and a signature that cannot be
+  read has `Verification_SignatureMalformed`. Both had no error before.
 - **An edited OCMF, EDL40 or PCDF record states why its reading is refused.** The
   reading was `InvalidMeasurement` without an error, although the notes of 0.28.0
   promised one. It now has `Verification_UnitDescriptorMismatch` when the unit or

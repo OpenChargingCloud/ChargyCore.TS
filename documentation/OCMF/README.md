@@ -254,6 +254,13 @@ An unusable key is not reported as an invalid signature:
 | text in no known encoding | `UnknownPublicKeyFormat` | `Verification_PublicKeyDecodingFailed` |
 | empty or missing | `PublicKeyNotFound` | none |
 
+The same goes for a signature that cannot be checked:
+
+| Signature | Status | Error |
+|-----------|--------|-------|
+| unknown algorithm `SA` or encoding `SE` | `UnknownSignatureFormat` | `Verification_UnknownSignatureFormat` |
+| cannot be read | `InvalidSignature` | `Verification_SignatureMalformed` |
+
 
 ## Differences to the Specification
 

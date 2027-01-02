@@ -172,6 +172,17 @@ export async function validateOCMFSignature(chargy: Chargy,
         let publicKey:               CompatiblePublicKey;
         let signatureSuite: Pick<SignatureSuite, "verify" | "isValidPublicKey"> | null = null;
 
+        const stated: unknown = PublicKey;
+        const keyText = typeof stated === "string"
+                            ? stated
+                            : publicKeyInfo.IsAPublicKeyXY(stated) ? undefined : chargyLib.asJSONObject(stated)?.["value"];
+        const noKey   = typeof keyText === "string" && keyText.trim() === "";
+
+        // A refused key is kept as well. Without it an exported record could
+        // not be checked again and would lose the reason.
+        if (!noKey)
+            OCMFJSONDocument.publicKey ??= PublicKey;
+
         try
         {
 
@@ -265,11 +276,7 @@ export async function validateOCMFSignature(chargy: Chargy,
         //#endregion
 
         // Without a key nothing was verified.
-        const stated: unknown = PublicKey;
-        const keyText = typeof stated === "string"
-                            ? stated
-                            : publicKeyInfo.IsAPublicKeyXY(stated) ? undefined : chargyLib.asJSONObject(stated)?.["value"];
-        if (typeof keyText === "string" && keyText.trim() === "")
+        if (noKey)
         {
             OCMFJSONDocument.validationStatus = chargyInterfaces.VerificationResult.PublicKeyNotFound;
             return OCMFJSONDocument.validationStatus;

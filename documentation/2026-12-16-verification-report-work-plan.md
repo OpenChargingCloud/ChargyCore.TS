@@ -441,8 +441,8 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - None of the eleven cases of `npm run test:differential` contains such a record. Vectors with edited records that also compare the error codes would show a difference.
   - Afterwards move the ChargyCore.NET commit in `ci.yml` forward.
 - [ ] **Separate public key files.** *Decided and built in Core on 2 January 2027, not yet released:* every key file is tried and the signature decides, instead of a rule on file names that differed between the implementations. The rules are in the [OCMF guide](OCMF/README.md#separate-public-key-files).
-  - ChargyCore.NET and ChargyCore.RS have to follow, including `Verification_NoSuppliedKeyFits` and the limit.
-  - The same goes for the status and error of an unusable OCMF key, which all three reported differently.
+  - ChargyCore.NET (`1a5fea6`) and ChargyCore.RS (`99fe92e`) have the rule, `Verification_NoSuppliedKeyFits`, the limit and the same status and error for an unusable OCMF key on their `master` since 2 January.
+  - They still have to follow with the errors for a signature that cannot be checked. ChargyCore.RS also has to answer `UnknownSignatureFormat` for an unknown algorithm whose signature is not DER.
   - Add vectors: several documents and keys in any order, a changed document beside its key, a foreign key, unusable keys.
 - [ ] Shared test vectors in ChargyConformanceTests:
   - replay the same packages in TS and .NET,
