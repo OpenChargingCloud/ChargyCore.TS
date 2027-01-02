@@ -199,9 +199,8 @@ and findings, retain its own producer identity, and reject each wrong key
 and a wrong policy pin. Authenticated application metadata alone cannot
 establish trust in the application.
 
-At the pinned ChargyCore.NET `2efb2de`, 17 of the 19 cases match, v6 and v7
-included. It still accepts `ocmf-lone-surrogate` and `record-lone-surrogate`,
-because its JSON reader replaces the half character.
+All 19 cases match at the pinned ChargyCore.NET `4e5740c`, v6 and v7
+included.
 
 ChargyCore.NET must be able to create v7 reports, otherwise the command
 refuses it. It produces its own report for every version. A v7 report
@@ -211,9 +210,9 @@ The wire check covers the original TS inventory and report digest.
 
 The strict command exits nonzero for any gap. The manual CI job checks
 `--baseline` against [the reviewed cases](../tests/differential/baseline.json),
-which currently list these two as different and all others as matched.
-The baseline compares IDs, versions, statuses and SHA-256 over UTF-8 `JSON.stringify(case.changes)` for
-differing cases. Truncation, errors, new differences and resolved differences
+which currently list every case as matched.
+The baseline compares IDs, versions, statuses and SHA-256 over UTF-8
+`JSON.stringify(case.changes)` for differing cases. Truncation, errors, new differences and resolved differences
 require review. The separate `artifacts/report-differential.json` always
 records the strict verdict.
 For ChargyConformanceTests retain this result and the exact

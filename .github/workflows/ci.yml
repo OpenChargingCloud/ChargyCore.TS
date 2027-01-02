@@ -188,7 +188,7 @@ jobs:
             git -C "$directory" fetch --no-tags --depth=1 "https://github.com/$1.git" "$2"
             git -C "$directory" checkout --detach "$2"
           }
-          checkout_peer OpenChargingCloud/ChargyCore.NET 2efb2de6da12ae0fd9c7b2ce9e5171069411fc98
+          checkout_peer OpenChargingCloud/ChargyCore.NET 4e5740cd3f503e7f52c50c6e70d5d73a3b3d9fbc
           checkout_peer Vanaheimr/Styx 677bee7a6c5abd12752a4b13ca246307e3ec4656
           checkout_peer Vanaheimr/COSE.NET 81fac465a5cc75e65721f317a02a826802cf1573
           checkout_peer Vanaheimr/Hermod 7c5a71f2da2f68d7f2e27a470181a39d1d22c4ed

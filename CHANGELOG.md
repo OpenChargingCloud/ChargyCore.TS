@@ -65,13 +65,12 @@ versions and are always listed first below.
 
 - The text for `Verification_SignatureMismatch` names both possible reasons: the data
   was changed, or the public key is not the right one.
-- The manual CI job runs the differential test against ChargyCore.NET `2efb2de`,
-  which follows the changes to OCMF keys and signatures listed here. All eleven cases
-  of 0.28.0 match.
+- The manual CI job runs the differential test against ChargyCore.NET `4e5740c`,
+  which follows the changes to OCMF keys and signatures, key statements and surrogates
+  listed here. All cases match.
 - The comparison between Node, Chromium and ChargyCore.NET has eight more cases: single
   and complete surrogates, several key files, changed readings and unreadable
-  signatures. ChargyCore.NET differs in two of them, because it still accepts files with
-  an unpaired surrogate. The baseline records this.
+  signatures.
 
 ### Fixed
 

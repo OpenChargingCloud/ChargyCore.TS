@@ -70,8 +70,7 @@ und der jeweiligen Prüfkonfiguration.
 Die manuell gestartete CI verwendet `npm run test:differential -- --baseline`.
 Auch ein erfolgreicher Regressionslauf ergibt `conformant: false`, wenn die
 Vergleichsbasis eine bekannte Abweichung enthält. Bei den festgelegten
-Quellständen enthält sie zwei: ChargyCore.NET nimmt Dateien mit einem einzelnen
-Surrogat noch an. Die übrigen 17 Fälle stimmen überein, auch bei v7.
+Quellständen enthält sie keine: Alle 19 Fälle stimmen überein, auch bei v7.
 Vor jeder Änderung der Vergleichsbasis jede neue Abweichung prüfen.
 Das Ergebnis zusammen mit den passenden Vektoren gesondert archivieren.
 Es ist nicht Bestandteil des signierten Audit-ZIPs.

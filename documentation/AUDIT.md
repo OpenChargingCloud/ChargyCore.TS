@@ -54,8 +54,7 @@ also reached the same findings from the original files and policies.
 
 Manual CI runs `npm run test:differential -- --baseline`. A green regression
 run has `conformant: false` when the baseline lists a known difference.
-At the pinned revisions it lists two: ChargyCore.NET still accepts a file with an
-unpaired surrogate. The other 17 cases match, v7 included.
+At the pinned revisions it lists none: all 19 cases match, v7 included.
 Review each new difference before changing the baseline. Archive this separate
 result with the matching vectors. It is not part of the signed audit ZIP.
 

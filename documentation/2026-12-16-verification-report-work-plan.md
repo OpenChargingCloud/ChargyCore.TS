@@ -439,7 +439,7 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 - [x] Produce endorsements in format v1 (COSE_Sign1, canonical Metrological CBOR) and append them to the chain. *Done:* `EvidenceEndorsements.Create` and `Append`. A shared vector signed by ChargyCore.NET is still missing (see below).
 - [x] **The reason for a refused reading.** Since 2 January 2027 Core names an error code when an edited OCMF, EDL40 or PCDF record shows a reading that is not the signed one (`759c444`, not yet released). Reports list these codes, so ChargyCore.NET and ChargyCore.RS must name the same ones. Requested on 2 January, on their `master` since then (ChargyCore.NET `db3ad66`, ChargyCore.RS `5979262`).
   - `npm run test:differential` compares such a record with its error code (`record-edited-reading`).
-  - *Done:* `ci.yml` uses ChargyCore.NET `2efb2de`, which contains this.
+  - *Done:* `ci.yml` uses ChargyCore.NET `4e5740c`, which contains this.
 - [x] **Separate public key files.** *Decided and built in Core on 2 January 2027, not yet released:* every key file is tried and the signature decides, instead of a rule on file names that differed between the implementations. The rules are in the [OCMF guide](OCMF/README.md#separate-public-key-files).
   - ChargyCore.NET (`1a5fea6`) and ChargyCore.RS (`99fe92e`) have the rule, `Verification_NoSuppliedKeyFits`, the limit and the same status and error for an unusable OCMF key on their `master` since 2 January.
   - They have the errors for a signature that cannot be checked since then as well (ChargyCore.NET `8d45c42`, ChargyCore.RS `70da576`).
@@ -447,8 +447,8 @@ Operated by GraphDefined according to D1. The code is open source; where it live
   - *Decided and built in Core on 2 January 2027, not yet released:* the signature data `SD` has to be readable completely, otherwise it is `Verification_SignatureMalformed`.
   - Add vectors: several documents and keys in any order, a changed document beside its key, a foreign key, unusable keys.
   - *Done:* ChargyCore.NET (`f961b10`) and ChargyCore.RS (`2dedd88`) have both rules on their `master`. ChargyConformanceTests `f7b8fe0` has shared vectors for the keys.
-- [ ] **Stricter key statements.** Since 2 January 2027 Core uses wwcp-poi 0.11.0 (`4a1afc9`, not yet released), which refuses some proofs and key statements that 0.10.0 accepted. ChargyCore.NET `e825bec` checks these rules, `ci.yml` still uses `2efb2de`.
-- [ ] **Unpaired surrogates in JSON.** Since 2 January 2027 Core refuses them as RFC 8785 requires (`06b03e4`, not yet released). ChargyCore.RS cannot read such JSON either. ChargyCore.NET replaces them and accepts the file, so `ocmf-lone-surrogate` and `record-lone-surrogate` are recorded as different in `tests/differential/baseline.json`. Remove this there once ChargyCore.NET follows.
+- [x] **Stricter key statements.** Since 2 January 2027 Core uses wwcp-poi 0.11.0 (`4a1afc9`, not yet released), which refuses some proofs and key statements that 0.10.0 accepted. ChargyCore.NET checks these rules since `e825bec`.
+- [x] **Unpaired surrogates in JSON.** Since 2 January 2027 Core refuses them as RFC 8785 requires (`06b03e4`, not yet released). ChargyCore.NET (`4e5740c`) and ChargyCore.RS (`1d6dc7a`) refuse them with the same reason. ChargyConformanceTests `182d40e` has shared vectors.
 - [ ] Shared test vectors in ChargyConformanceTests:
   - replay the same packages in TS and .NET,
   - compare the canonical reports without `software`,
