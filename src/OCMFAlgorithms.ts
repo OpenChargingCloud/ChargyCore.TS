@@ -79,6 +79,42 @@ export function decodeRawOCMFBytes(value: string, encoding?: string): Uint8Array
     throw new TypeError(`Unsupported raw key encoding '${encoding ?? ""}'.`);
 }
 
+/**
+ * Reads the signature data `SD` of an OCMF document. Without an encoding it is
+ * hexadecimal. White space around it is allowed, in Base64 also between its
+ * characters. Anything else that is not part of the encoding is refused, and so
+ * is a value that is not a text.
+ */
+export function decodeOCMFSignatureData(value: unknown, encoding?: string): Uint8Array {
+
+    if (typeof value !== "string")
+        throw new TypeError("The signature data is not a text.");
+
+    switch (encoding?.toLowerCase() ?? "")
+    {
+
+        case "":
+        case "hex": {
+            const hex = /^[ \t\r\n]*((?:[0-9a-f]{2})+)[ \t\r\n]*$/iu.exec(value)?.[1];
+            if (hex === undefined)
+                throw new TypeError("The signature data is not hexadecimal.");
+            return new Uint8Array(Buffer.from(hex, "hex"));
+        }
+
+        case "base64": {
+            const base64 = value.replace(/[ \t\r\n]+/gu, "");
+            if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(base64))
+                throw new TypeError("The signature data is not Base64.");
+            return new Uint8Array(Buffer.from(base64, "base64"));
+        }
+
+        default:
+            throw new TypeError(`Unsupported signature encoding '${encoding ?? ""}'.`);
+
+    }
+
+}
+
 export type OCMFSignatureDisplay = {
     format:     "RS, hex" | "raw, hex" | "rs, hex";
     valueLabel: "raw" | "der";
@@ -93,7 +129,7 @@ export function getOCMFSignatureDisplay(signature:       IOCMFSignature,
 
     const encodedSignature = signatureBytes !== undefined && signatureBytes.length > 0
                                  ? signatureBytes
-                                 : decodeRawOCMFBytes(signature.SD, signature.SE);
+                                 : decodeOCMFSignatureData(signature.SD, signature.SE);
     const rawHex           = chargyLib.buf2hex(encodedSignature).toUpperCase();
 
     if (signature.SA === "EdDSA-Ed25519" || signature.SA === "EdDSA-Ed448")

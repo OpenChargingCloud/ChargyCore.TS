@@ -141,8 +141,9 @@ export async function validateOCMFSignatureWithAnyOf(chargy: Chargy,
     OCMFJSONDocument.validationErrors = best.validationErrors;
     OCMFJSONDocument.publicKey        = best.publicKey;
 
-    // Nobody can tell a missing key from changed data.
-    if (Array.isArray(PublicKeys) &&
+    // Nobody can tell a missing key from changed data. A single key gets no second
+    // error: it would say nothing new, and packages of older versions have only the first.
+    if (candidates.length > 1 &&
         [ "Verification_SignatureMismatch", "Verification_PublicKeyDecodingFailed" ].includes(best.validationErrors?.[0]?.code ?? ""))
         addValidationError(chargy, OCMFJSONDocument, "Verification_NoSuppliedKeyFits", String(candidates.length));
 

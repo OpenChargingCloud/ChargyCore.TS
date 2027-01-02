@@ -21,7 +21,7 @@ import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { Chargy, CloneCTR, IsAChargeTransparencyRecord, MAX_KEY_ATTEMPTS, OCMF, SessionVerificationResult, VerificationResult, createVerificationReport,
-    type IChargingSession, type IFileInfo, type OCMFPublicKeys } from "@open-charging-cloud/chargy-core";
+    type IChargingSession, type IFileInfo, type IMeasurementDetailModel, type IMeasurementValue, type OCMFPublicKeys } from "@open-charging-cloud/chargy-core";
 import { createTestChargy } from "./chargyTestRuntime";
 import { archive } from "./testArchive";
 
@@ -92,13 +92,13 @@ describe("Separate public key files", () => {
         expect(await signatures(a.file("a.ocmf"), a.file("b.ocmf", 3), a.key(name))).toEqual(["valid", "valid"]);
     });
 
-    test("a changed document stays invalid beside its key and names both possible reasons", async () => {
+    test("a changed document stays invalid beside its key and says so when several keys were tried", async () => {
         const [a, b] = [meter("A"), meter("B")];
         for (const keys of [[a.key("a_publicKey.txt")], [a.key("publicKey.txt")], [b.key("b_publicKey.txt"), a.key("a_publicKey.txt")], [b.key("b_publicKey.txt")]]) {
             expect(await signatures(a.file("a.ocmf", 9, 2), ...keys)).toEqual(["invalid"]);
             expect(readingOf((await sessions(a.file("a.ocmf", 9, 2), ...keys))[0])).toEqual({
                 status: VerificationResult.InvalidSignature,
-                codes:  ["Verification_SignatureMismatch", "Verification_NoSuppliedKeyFits"]
+                codes:  ["Verification_SignatureMismatch", ...(keys.length > 1 ? ["Verification_NoSuppliedKeyFits"] : [])]
             });
         }
     });
@@ -107,10 +107,11 @@ describe("Separate public key files", () => {
         const [a, b] = [meter("A"), meter("B", "secp384r1")];
         for (const keys of [[a.key("1_publicKey.txt"), b.key("2_publicKey.txt")], [a.key("2_publicKey.txt"), b.key("1_publicKey.txt")]])
             expect(readingOf((await sessions(a.file("a.ocmf", 9, 2), ...keys))[0]).status).toBe(VerificationResult.InvalidSignature);
-        expect(readingOf((await sessions(a.file("a.ocmf"), b.key("b_publicKey.txt")))[0])).toEqual({
-            status: VerificationResult.InvalidPublicKey,
-            codes:  ["Verification_PublicKeyDecodingFailed", "Verification_NoSuppliedKeyFits"]
-        });
+        for (const keys of [[b.key("b_publicKey.txt")], [b.key("b_publicKey.txt"), meter("C", "secp384r1").key("c_publicKey.txt")]])
+            expect(readingOf((await sessions(a.file("a.ocmf"), ...keys))[0])).toEqual({
+                status: VerificationResult.InvalidPublicKey,
+                codes:  ["Verification_PublicKeyDecodingFailed", ...(keys.length > 1 ? ["Verification_NoSuppliedKeyFits"] : [])]
+            });
     });
 
     test("a document without any key reports the missing key", async () => {
@@ -256,6 +257,70 @@ describe("An OCMF signature that cannot be checked", () => {
         const expected = { status: VerificationResult.InvalidSignature, codes: ["Verification_SignatureMalformed"] };
         expect(await read(signedBy("ECDSA-secp256r1-SHA256", "aabb"))).     toEqual(expected);
         expect(await read(signedBy("ECDSA-secp256r1-SHA256", "aabb"), key)).toEqual(expected);
+    });
+
+    describe.each(["prime256v1", "ed25519"] as const)("of a %s key", type => {
+
+        const signer   = meter("A", type);
+        const original = signer.document();
+        const parts    = original.split("|");
+        const hex      = (JSON.parse(parts[2] ?? "") as { SD: string }).SD;
+        const base64   = Buffer.from(hex, "hex").toString("base64");
+        const reading  = async (SD: unknown, SE?: string): Promise<IMeasurementValue | undefined> => {
+            const document = `OCMF|${parts[1] ?? ""}|${JSON.stringify({ ...(JSON.parse(parts[2] ?? "") as object), SD, SE })}`;
+            return (await sessions({ name: "a.ocmf", data: Buffer.from(document) }, signer.key("publicKey.txt")))[0]?.measurements?.[0]?.values[0];
+        };
+        const details = async (value: IMeasurementValue | undefined): Promise<IMeasurementDetailModel> => {
+            const model = value === undefined ? undefined : await value.method?.BuildMeasurementDetails(value);
+            if (model === undefined || model instanceof Error) throw new Error("Missing details");
+            return model;
+        };
+
+        test.each<[string, unknown, string?]>([
+            ["hex with other characters behind it",     hex + "ZZ"],
+            ["hex with a single digit behind it",       hex + "a"],
+            ["hex with a space inside",                 hex.slice(0, 20) + " " + hex.slice(20)],
+            ["hex with a prefix",                       "0x" + hex, "hex"],
+            ["Base64 without its encoding",             base64],
+            ["Base64 with other characters inside",     base64.slice(0, 20) + "!" + base64.slice(20), "base64"],
+            ["Base64 with other characters behind it",  base64 + "!!", "base64"],
+            ["Base64 without its padding",              base64.replace(/=+$/u, "") + (base64.endsWith("=") ? "" : "A"), "base64"],
+            ["a list of the right bytes",               [...Buffer.from(hex, "hex")]],
+            ["a list of the right bytes as Base64",     [...Buffer.from(hex, "hex")], "base64"],
+            ["a number",                                5],
+            ["an object",                               { value: hex }],
+            ["nothing",                                 ""],
+            ["only white space",                        " \n", "base64"]
+        ])(`with a ${type} key, %s is refused as unreadable and can still be shown`, async (_name, SD, SE) => {
+            const value = await reading(SD, SE);
+            expect({ status: value?.result?.status, codes: value?.result?.errors?.map(error => error.code) }).toEqual({
+                status: VerificationResult.InvalidSignature,
+                codes:  ["Verification_SignatureMalformed"]
+            });
+            expect((await details(value)).expectedSignature).toBeUndefined();
+        });
+
+        test.each<[string, string, string?]>([
+            ["hex",                                     hex],
+            ["hex in capital letters",                  hex.toUpperCase(), "HEX"],
+            ["hex with an empty encoding",              hex, ""],
+            ["hex between white space",                 " \t" + hex + "\r\n"],
+            ["Base64",                                  base64, "base64"],
+            ["Base64 between white space",              "\n" + base64 + " ", "Base64"],
+            ["Base64 in several lines",                 base64.replace(/.{64}/gu, "$&\r\n"), "base64"]
+        ])(`with a ${type} key, %s is read completely`, async (_name, SD, SE) => {
+            const value = await reading(SD, SE);
+            expect(value?.result?.status).toBe(VerificationResult.ValidSignature);
+            expect(JSON.stringify((await details(value)).expectedSignature).replace(/[^0-9A-Za-z]/gu, "").toLowerCase()).toContain(hex.slice(-64));
+        });
+
+    });
+
+    test("is shown without an expected signature when its encoding is unknown", async () => {
+        const value = (await sessions({ name: "a.ocmf", data: Buffer.from(signedBy("ECDSA-secp256r1-SHA256", "aabb", "rot13")) }))[0]?.measurements?.[0]?.values[0];
+        const model = value === undefined ? undefined : await value.method?.BuildMeasurementDetails(value);
+        expect(model).not.toBeInstanceOf(Error);
+        expect(model).not.toHaveProperty("expectedSignature");
     });
 
 });

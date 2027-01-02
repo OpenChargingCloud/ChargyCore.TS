@@ -17,22 +17,34 @@ versions and are always listed first below.
   single document had to come with a key file without a name of its own, otherwise
   the key was reported as missing. Several documents can now share one key.
   - Keys from an archive are still only used within this archive.
-  - When no key fits, the error is `Verification_NoSuppliedKeyFits`: either the
-    right key is missing or the data was changed. Signed readings of a live link
-    have the same error when none of the keys in the document fits.
+  - When several keys were tried and none fits, the error is
+    `Verification_NoSuppliedKeyFits`: either the right key is missing or the data was
+    changed. Signed readings of a live link have the same error when none of the keys
+    in the document fits. A ChargePoint payload has it with a single key as well,
+    because it had no error before.
   - Two different key files with the same name are no longer refused with
     `AMBIGUOUS_EXTERNAL_KEY`. The fitting one is used.
   - Above 2,000 combinations of keys and documents (`MAX_KEY_ATTEMPTS`) only the
     key with the name of the document is used.
-  - Reports on such files can differ from those of 0.28.0.
+  - Reports on such files can differ from those of 0.28.0. An OCMF document with
+    one key that was already used for it gives the same findings as before, so older
+    evidence packages with such a pair can still be reproduced.
 - **An unusable OCMF key is no longer reported as an invalid signature.** For
   Ed25519, Ed448, ML-DSA and the composite algorithms, and for a key without
   coordinates, the reading is now `InvalidPublicKey`, as it was for ECDSA. A text in
   no known encoding is `UnknownPublicKeyFormat`. Both have the error
   `Verification_PublicKeyDecodingFailed`. An empty key is `PublicKeyNotFound`.
+- **OCMF signature data has to be readable completely.** Characters that are neither
+  hexadecimal nor Base64 were skipped or cut off, and a list of bytes was accepted
+  instead of a text. Such a signature could be valid. It is now `InvalidSignature`
+  with the error `Verification_SignatureMalformed`, and so is Base64 without its
+  padding or with the characters `-` and `_`. White space around the data is still
+  allowed, in Base64 also within it. No edited reading could become valid this way.
 
 ### Changed
 
+- The text for `Verification_SignatureMismatch` names both possible reasons: the data
+  was changed, or the public key is not the right one.
 - The manual CI job runs the differential test against ChargyCore.NET `c31445a`,
   which contains the last corrections of 0.28.0. All eleven cases match.
 
@@ -47,6 +59,12 @@ versions and are always listed first below.
   `InvalidSignature` when the signature was not DER either. The reading now has
   the error `Verification_UnknownSignatureFormat`, and a signature that cannot be
   read has `Verification_SignatureMalformed`. Both had no error before.
+- **The details of an OCMF reading can be shown when its signature cannot be read.**
+  `BuildMeasurementDetails` failed with an exception, for example for an unknown
+  encoding. The details now have no `expectedSignature` in this case. The signature
+  is still part of the plain text.
+- **White space around an OCMF signature is ignored at the beginning too.** It was
+  only ignored at the end. The details showed a wrong value for such a signature.
 - **An edited OCMF, EDL40 or PCDF record states why its reading is refused.** The
   reading was `InvalidMeasurement` without an error, although the notes of 0.28.0
   promised one. It now has `Verification_UnitDescriptorMismatch` when the unit or

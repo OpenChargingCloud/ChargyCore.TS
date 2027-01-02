@@ -134,8 +134,8 @@ describe("EMHCrypt01 verification diagnostics", () => {
 
         expect(error?.code).toBe("Verification_SignatureMismatch");            // stable, machine-switchable
         expect(error?.details).toBe("boom");                                   // raw technical detail
-        expect(error?.message["en"]).toBe("The signature does not match the signed data!");
-        expect(error?.message["de"]).toBe("Die Signatur passt nicht zu den signierten Daten!");
+        expect(error?.message["en"]).toBe("The signature does not match the data. Either the data was changed, or the public key is not the right one!");
+        expect(error?.message["de"]).toBe("Die Signatur passt nicht zu den Daten. Entweder wurden die Daten verändert, oder der öffentliche Schlüssel ist nicht der richtige!");
 
     });
 

@@ -234,7 +234,8 @@ in hexadecimal form. Any number of documents and keys can be loaded at once.
 - **The signature decides which key belongs to a document.** Chargy tries every
   key. The file names and the order of the files do not matter.
 - **One key can serve several documents** of the same meter.
-- **When no key fits,** the reading is refused with
+- **When no key fits,** the reading is refused with `Verification_SignatureMismatch`,
+  or with the error for an unusable key. When more than one key was tried, it also has
   `Verification_NoSuppliedKeyFits`. Either the right key is missing or the data was
   changed. Nobody can tell the two apart without the right key.
 - **Keys from an archive** are only tried on the documents in the same archive.
@@ -260,6 +261,20 @@ The same goes for a signature that cannot be checked:
 |-----------|--------|-------|
 | unknown algorithm `SA` or encoding `SE` | `UnknownSignatureFormat` | `Verification_UnknownSignatureFormat` |
 | cannot be read | `InvalidSignature` | `Verification_SignatureMalformed` |
+
+The signature data `SD` has to be a text that can be read completely in its encoding:
+
+- **Hexadecimal**, also when `SE` is missing or empty: an even number of digits in
+  capital or small letters. White space at the beginning and at the end is ignored.
+- **Base64** (`SE` is `base64`): the characters of RFC 4648 section 4 with the padding
+  `=`. White space is ignored everywhere, so the text may have several lines.
+- White space is a space, tab, carriage return or line feed. A composite signature
+  must not contain any.
+
+Anything else cannot be read, even when the rest would be a valid signature: other
+characters, a single digit at the end, Base64 without its padding or with the
+characters `-` and `_`, or a list of bytes instead of a text. The details of such a
+reading show the signature only within the plain text.
 
 
 ## Differences to the Specification

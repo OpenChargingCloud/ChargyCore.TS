@@ -84,6 +84,22 @@ describe("Verification Evidence Package v1", () => {
         expect(independent.differences).toContain("/sessions/0/dimensions/keyTrust");
     });
 
+    test("repeats the findings of version 0.22.2 on a changed record with its key file", async () => {
+        const bytes = new Uint8Array(readFileSync(new URL("./fixtures/VerificationReport/changed-record-v0-22-2.vep", import.meta.url)));
+        const key   = (hex: string): CoseKey => CoseKey.parse(new Uint8Array(Buffer.from(hex, "hex")));
+        const trust = {
+            trustedManifestSigner: key("a501020338222002215830c41da4a2af8dccb4d454d2ee04ed9f7a160cd7d8e7304a711e390a3784c535d51ac0d4ac94de9746750e1147"
+            + "184c4a312258306995f590ae51e54cc423a6c0d63d41b67504038a8f804e67bb076d2d31a5264bc4035899bd3f8529746d5ece9db828c9"),
+            trustedReportSigner: key("a501020338222002215830e5144d40fd1eb3c01a48b64f0d1f9567609988efee351080b8cfd582bc6d3fd223d7e691eff5e3d456beb0d2"
+            + "5473274c225830e28505c985677cb152f9f2dcafec4380129c6df067aad57dd80b7e622110de1ee94b1194375c1169af245d4c2fc6d52f")
+        };
+        const replay = await reproduceEvidencePackage(bytes, { trust, approvedPolicySha256: "84742f62a70f47a89e65c4220e66d8c660c76d1c8bbe054abea7505077797d6e" });
+        expect(replay).toMatchObject({ findingsMatch: true, policyMatches: true, reportMatches: false, differences: ["/software/version"] });
+        expect(replay.actualReport.sessions[0]?.measurements[0]?.readings[0]).toMatchObject({
+            status: "InvalidSignature", errorCodes: ["Verification_SignatureMismatch"]
+        });
+    });
+
     test("archives v2 bindings, explicit EV keys and all software roles", async () => {
         const options = { meterKeyTrust: bindings as IMeterKeyTrustPolicy, evPublicKeys: [], validationRules: {} };
         const bytes = await createVerificationEvidencePackage([file], {

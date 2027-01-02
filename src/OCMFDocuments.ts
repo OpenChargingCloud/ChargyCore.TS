@@ -17,12 +17,11 @@
 
 // Finds the OCMF documents in a text and checks their signatures.
 
-import { Buffer } from 'buffer';
 import { decodeDERECDSASignature } from './ASN1';
 import type { Chargy } from './chargy';
 import * as chargyInterfaces from './interfaces/chargyInterfaces';
 import * as chargyLib from './interfaces/chargyLib';
-import { nobleAlgorithmForOCMF } from './OCMFAlgorithms';
+import { decodeOCMFSignatureData, nobleAlgorithmForOCMF } from './OCMFAlgorithms';
 import { compositePrehash, isOCMFComposite } from './OCMFKeyProfiles';
 import { addValidationError, validateOCMFSignatureWithAnyOf } from './OCMFSignatureValidation';
 import type { IOCMFJSONDocument, IOCMFPayload, IOCMFSignature, OCMFPublicKeys } from './OCMFTypes';
@@ -308,38 +307,24 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
                                 else try
                                 {
 
-                                    let bufferEncoding: BufferEncoding = 'hex';
+                                    const { SA, SD, SE } = ocmfJSONDocument.signature;
 
-                                    switch (ocmfJSONDocument.signature.SE?.toLowerCase() ?? "")
+                                    if (!["", "hex", "base64"].includes(SE?.toLowerCase() ?? "") && !isOCMFComposite(SA))
+                                        unknownFormat(`Unsupported signature encoding '${String(SE)}'.`);
+
+                                    const encodedSignature = decodeOCMFSignatureData(SD, SE);
+
+                                    // A composite signature has no white space and no spare bits either.
+                                    if (isOCMFComposite(SA) &&
+                                        (SE?.toLowerCase() === "base64" ? SD               !== chargyLib.bytesToBase64(encodedSignature)
+                                                                        : SD.toLowerCase() !== chargyLib.bytesToHex   (encodedSignature)))
                                     {
-
-                                        case "":
-                                            break;
-
-                                        case "hex":
-                                            bufferEncoding = 'hex';
-                                            break;
-
-                                        case 'base64':
-                                            bufferEncoding = 'base64';
-                                            break;
-
-                                        default:
-                                            if (isOCMFComposite(ocmfJSONDocument.signature.SA))
-                                                throw new TypeError("Unsupported composite signature encoding");
-                                            unknownFormat(`Unsupported signature encoding '${String(ocmfJSONDocument.signature.SE)}'.`);
-
+                                        throw new Error("Non-canonical composite signature encoding");
                                     }
 
-                                    const encodedSignature = Buffer.from(ocmfJSONDocument.signature.SD, bufferEncoding);
-                                    if (isOCMFComposite(ocmfJSONDocument.signature.SA)) {
-                                        const wire = ocmfJSONDocument.signature.SD;
-                                        if (encodedSignature.toString(bufferEncoding) !== (bufferEncoding === "hex" ? wire.toLowerCase() : wire))
-                                            throw new Error("Non-canonical composite signature encoding");
-                                    }
-                                    if (nobleAlgorithmForOCMF(ocmfJSONDocument.signature.SA) !== null || isOCMFComposite(ocmfJSONDocument.signature.SA))
+                                    if (nobleAlgorithmForOCMF(SA) !== null || isOCMFComposite(SA))
                                     {
-                                        ocmfJSONDocument.signatureBytes = new Uint8Array(encodedSignature);
+                                        ocmfJSONDocument.signatureBytes = encodedSignature;
                                     }
                                     else
                                     {
@@ -348,7 +333,7 @@ export async function parseOCMFJSONDocuments(chargy: Chargy,
 
                                         // Extract the r and s components of the signature
                                         ocmfJSONDocument.signatureRS =  {
-                                            value:  ocmfJSONDocument.signature.SD,
+                                            value:  SD,
                                             r:      signatureObj.rHex,
                                             s:      signatureObj.sHex
                                         };

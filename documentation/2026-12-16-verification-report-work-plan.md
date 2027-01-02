@@ -443,6 +443,8 @@ Operated by GraphDefined according to D1. The code is open source; where it live
 - [ ] **Separate public key files.** *Decided and built in Core on 2 January 2027, not yet released:* every key file is tried and the signature decides, instead of a rule on file names that differed between the implementations. The rules are in the [OCMF guide](OCMF/README.md#separate-public-key-files).
   - ChargyCore.NET (`1a5fea6`) and ChargyCore.RS (`99fe92e`) have the rule, `Verification_NoSuppliedKeyFits`, the limit and the same status and error for an unusable OCMF key on their `master` since 2 January.
   - They still have to follow with the errors for a signature that cannot be checked. ChargyCore.RS also has to answer `UnknownSignatureFormat` for an unknown algorithm whose signature is not DER.
+  - *Corrected in Core on 2 January 2027, not yet released:* an OCMF document for which only one key was tried has no `Verification_NoSuppliedKeyFits`. Otherwise packages of older versions with changed data could not be reproduced (`vep-negative` in ChargyConformanceTests). ChargyCore.NET and ChargyCore.RS have to follow.
+  - *Decided and built in Core on 2 January 2027, not yet released:* the signature data `SD` has to be readable completely, otherwise it is `Verification_SignatureMalformed`. ChargyCore.RS still skips unreadable characters. ChargyCore.NET has to allow white space around hexadecimal data and check the composite algorithms against the same rule.
   - Add vectors: several documents and keys in any order, a changed document beside its key, a foreign key, unusable keys.
 - [ ] Shared test vectors in ChargyConformanceTests:
   - replay the same packages in TS and .NET,

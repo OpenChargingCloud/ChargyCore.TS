@@ -31,8 +31,9 @@ import type {
     IMeasurementVerificationBadge
 } from './MeasurementDetails';
 import { OCMF } from './OCMF';
-import { getOCMFSignatureDisplay } from './OCMFAlgorithms';
+import { getOCMFSignatureDisplay, type OCMFSignatureDisplay } from './OCMFAlgorithms';
 import type {
+    IOCMFJSONDocument,
     IOCMFMeasurement,
     IOCMFMeasurementValue,
     IOCMFv1_0MeasurementValue,
@@ -463,6 +464,19 @@ export class OCMFv1_x extends ACrypt {
         }
     }
 
+    /** A signature that cannot be read is only shown as part of the plain text. */
+    private SignatureDisplay(document: IOCMFJSONDocument): OCMFSignatureDisplay | undefined
+    {
+        try
+        {
+            return getOCMFSignatureDisplay(document.signature, document.signatureBytes, document.signatureRS);
+        }
+        catch
+        {
+            return undefined;
+        }
+    }
+
     async BuildMeasurementDetails(measurementValue: IOCMFv1_0MeasurementValue): Promise<IMeasurementDetailModel | Error>
     {
 
@@ -536,13 +550,9 @@ export class OCMFv1_x extends ACrypt {
         }
 
         let expectedSignature: IMeasurementExpectedSignatureModel | undefined;
-        if (doc.signature.SD)
+        const signatureDisplay = this.SignatureDisplay(doc);
+        if (signatureDisplay !== undefined)
         {
-            const signatureDisplay = getOCMFSignatureDisplay(
-                doc.signature,
-                doc.signatureBytes,
-                doc.signatureRS
-            );
             const header = this.chargy.GetLocalizedMessage("Expected signature") + " (" + signatureDisplay.format + ")";
 
             if (signatureDisplay.r === undefined || signatureDisplay.s === undefined)
