@@ -37,7 +37,7 @@ file must have the same SHA-256 digest in the snapshot and build manifest.
 `CHARGY-REPORT-002` checks input views and timestamp binding in Node.
 Run `npm run build` and `npm run test:browser` for the additional comparison
 between packed Node and Chromium entries. Check `evidence/audit-browser.json`
-for the eleven cases and `evidence/report-parity.json` for the
+for the 19 cases and `evidence/report-parity.json` for the
 [portable vectors](VerificationReport.md#portable-test-vectors). Both
 runtimes verify the other runtime's ES384 signature against their local
 report. A filtered run produces no aggregate evidence.
@@ -54,7 +54,8 @@ also reached the same findings from the original files and policies.
 
 Manual CI runs `npm run test:differential -- --baseline`. A green regression
 run has `conformant: false` when the baseline lists a known difference.
-At the pinned revisions it lists none: all eleven cases match, v7 included.
+At the pinned revisions it lists two: ChargyCore.NET still accepts a file with an
+unpaired surrogate. The other 17 cases match, v7 included.
 Review each new difference before changing the baseline. Archive this separate
 result with the matching vectors. It is not part of the signed audit ZIP.
 

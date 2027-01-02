@@ -133,6 +133,10 @@ from the same ordered input bytes and explicit verification options.
 | `poi-proof`, `composite-poi` | Verified inclusion proofs, including ML-DSA-65 with P-384 |
 | `ev-balance` | Missing evidence leaves the balance unavailable |
 | `dcc-no-anchor`, `dcc-overbilling` | Same session and certificates, first without laboratory trust and then with a trusted nonconforming balance |
+| `v7-dcc`, `v7-billing` | The balance in a v7 report with its trust anchors, and costs outside the meter signature |
+| `ocmf-surrogate-pair`, `ocmf-lone-surrogate`, `record-lone-surrogate` | A complete emoji is valid, half of one is refused in OCMF and in a record |
+| `ocmf-several-keys`, `ocmf-no-key-fits` | The fitting one of three key files is used, and the reason when none fits |
+| `ocmf-changed-reading`, `ocmf-unreadable-signature`, `record-edited-reading` | The error code of a changed reading, an unreadable signature and an edited record |
 
 Each runtime checks the expected findings, mCBOR round trip and decision log.
 Chromium compares the three encodings against Node. Each runtime signs its own
@@ -195,17 +199,20 @@ and findings, retain its own producer identity, and reject each wrong key
 and a wrong policy pin. Authenticated application metadata alone cannot
 establish trust in the application.
 
-All eleven cases match at the pinned ChargyCore.NET `2efb2de`, v6 and v7
-included. ChargyCore.NET must be able to create v7 reports, otherwise the
-command refuses it. It produces its own report for every version. A v7 report
+At the pinned ChargyCore.NET `2efb2de`, 17 of the 19 cases match, v6 and v7
+included. It still accepts `ocmf-lone-surrogate` and `record-lone-surrogate`,
+because its JSON reader replaces the half character.
+
+ChargyCore.NET must be able to create v7 reports, otherwise the command
+refuses it. It produces its own report for every version. A v7 report
 carries [its own inventory](#build-and-dependency-comparison), and the
 comparator rejects one with the TypeScript inventory under the .NET name.
 The wire check covers the original TS inventory and report digest.
 
 The strict command exits nonzero for any gap. The manual CI job checks
 `--baseline` against [the reviewed cases](../tests/differential/baseline.json),
-which currently list every case as matched. The baseline compares IDs,
-versions, statuses and SHA-256 over UTF-8 `JSON.stringify(case.changes)` for
+which currently list these two as different and all others as matched.
+The baseline compares IDs, versions, statuses and SHA-256 over UTF-8 `JSON.stringify(case.changes)` for
 differing cases. Truncation, errors, new differences and resolved differences
 require review. The separate `artifacts/report-differential.json` always
 records the strict verdict.

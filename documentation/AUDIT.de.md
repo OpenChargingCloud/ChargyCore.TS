@@ -42,11 +42,12 @@ im Build-Manifest haben.
 `CHARGY-REPORT-002` prüft die Reproduzierbarkeit bei unterschiedlichen
 Puffersichten und die Zeitbindung des Entscheidungsprotokolls in Node.
 Der zusätzliche Lauf mit `npm run build` und `npm run test:browser` prüft
-die Node- und Browser-Einstiegspunkte desselben npm-Archivs. Elf Fälle
+die Node- und Browser-Einstiegspunkte desselben npm-Archivs. 19 Fälle
 decken unter anderem die exakte 648,4-Wh-Grenze, eine ungültige EDL-Signatur,
-historische Schlüssel, hybride POI-Nachweise und DCCs mit und ohne
-Laborvertrauen ab. Beide Laufzeiten prüfen die ES384-Signatur der jeweils
-anderen gegen den selbst erstellten Bericht.
+historische Schlüssel, hybride POI-Nachweise, DCCs mit und ohne
+Laborvertrauen sowie abgelehnte OCMF-Daten und Datensätze ab. Beide
+Laufzeiten prüfen die ES384-Signatur der jeweils anderen gegen den selbst
+erstellten Bericht.
 
 Im Software-Audit-Paket stehen die bestandenen Fälle in
 `evidence/audit-browser.json`. [Die Vergleichsvektoren](VerificationReport.md#portable-test-vectors)
@@ -69,7 +70,8 @@ und der jeweiligen Prüfkonfiguration.
 Die manuell gestartete CI verwendet `npm run test:differential -- --baseline`.
 Auch ein erfolgreicher Regressionslauf ergibt `conformant: false`, wenn die
 Vergleichsbasis eine bekannte Abweichung enthält. Bei den festgelegten
-Quellständen enthält sie keine: Alle elf Fälle stimmen überein, auch bei v7.
+Quellständen enthält sie zwei: ChargyCore.NET nimmt Dateien mit einem einzelnen
+Surrogat noch an. Die übrigen 17 Fälle stimmen überein, auch bei v7.
 Vor jeder Änderung der Vergleichsbasis jede neue Abweichung prüfen.
 Das Ergebnis zusammen mit den passenden Vektoren gesondert archivieren.
 Es ist nicht Bestandteil des signierten Audit-ZIPs.
